@@ -104,6 +104,7 @@ struct MenuState {
     bool auto_duet = false;    // Spirit Tracks: the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
     bool auto_blow = true;     // Spirit Tracks: holding the flute's pipes blows by itself (st_hooks.hpp; no microphone)
     int flute_song = 0;        // Spirit Tracks: the song the "Play a song" row plays (FluteSong: while the flute is out)
+    int train_speed = 0;       // Spirit Tracks: Train speed, 0 Normal, 1 1.5x, 2 2x (st_train.hpp)
     int boat = 1;              // Phantom Hourglass: the ship's controls (ph_boat.hpp), bits: 1 on
     // Phantom Hourglass's options (all Off / Normal at first; the USA release's addresses for sailing speed, the free
     // camera and the action prompt: ph_assist.hpp, ph_freecam.hpp, ph_prompt.hpp):
@@ -237,6 +238,7 @@ enum MenuRowId {
     kRowKeyItem0, kRowKeyItemLast = kRowKeyItem0 + kMaxItemKeys - 1,
     kRowAudioMode, kRowAudioQuality, kRowMusic,
     kRowLinkClothes,
+    kRowTrainSpeed,
     kMenuRowCount
 };
 

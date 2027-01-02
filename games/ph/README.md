@@ -126,7 +126,7 @@ patched dumps still work and keep the patch's own controls.
 
 After the first build, `PhantomHourglass.exe` opens a launcher before the game. The game page has **CONTINUE** (where you last quit) or
 **PLAY**, and **Start game** (from the title screen). The cog opens Settings, which has two tabs. **Display** holds the
-main settings: screen, renderer, resolution, 3D textures, widescreen, fullscreen and HD text. The in-game menu (F1 or
+main settings: screen, renderer, resolution, 3D textures, widescreen, fullscreen and HD text (beta). The in-game menu (F1 or
 Esc) has the rest. **Game files** has **Change ROM...** (pick another dump: the game is built again from it, saves
 kept), **Rebuild game** (from the kept ROM) and **Open folder** (the data folder). The X quits. Mouse, keyboard
 (arrows, Enter, Esc) and gamepad (D-pad, A, B, shoulder buttons) all work. `--no-launcher` starts the game straight away; `--setup` builds again from the command line.

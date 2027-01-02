@@ -4,6 +4,7 @@
 
 #include "types.h"
 #include "ntr/hd_art.hpp"
+#include "ntr/link_sprites.hpp"
 
 namespace melonDS {
 // Called for every GX command FIFO entry the geometry engine executes (not while replaying).
@@ -82,6 +83,7 @@ extern const ntr::HdArtSheet* FfccHdArt;  // our own drawings of some of them (n
 // GPU3D_Texcache.h (OpenGL and Compute): Link's clothes (0 original, 1 red, 2 blue, 3 purple).
 extern int FfccLinkCostume;
 extern void (*FfccLinkCostumeSwap)(u32* buf, u32 width, u32 height, u32 fmt, int choice);
+extern const ntr::LinkSprites* FfccLinkSprites;  // his head on the maps (GPU2D_OpenGL.cpp, ntr/link_sprites.hpp)
 // NDSCart.cpp: cartridge transfers without gaps, at 4 cycles a word.
 extern bool FfccFastCart;
 // GPU.cpp: the renderers' CPU time (ns) since last taken, measured while FfccRenderTiming is set (frame timing log).

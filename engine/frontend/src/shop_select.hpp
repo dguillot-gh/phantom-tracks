@@ -36,7 +36,7 @@ class ShopSelect {
 public:
     static constexpr uint32_t kMove = KeyUp | KeyDown | KeyLeft | KeyRight;
     static constexpr uint32_t kKeys = kMove | KeyA;  // the selector's keys: neither the pointer nor the game sees them
-    static constexpr int kArmFrames = 20;  // A does nothing this long after the wares come (a mashed A skipping text)
+    static constexpr int kArmFrames = PressGuard::kArmFrames;  // A and B do nothing this long after the wares come
     static constexpr int kTapFrames = 3;   // A's tap: the stylus down this many frames, then up (the game takes it as
                                            // the stylus lifted off the thing)
     static constexpr int kLostFrames = 6;  // the wares gone this long (a frame without them is not the end)
@@ -61,7 +61,7 @@ public:
             for (const ShopWare& w : wares) shared |= find(wares_, w.id) >= 0;
             if (wares_.empty() || !shared) {  // (wares come - or a new set, the buttons after a pick: the leftmost
                                               // one but a marked Quit, A not yet)
-                arm_ = kArmFrames;
+                guard_.new_choice();
                 swallow_ |= held & kKeys;  // (a key already held is not a press here)
                 id_ = leftmost(wares);
             } else if (find(wares, id_) < 0) {  // (the highlighted one gone: the nearest to where it was)
@@ -71,6 +71,7 @@ public:
         } else if (!wares_.empty() && tap_ == 0 && ++lost_ > kLostFrames) {
             wares_.clear();
         }
+        const bool ready = guard_.frame(held | pressed);
         swallow_ &= held;  // (a key the selector took stays away from the game until it is let go)
         if (tap_ > 0) {  // (the tap goes on, wherever the wares went)
             tap_--;
@@ -87,7 +88,6 @@ public:
             return o;
         }
         o.active = true;
-        if (arm_ > 0) arm_--;
         // The stick as one of the four directions (the one it is pushed most), once per push.
         uint32_t dir = pressed & kMove;
         const float ax = std::fabs(stick_x), ay = std::fabs(stick_y);
@@ -108,7 +108,7 @@ public:
         }
         const ShopWare& w = wares_[size_t(i)];
         id_ = w.id, last_x_ = w.box.cx(), last_y_ = w.box.cy();
-        if ((pressed & KeyA) && arm_ == 0) {
+        if ((pressed & KeyA) && ready) {
             tap_x_ = std::clamp(w.tap_x, 0, 255), tap_y_ = std::clamp(w.tap_y, 0, 191);
             tap_ = kTapFrames;
             o.touch = true, o.x = tap_x_, o.y = tap_y_;
@@ -116,7 +116,7 @@ public:
         o.keys = swallow_ | (held & kKeys) | (pressed & kKeys);
         if (const int q = quit(wares_); q >= 0) {  // (B: the button furthest right; no button, B is not the selector's)
             o.keys |= (held | pressed) & KeyB;
-            if ((pressed & KeyB) && arm_ == 0 && tap_ == 0) {
+            if ((pressed & KeyB) && ready && tap_ == 0) {
                 tap_x_ = std::clamp(wares_[size_t(q)].tap_x, 0, 255), tap_y_ = std::clamp(wares_[size_t(q)].tap_y, 0, 191);
                 tap_ = kTapFrames;
                 o.touch = true, o.x = tap_x_, o.y = tap_y_;
@@ -218,7 +218,7 @@ private:
     std::vector<ShopWare> wares_;
     uint32_t id_ = 0;
     float last_x_ = 128, last_y_ = 96;
-    int arm_ = 0;
+    PressGuard guard_;
     int lost_ = 0;
     int tap_ = 0;  // A's tap: frames left down after this one (0 after them: the stylus up)
     int tap_x_ = 0, tap_y_ = 0;

@@ -386,6 +386,16 @@ void choices() {
     CHECK(choose_row(kRowTrainDetent, 0, s) == MenuResult::Changed && s.train == 5);
     CHECK(choose_row(kRowTrain, 0, s) == MenuResult::Changed && s.train == 4);
     CHECK(choose_row(kRowTrainQueue, 0, s) == MenuResult::None && s.train == 4);
+    // Train speed: with the train's own controls off too, not on a patched ROM (the patch has its own), Normal at first
+    CHECK(s.train_speed == 0 && choose_row(kRowTrainSpeed, 2, s) == MenuResult::Changed && s.train_speed == 2);
+    CHECK(find(s, kRowTrainSpeed)->chosen == 2 && find(s, kRowTrainSpeed)->usable());
+    {
+        MenuState p = s;
+        p.rom_patched = true;
+        CHECK(choose_row(kRowTrainSpeed, 1, p) == MenuResult::None && p.train_speed == 2);
+        CHECK(!find(p, kRowTrainSpeed)->usable() && find(p, kRowTrainSpeed)->chosen == 0);
+    }
+    CHECK(choose_row(kRowTrainSpeed, 0, s) == MenuResult::Changed && s.train_speed == 0);
     {
         const MenuRow* r = find(s, kRowTrainQueue);
         CHECK(r && !r->usable());
@@ -488,7 +498,7 @@ void carried_rows() {
     for (const char* k : {"controls.button_text", "controls.button_icons", "controls.adventure_menu", "controls.free_camera",
                           "display.action_prompt", "display.prompt_style", "display.two_screen"})
         CHECK(has_key(m, "ph", k) && has_key(m, "st", k));
-    for (const char* k : {"zelda.move", "bind.zelda", "graphics.link_outfit"}) CHECK(has_key(m, "st", k) && !has_key(m, "ph", k));
+    for (const char* k : {"train.speed", "zelda.move", "bind.zelda", "graphics.link_outfit"}) CHECK(has_key(m, "st", k) && !has_key(m, "ph", k));
 
     // Every new option starts Off (a player who never opens the menu sees no change), but Button icons: how the names
     // the other options and the hints show are drawn.
@@ -1486,6 +1496,8 @@ static void rt_light_row() {
         CHECK(!s.rt_light);  // off by default
         for (const MenuRow& r : build_rows(s, MenuTab::Graphics, MenuPage::Main, -1))  // (marked as not finished)
             CHECK((r.badge == "BETA") == (r.id == kRowRtLight || r.id == kRowContactShadows || r.id == kRowGlow));
+        for (const MenuRow& r : build_rows(s, MenuTab::Accessibility, MenuPage::Main, -1))
+            CHECK((r.badge == "BETA") == (r.id == kRowHdText));
         // Disabled on Software and Compute renderers.
         for (bool comp : {false, true}) {
             s.gpu = comp;

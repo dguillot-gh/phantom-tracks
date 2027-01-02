@@ -124,7 +124,7 @@ void map_targets(const Mem& m, uint32_t id, float up, const char* verb, Target* 
     for (uint32_t q = t; in_ram(q) && q < e && q < t + 4 * kTableMax && n < kMaxTargets; q += 4) {
         const uint32_t a = m.r32(q), pr = in_ram(a) ? m.r32(a + 0x3C) : 0;
         if (!in_ram(pr) || m.r32(pr + 0x10) != id || !pick(a)) continue;
-        out[n++] = {q12(m.r32(a + 4)), q12(m.r32(a + 8)) + up, q12(m.r32(a + 12)), verb};
+        out[n++] = {q12(m.r32(a + 4)), q12(m.r32(a + 8)) + up, q12(m.r32(a + 12)), verb, m.r32(a + 0x38)};
     }
 }
 // The actors whose ID (the actor's +0x90 -> +0x20) `pick` takes, shown (+0x58 & 3 == 3: alive and drawn).
@@ -136,7 +136,7 @@ void actor_targets(const Mem& m, float up, const char* verb, Target* out, int& n
     for (uint32_t q = t; in_ram(q) && q < e && q < t + 4 * kTableMax && n < kMaxTargets; q += 4) {
         const uint32_t a = m.r32(q), pr = in_ram(a) ? m.r32(a + 0x90) : 0;
         if (!in_ram(pr) || (m.r32(a + 0x58) & 3) != 3 || !pick(m.r32(pr + 0x20), a)) continue;
-        out[n++] = {q12(m.r32(a + 4)), q12(m.r32(a + 8)) + up, q12(m.r32(a + 12)), verb};
+        out[n++] = {q12(m.r32(a + 4)), q12(m.r32(a + 8)) + up, q12(m.r32(a + 12)), verb, m.r32(a + 0x8C)};
     }
 }
 bool phantom_id(uint32_t id, uint32_t) {
@@ -144,6 +144,19 @@ bool phantom_id(uint32_t id, uint32_t) {
            id == fcc('P', 'M', 'T', 'D');
 }
 constexpr uint32_t kBigKey = fcc('K', 'E', 'Y', 'T');
+
+// The thing at the path's last point (as PhantomAdapter::write_path): two lists side by side, the things and the path's
+// point each is at.
+void set_path_target(const Mem& m, uint32_t ref, int n) {
+    const uint32_t list = m.r32(kLand + 0xE4), data = in_ram(list) ? m.r32(list + 8) : 0;
+    if (!in_ram(data)) return;
+    m.w32(data, ref), m.w16(list + 0x24, uint16_t(n - 1));
+    m.w32(list + 0xC, data + 4), m.w32(list + 0x2C, list + 0x26);
+}
+bool stands(const Mem& m) {
+    const uint32_t h = m.r32(0x027E0D8C), s = in_ram(h) ? m.r32(h + 4) : 0;
+    return in_ram(s) && m.r32(s + 0x20) <= 0x05;
+}
 }  // namespace
 
 bool carries_key(const Mem& m) {
@@ -287,7 +300,7 @@ void step_post(const Mem& m, const StepHold& h) {
 
 bool skip_path_line(const Steer& s) { return s.on && s.mode; }
 
-void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z) {
+void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z, bool view) {
     Steer::Floor& f = s.floor;
     if (start) f = {}, s.good_x = x, s.good_z = z;
     if (f.got) {
@@ -297,10 +310,10 @@ void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z
     }
     float sx = 0, sy = 0;
     const bool seen = project(cam, x, y, z, sx, sy);
-    if (s.still && !start && !(seen && sx >= 10 && sx <= 246 && sy >= 10 && sy <= 182)) x = s.good_x, z = s.good_z;
+    if (s.still && view && !start && !(seen && sx >= 10 && sx <= 246 && sy >= 10 && sy <= 182)) x = s.good_x, z = s.good_z;
     f.got = false, f.ask = true, f.x = x, f.y = y, f.z = z;
     s.looking = true;
-    if (!seen || s.still) return;
+    if (!seen || s.still || !view) return;
     const float over[2] = {sx - std::clamp(sx, kZoneX0, kZoneX1), sy - std::clamp(sy, kZoneY0, kZoneY1)};
     for (int i = 0; i < 2; i++) {
         float dx, dz;
@@ -360,7 +373,7 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
     if (in.key) {
         hold_++;
         if (!pen_.on && mag > 0.3f && p && !called_ && !seq.busy()) {  // the pen goes down on her swirl
-            pen_.on = true, pen_.n = 1, pen_.target = -1, pen_.self = herself(m), pen_.reached = false;
+            pen_.on = true, pen_.n = 1, pen_.target = -1, pen_.far = false, pen_.reached = false, order_ = {};
             pen_.cx = pen_.lx = wx, pen_.cy = wy, pen_.cz = pen_.lz = wz;
             set_point(m, p, 0, wx, wy, wz);
             m.w16(p + kIndex, 0);
@@ -369,13 +382,15 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
             if (!icons_.on_her && !cool_ && !pen_seen(in, wx, wy, wz, wx, wz)) tap_view(seq), pen_.back = true;
         }
         if (pen_.on && p) {
+            // (far from the view she is asleep, in no Phantom by her flag; she wakes as the view gets to her)
+            pen_.far = pen_.far || herself(m) || in_phantom(m);
             if (mag > 0.3f) {
                 float dx, dz;
                 stick_dir(in.cam, in.sx / mag, in.sy / mag, dx, dz);
                 const float t = (mag - 0.3f) / 0.7f, step = 0.03f + 0.09f * t * t;  // (about 7 units a second)
                 // (the pen stays on the screen, as the stylus does: a way off it is kept only along the edge)
-                if (pen_.self && pen_.n < 99) pen_.cx += dx * step, pen_.cz += dz * step;  // (as herself: reach)
-                for (int k = 0; k < 3 && !pen_.self; k++) {
+                if (pen_.far && pen_.n < 99) pen_.cx += dx * step, pen_.cz += dz * step;  // (reach has the view follow it)
+                for (int k = 0; k < 3 && !pen_.far; k++) {
                     const float nx = pen_.cx + (k != 2 ? dx * step : 0), nz = pen_.cz + (k != 1 ? dz * step : 0);
                     if (pen_seen(in, nx, pen_.cy, nz, wx, wz)) {
                         pen_.cx = nx, pen_.cz = nz;
@@ -383,7 +398,10 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
                     }
                 }
             }
-            if (pen_.self && !cool_) reach(s, in.cam, !pen_.reached, pen_.cx, pen_.cy, pen_.cz), pen_.reached = true;
+            if (pen_.far) {  // (asked about from the first: a pen past the wall by the time the view is there would stay there)
+                reach(s, in.cam, !pen_.reached, pen_.cx, pen_.cy, pen_.cz, !cool_);
+                if (!pen_.reached) pen_.reached = true, s.good_x = wx, s.good_z = wz;
+            }
             if (mag > 0.3f) {
                 const float ex = pen_.cx - pen_.lx, ez = pen_.cz - pen_.lz;
                 if (ex * ex + ez * ez >= 0.25f && pen_.n < 99) {  // (a point every half unit, as the DS lays them)
@@ -403,7 +421,7 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
                 const float dx = tg[i].x - pen_.cx, dz = tg[i].z - pen_.cz;
                 float sx, sy;
                 if (dx * dx + dz * dz < 1.2f * 1.2f && project(in.cam, tg[i].x, tg[i].y, tg[i].z, sx, sy)) {
-                    pen_.target = i, pen_.tx = sx, pen_.ty = sy;
+                    pen_.target = i, pen_.tx = sx, pen_.ty = sy, pen_.ref = tg[i].ref;
                     out.marker = true, out.verb = tg[i].verb, out.mx = sx, out.my = sy - 12;
                     break;
                 }
@@ -421,12 +439,16 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
     if (prev_key_) {
         const bool drew = pen_.on;
         pen_.on = false;  // let go: she walks what was drawn
-        if (drew && pen_.self && far_pen(s)) {  // (past the picture: the view is hers, till Link moves)
+        const bool past = drew && pen_.far && far_pen(s);
+        if (past) {  // (past the picture: the view is hers, till Link moves)
             pen_.back = false, view_ours_ = true;
             if (!icons_.on_her && !cool_ && !seq.busy()) tap_view(seq);
         }
         float zx, zy;
-        if (drew && pen_.target >= 0 && project(in.cam, wx, wy, wz, zx, zy)) {  // (ended on a thing: the line to it)
+        if (past && pen_.target >= 0) {
+            if (const uint32_t p0 = find_path(m, s.path); p0 && pen_.ref) set_points(m, p0, 0), order_ = {60, pen_.n, pen_.ref};
+            pen_.target = -1;
+        } else if (drew && pen_.target >= 0 && project(in.cam, wx, wy, wz, zx, zy)) {  // (ended on a thing: the line to it)
             if (const uint32_t p0 = find_path(m, s.path)) set_points(m, p0, 0);
             line_to(seq, zx, zy, pen_.tx, pen_.ty);
             pen_.target = -1;
@@ -437,6 +459,13 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
         }
         hold_ = 0, called_ = used_ = false;
         if (!drew) return true;
+    }
+    if (order_.wait > 0 && (--order_.wait, stands(m))) {
+        if (const uint32_t p0 = find_path(m, s.path)) {
+            m.w16(p0 + kIndex, 0);
+            set_points(m, p0, order_.n), set_path_target(m, order_.ref, order_.n);
+        }
+        order_ = {};
     }
     if (pen_.back && icons_.on_her && !cool_ && !seq.busy() && !in.touching) {  // (then back to Link)
         pen_.back = false;
@@ -464,6 +493,7 @@ void Controller::orders(const In& in, ntr::TouchSeq& seq, bool aboard, Out& out)
         call_ = 0, call_back_ = false;
         return;
     }
+    if (call || stay) order_ = {};  // (a path's end still to be given would send her off again)
     if (stay) call_ = 0, out.stay = true;
     else if (call) call_ = kCall, call_back_ = false;
     if (call_ > 0) call_--;
@@ -502,7 +532,7 @@ Out Controller::frame(const Mem& m, const In& in, ntr::TouchSeq& seq) {
     gone_ = in.icons.view ? 0 : gone_ + 1;
     float wx = 0, wy = 0, wz = 0;
     const bool her = her_world(m, wx, wy, wz);
-    bool up = (in.icons.view || ((s.mode || pen_.on || pen_.back || call_back_) && gone_ < kGone)) && her;
+    bool up = (in.icons.view || ((s.mode || pen_.on || pen_.back || call_back_ || view_ours_ || order_.wait > 0) && gone_ < kGone)) && her;
     float lx = 0, ly = 0, lz = 0;
     const bool link = link_world(m, lx, ly, lz);
     link_ok_ = link, link_wx_ = lx, link_wz_ = lz;

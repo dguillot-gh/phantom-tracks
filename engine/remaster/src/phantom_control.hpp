@@ -78,7 +78,7 @@ public:
     virtual void steer(float dx, float dz, float tilt) = 0;  // walk that way
     virtual void stop() = 0;                                 // stand, nothing queued
     virtual void draw_path(const std::vector<Vec3>& points) = 0;  // shown while she waits
-    // As herself, before each draw_path: the path's pen (`start`: it goes down), put on the floor and into the room, with the
+    // Before each draw_path: the path's pen (`start`: it goes down), put on the floor and into the room, with the
     // view kept on it.
     virtual void follow_pen(Vec3& pen, bool start) { (void)pen, (void)start; }
     virtual void walk_path(const std::vector<Vec3>& points) = 0;  // go

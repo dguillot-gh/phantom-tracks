@@ -134,8 +134,9 @@ go to, small dots on the others. Use (RT or A) sends it there.
 
 ### Item aiming: One button
 
-The same marks as Targets, and one button for all of it: the DS's R (RB, or W; E with the WASD keys), as you have mapped it.
-L with RT or A still works as in Targets.
+The same marks as Targets, and one button for all of it: L or R, whichever you like (LB or RB; Q or W, or Q or E with
+the WASD keys), as you have mapped them. The one pressed first has the item until you let it go; the other does nothing then.
+Letting go uses the item, with L too; B puts it away unused.
 
 - **Tap:** the item goes at once to the target marked in front of Link. With nothing marked, straight ahead.
 - **Hold:** the item is out and Link stands still. Flick either stick, or press a direction key, for another target. **Let go**
@@ -145,6 +146,7 @@ L with RT or A still works as in Targets.
 - **B** takes a step back: the last mark off, or from aiming by hand back to the marks. With nothing left to take back it puts
   the item away unused.
 - **Aim by hand:** keep the stick out for 0.3 seconds, or move the mouse. It stays that way until B.
+- **A finger or the stylus** still draws the path or taps the target itself. Letting go then only puts the item away.
 - **RT or A** uses the item too, with the button still held: arrow after arrow, or a hammer held for a big blow, or a rope from
   one post to the next. Letting go then only puts the item away.
 - **Item ready on Toggle:** nothing is held. A press aims, the next uses.
@@ -234,7 +236,9 @@ To skip a scene in either game, press Start: "Skip" comes up in the corner for a
 while it is there (a second press within half a second does not count). In Spirit Tracks' file select, the
 questions about erasing a file or copying over one start on "No".
 
-Conversation choices in both games: D-pad or left stick highlights, A chooses. A turns a message's page; A or B closes
+Conversation choices in both games: D-pad or left stick moves the gold ring, A chooses, B chooses the last
+answer (mostly "No"). A or B still held or mashed from the text before never chooses: the answers wait until both were let
+go for a moment. The same ring marks a shop's wares and the menu bars, in every layout. A turns a message's page; A or B closes
 the box of an item Link holds up in Spirit Tracks. Phantom
 Hourglass also has a shop selector (D-pad, A to pick, B for Quit; on the Single layout's shop page with no controller too) and a menu and items bar selector (D-pad, A to tap, B to
 close the bar). Spirit Tracks has the same shop selector at a shop's counter (the USA release: D-pad, A to pick and
@@ -426,7 +430,7 @@ the picture or the slate. This works with every Controls and Virtual stylus sett
 log.txt has a line starting "screen:" for each B or map press there, saying what it was taken for.
 
 The salvage arm: the left stick, the D-pad or Left and Right move it along, and it stays where you leave it. The right
-stick, the left one's up and down, or Up and Down set its speed (up slower, down faster), as do LT (slower) and RT (faster). B is the Back button, and
+stick, the left one's up and down, or Up and Down set its speed (up slower, down faster), as do LT (slower) and RT (faster), going down and coming back up with a treasure alike. B is the Back button, and
 the mouse can drag the lever. The arm's view under water fills the window. The five on buttons and keys (left, right, slower, faster,
 back) can be the arm's own: Remapping.
 
@@ -467,8 +471,13 @@ In the fog before the Ghost Ship, and nowhere else, the ship has a wheel to stee
 | Fire the cannon | Bottom face button (A), at the crosshair; hold to keep firing | F, or left-click the view; hold to keep firing |
 | Move the crosshair | Left stick | Move the mouse |
 | Camera | Right stick | W, A, S, D, or hold the right mouse button and move |
-| Boost | Hold L or R, both for more | Hold Q or E, both for more |
+| Boost (with Button actions on) | Hold L or R, both for more | Hold Q or E, both for more |
 | Route map | Top face button (Y) | R, or click Route |
+
+**Train speed** (Settings, Game; Normal by default) makes the train 1.5 or 2 times as fast, forward and in reverse, with nothing
+held, and its brakes stronger, so that it stops in the same distance. 1st gear goes only as fast as the speed limit signs allow with a passenger on board. The
+boost is the same at every setting and always faster, and its button stands beside the lever while the train moves (Ship and train hints). It needs Button actions;
+Train speed does not. Stages with their own speeds, as the Dark Realm, keep them.
 
 Catching a rabbit: either stick or the arrow keys move the crosshair, and the Fire button (the bottom face button), X or F throws the net; with
 the mouse, click where it should land. The train's other controls do nothing until the rabbit is caught or gone.
@@ -555,8 +564,10 @@ item is held ready (D-pad Up if LT is mapped to a DS button, or the gamepad has 
 - Riding her shield, a direction plus A hops off that way (in Direct, the stick is hers as soon as Link is aboard).
 
 In Hyrule Castle, where Zelda walks as herself, all three work the same way: she walks, follows a path, comes and stays. She
-has no sword, no shield and nothing to use there. Her path can go past the edge of the picture (the view follows it) and up stairs,
-as with the stylus.
+has no sword, no shield and nothing to use there.
+
+A path drawn with the stick or the keys can go past the edge of the picture, as with the stylus: the view follows it, goes with
+her as she walks it, and comes back to Link when he moves. It goes up and down stairs too.
 
 Direct, while Zelda is in a Phantom:
 
@@ -627,7 +638,7 @@ turns the banner at an unlocked achievement off; it is unlocked all the same.
 
 **Ship and train hints** (Accessibility, both games, on by default): your own buttons or keys beside the game's controls on the
 ship (Go, Stop, Menu, Jump, Route) and on the train (the lever, the whistle, Route, Menu, and the rail switch while it is
-up), as you have mapped them. Not when you play by touch alone, and never over the minimap or the crosshair. Off or on
+up, and the boost while the train moves), as you have mapped them. Not when you play by touch alone, and never over the minimap or the crosshair. Off or on
 at once in the game's menu; also in the launcher's settings, on PC and phone.
 
 ## The launcher

@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -148,6 +149,14 @@ public class MenuRowsTest {
                         true);
             }
         }
+    }
+
+    @Test
+    public void unfinishedRowsSayBeta() {
+        final Set<String> beta = new HashSet<>();
+        for (MenuRows.Row r : MenuRows.all()) if (r.badge.equals("BETA")) beta.add(r.key);
+        assertEquals(new HashSet<>(Arrays.asList("graphics.rt_light", "graphics.contact_shadows", "graphics.glow",
+                "display.hd_text")), beta);
     }
 
     @Test
