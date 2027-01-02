@@ -137,6 +137,8 @@ void test_releases_and_hook() {
     CHECK(classify_lr(0x02000004u) == Caller::Unknown);
 
     NtrCpu cpu{};
+    static uint8_t* pages[1u << (32 - NTR_PAGE_SHIFT)] = {};  // (no page there: every read goes to ntr_read32_slow above)
+    cpu.read_pages = pages;
     const uint32_t args[4] = {0, 0, 0, 0};
 
     // Story mode: never modifies r[0].
