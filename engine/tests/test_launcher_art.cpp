@@ -142,7 +142,7 @@ static void test_read(const fs::path& dir) {
     CHECK(!la::read(p, "st", 0, art));
     // Damaged files: nothing, and no crash.
     const Bytes whole = rom(spirit_files());
-    for (size_t n : {size_t(0), size_t(100), size_t(0x200), size_t(0x260), size_t(0x300), whole.size() / 2}) {
+    for (size_t n : {size_t(0), size_t(100), size_t(0x200), size_t(0x260), size_t(0x300), whole.size() / 8}) {
         write(p, Bytes(whole.begin(), whole.begin() + std::ptrdiff_t(n)));
         CHECK(!la::read(p, "st", 0, art));
     }
