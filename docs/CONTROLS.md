@@ -127,9 +127,11 @@ go to, small dots on the others. Use (RT or A) sends it there.
 - **What is marked:** enemies, for the bow, the boomerang, bombs, the hammer and the Grappling Hook (Phantom Hourglass), the
   Whip and the Whirlwind (Spirit Tracks); many pots, for the boomerang, bombs, the hammer and the Whip; crystals, for the
   items that light them; torches, for the boomerang to carry their fire; the eyes on the walls and the ghosts of the
-  shooting range in Phantom Hourglass, for the bow; and the posts the Grappling Hook pulls Link to.
+  shooting range in Phantom Hourglass, for the bow; and the posts the Grappling Hook pulls Link to. In a boss's room, only what an
+  item works on there: in Phantom Hourglass Blaaz's parts, for the boomerang, and the posts at Gleeok, for the Grappling Hook;
+  in Spirit Tracks Stagnox, for the Whirlwind, and Fraaz, for the boomerang.
 - **Walking enemies:** the item goes to where the enemy will be when it gets there.
-- **Aimed as in Item-aware:** the Shovel, the Sand Wand and Bombchus; bosses; chests, rocks, Spirit Tracks' eye switches, levers, whip
+- **Aimed as in Item-aware:** the Shovel, the Sand Wand and Bombchus; the rest of a boss, and the other bosses; chests, rocks, Spirit Tracks' eye switches, levers, whip
   posts and whatever else is not marked; and any item when nothing it can hit is on the screen.
 
 ### Item aiming: One button
@@ -171,6 +173,7 @@ D-pad pushes or pulls it a square at a time (held, it keeps going; a greyed arro
 lets go (with a controller or the keyboard, not in Input mode Touch; the touch screen's own arrows still work by touch).
 The Tower's two-ringed doors work the same way: A on a ring takes hold of it, and B or A, or the stick held away from the door, lets
 go again (a short hint says so). While you steer Zelda to the other ring, B and the stick are hers and Link keeps hold.
+With Drawn path, draw her path onto the other ring and she takes it.
 
 Mash A or B wherever the game wants the stylus rubbed to get Link free: frozen, inside a Like Like, or with
 something stuck to him (Gels); in Phantom Hourglass also a sandworm and the RUB! sword clashes.

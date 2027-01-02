@@ -10,6 +10,7 @@ This is an unofficial fan project. It is not made by, affiliated with or endorse
 
 - [dguillot-gh](https://github.com/dguillot-gh): creator and maintainer, the shared engine, both games, and most
   of everything else.
+- Real-time lighting by [dguillot-gh](https://github.com/dguillot-gh).
 
 ## Contributors
 
