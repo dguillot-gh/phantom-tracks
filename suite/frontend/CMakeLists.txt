@@ -49,6 +49,18 @@ add_custom_command(
   COMMENT "Embedding HD font (Inter-Bold.ttf) for Phantom Tracks"
   VERBATIM)
 
+# RocknRoll One (SIL OFL 1.1), the letters of the launcher's trial pages (pc_launcher_strip.inc)
+set(SUITE_TEXT_FONT_SRC ${CMAKE_CURRENT_BINARY_DIR}/text_font_data.cpp)
+add_custom_command(
+  OUTPUT ${SUITE_TEXT_FONT_SRC}
+  COMMAND ${CMAKE_COMMAND}
+          -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf
+          -D OUTPUT=${SUITE_TEXT_FONT_SRC} -D NS=suite_text
+          -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  COMMENT "Embedding the trial pages' font (RocknRollOne-Regular.ttf)"
+  VERBATIM)
+
 # Embedded PNG assets (suite icon, hourglass mark)
 function(suite_embed_png out_var input_file sym_name)
   set(out_cpp ${CMAKE_CURRENT_BINARY_DIR}/${sym_name}_data.cpp)
@@ -130,6 +142,7 @@ add_executable(PhantomTracks
   ${NTR_ENGINE_SRC}/embedded_toolchain.cpp
   ${SUITE_TOOLCHAIN_CPP}
   ${SUITE_HD_FONT_SRC}
+  ${SUITE_TEXT_FONT_SRC}
   ${SUITE_ICON_SRC}
   ${SUITE_MARK_SRC}
   ${SUITE_CONTROLLER_ART_SRC}

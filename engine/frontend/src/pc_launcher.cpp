@@ -59,7 +59,8 @@ constexpr uint32_t kGameGround[2] = {0x051020, 0x140B16};
 enum { kUiSelect = 1, kUiPlay, kUiDetails, kUiOptions, kUiQuit, kUiMusic, kUiBack, kUiRow, kUiFlip,
        kUiSettings, kUiChangeRom, kUiOptRow, kUiOptLess, kUiOptMore, kUiHome, kUiAbout, kUiContinue,
        kUiInstall, kUiUpdate, kUiReport, kUiGitHub, kUiFolder, kUiTab, kUiRemap,
-       kUiBossRush, kUiBrGame, kUiBrMode, kUiBrPreset, kUiBrOrder, kUiBrBoss, kUiBrLaunch };
+       kUiBossRush, kUiBrGame, kUiBrMode, kUiBrPreset, kUiBrOrder, kUiBrBoss, kUiBrLaunch,
+       kUiFlatTab, kUiFlatRow, kUiFlatLink, kUiNone };
 enum { kInLeft, kInRight, kInUp, kInDown, kInConfirm, kInCancel, kInDetails, kInOptions, kInMusic,
        kInFlip, kInSettings, kInChangeRom, kInQuit, kInContinue, kInUpdate, kInBossRush };
 constexpr int kExtra[] = {0xB7, 0x2013, 0x2014, 0x2026};
@@ -498,6 +499,46 @@ void Window::pack_font(float scale) {
     }
 }
 
+// The trial pages' letters (RocknRoll One): only the sizes they use, by the em, so they are as large as they say.
+void Window::pack_flat_font(const unsigned char* font, float scale) {
+    flat_fonts_ = std::make_unique<Fonts>();
+    Fonts& f = *flat_fonts_;
+    f.scale = scale, f.aw = f.ah = int(1280 * scale);
+    std::vector<uint8_t> alpha(size_t(f.aw) * size_t(f.ah), 0);
+    stbtt_pack_context pc{};
+    if (stbtt_PackBegin(&pc, alpha.data(), f.aw, f.ah, 0, 2, nullptr)) {
+        stbtt_PackSetOversampling(&pc, 2, 2);
+        std::vector<int> codes(kGlyphs);
+        for (int i = 0; i < 95; i++) codes[size_t(i)] = 32 + i;
+        for (int i = 0; i < 4; i++) codes[size_t(95 + i)] = kExtra[i];
+        for (const int s : {int(kBody), int(kButton), int(kF20), int(kF26), int(kTitle)}) {
+            stbtt_pack_range range{};
+            range.font_size = STBTT_POINT_SIZE(kSizes[s] * scale);
+            range.array_of_unicode_codepoints = codes.data();
+            range.num_chars = kGlyphs;
+            range.chardata_for_range = f.chars[size_t(s)].data();
+            stbtt_PackFontRanges(&pc, font, 0, &range, 1);
+            f.ascent[size_t(s)] = kSizes[s] * 0.82f;  // (as bl() has it: the baseline is where it is asked for)
+        }
+        stbtt_PackEnd(&pc);
+    }
+    std::vector<uint32_t> argb(alpha.size());
+    for (size_t i = 0; i < argb.size(); i++) argb[i] = (uint32_t(alpha[i]) << 24) | 0xFFFFFF;
+    f.atlas = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, f.aw, f.ah);
+    if (!f.atlas) return;
+    SDL_UpdateTexture(f.atlas, nullptr, argb.data(), f.aw * 4);
+    SDL_SetTextureBlendMode(f.atlas, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(f.atlas, SDL_SCALEMODE_LINEAR);
+}
+void Window::flat_letters(const View& view, bool on) {
+    if (!view.flat_font || !fonts_) return;
+    if (on && (!flat_fonts_ || std::abs(flat_fonts_->scale - fonts_->scale) > 0.01f)) {
+        if (flat_fonts_ && flat_fonts_->atlas) SDL_DestroyTexture(flat_fonts_->atlas);
+        pack_flat_font(view.flat_font, fonts_->scale);
+    }
+    std::swap(fonts_, flat_fonts_);
+}
+
 void Window::round_rect(const SDL_FRect& r, float radius, uint32_t rgb, int alpha) {
     if (r.w <= 0 || r.h <= 0 || alpha <= 0) return;
     const float rad = std::min({radius, r.w * 0.5f, r.h * 0.5f});
@@ -604,7 +645,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
     if (suite(view))  // a wider canvas for the slanted home only; 1280 elsewhere
         SDL_SetRenderLogicalPresentation(renderer_, int(std::lround(sbs_width(view))), 720,
                                          SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) return layout_suite(view);
+    if (suite(view) && (page_ == 0 || page_ >= 4)) return layout_suite(view);
     std::vector<Stop> stops;
     const bool has_games = !view.games.empty();
     // Settings, About and the controller map get the same rail as the suite pages. Two different sidebars moved
@@ -1349,9 +1390,10 @@ std::string update_label(const View& view) {
 bool Window::side_by_side_home(const View& view) const {
     return launcher_ux::side_by_side(view.launcher_layout, suite(view), int(view.games.size()));
 }
-bool Window::openings_home(const View& view) const { return view.openings > 0 && side_by_side_home(view); }
+bool Window::openings_home(const View& view) const { return view.openings > int(OpeningMode::Strip) && side_by_side_home(view); }
+bool Window::strip(const View& view) const { return view.openings == int(OpeningMode::Strip) && suite(view); }
 double Window::sbs_width(const View& view) const {
-    if (page_ != 0 || !side_by_side_home(view)) return 1280;
+    if (!strip_up(view) && (page_ != 0 || !side_by_side_home(view))) return 1280;
     int pw = 0, ph = 0;
     SDL_GetRenderOutputSize(renderer_, &pw, &ph);
     return picker_canvas_w(pw, ph);
@@ -1560,32 +1602,10 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
 
 // The opening's picture of now behind its side, cut along the seam. False: none, the paintings stay.
 bool Window::opening_video(const View& view, int game, double raw, double light) {
-    VideoTex& v = videos_[game];
     const OpeningShown shown = view.opening ? view.opening(game) : OpeningShown{};
-    if (!shown.frame || v.failed) { video_since_[game] = 0; return false; }
+    SDL_Texture* tex = shown.frame ? video_texture(shown, game) : nullptr;
+    if (!tex) { video_since_[game] = 0; return false; }
     const VideoFrame& f = *shown.frame;
-    if (!v.tex || v.w != f.w || v.h != f.h) {
-        if (v.tex) SDL_DestroyTexture(v.tex);
-        const SDL_PropertiesID p = SDL_CreateProperties();
-        SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, SDL_PIXELFORMAT_NV12);
-        SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_COLORSPACE_NUMBER, SDL_COLORSPACE_JPEG);
-        SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, SDL_TEXTUREACCESS_STREAMING);
-        SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, f.w);
-        SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, f.h);
-        v.tex = SDL_CreateTextureWithProperties(renderer_, p);
-        SDL_DestroyProperties(p);
-        v.w = f.w, v.h = f.h, v.serial = 0;
-        if (!v.tex) { v.failed = true; return false; }
-        SDL_SetTextureBlendMode(v.tex, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(v.tex, SDL_SCALEMODE_LINEAR);
-    }
-    if (v.serial != shown.serial) {
-        if (!SDL_UpdateNVTexture(v.tex, nullptr, f.nv12.data(), f.w, f.nv12.data() + size_t(f.w) * size_t(f.h), f.w)) {
-            v.failed = true;
-            return false;
-        }
-        v.serial = shown.serial;
-    }
     const uint64_t now = SDL_GetTicks();
     if (!video_since_[game]) video_since_[game] = std::max<uint64_t>(now, 1);
     const double in = view.splash_fade ? 1 : std::min(1.0, double(now - video_since_[game]) / 450.0);
@@ -1601,9 +1621,39 @@ bool Window::opening_video(const View& view, int game, double raw, double light)
     SDL_Vertex vx[4];
     for (int i = 0; i < 4; i++) vx[i] = {at[i], c, {float((at[i].x - d.x) / d.w), float((at[i].y - d.y) / d.h)}};
     const int idx[6] = {0, 1, 2, 0, 2, 3};
-    if (!SDL_RenderGeometry(renderer_, v.tex, vx, 4, idx, 6)) { v.failed = true; return false; }
+    if (!SDL_RenderGeometry(renderer_, tex, vx, 4, idx, 6)) { videos_[game].failed = true; return false; }
     return in >= 1;
 }
+SDL_Texture* Window::video_texture(const OpeningShown& shown, int game) {
+    VideoTex& v = videos_[game];
+    if (v.failed) return nullptr;
+    if (!shown.frame) return v.tex;  // (its player is closed: the last picture, while the scene fades)
+    const VideoFrame& f = *shown.frame;
+    if (!v.tex || v.w != f.w || v.h != f.h) {
+        if (v.tex) SDL_DestroyTexture(v.tex);
+        const SDL_PropertiesID p = SDL_CreateProperties();
+        SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, SDL_PIXELFORMAT_NV12);
+        SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_COLORSPACE_NUMBER, SDL_COLORSPACE_JPEG);
+        SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, SDL_TEXTUREACCESS_STREAMING);
+        SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, f.w);
+        SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, f.h);
+        v.tex = SDL_CreateTextureWithProperties(renderer_, p);
+        SDL_DestroyProperties(p);
+        v.w = f.w, v.h = f.h, v.serial = 0;
+        if (!v.tex) { v.failed = true; return nullptr; }
+        SDL_SetTextureBlendMode(v.tex, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(v.tex, SDL_SCALEMODE_LINEAR);
+    }
+    if (v.serial != shown.serial) {
+        if (!SDL_UpdateNVTexture(v.tex, nullptr, f.nv12.data(), f.w, f.nv12.data() + size_t(f.w) * size_t(f.h), f.w)) {
+            v.failed = true;
+            return nullptr;
+        }
+        v.serial = shown.serial;
+    }
+    return v.tex;
+}
+#include "pc_launcher_strip.inc"
 // A trial: the home page with the games' openings (Launcher options > Play the openings). Nothing is drawn by us but
 // flat buttons: the pictures, the videos and the logos are the player's ROM's.
 void Window::draw_openings(const View& view, const std::vector<Stop>& stops) {
@@ -1948,6 +1998,7 @@ std::vector<Window::Stop> Window::layout_suite(const View& view) const {
     const auto& g = view.games[size_t(sel)];
     // The page first, then the rail: nothing overlaps, and the page's own
     // controls would win a hit test if it ever did.
+    if (strip_up(view)) { layout_strip(view, stops); return stops; }
     const bool sbs = page_ == 0 && side_by_side_home(view);
     if (page_ != 5 && (view.update_available || view.update_ready))
         add(sbs && view.openings ? SDL_FRect{40, 208, 264, 38} : sbs ? sbs_update() : update_rect(), kUiUpdate);  // options has Game settings there; update rows are on that page
@@ -2051,6 +2102,7 @@ void Window::rail_stops(const View& view, std::vector<Stop>& stops) const {
 // One input vocabulary for keyboard, gamepad and stick on the suite pages.
 Action Window::suite_key(View& view, int code) {
     note_.clear();
+    if (strip_up(view)) return strip_key(view, code);
     const int sel = std::clamp(view.selected_game, 0, 1);
     const auto& g = view.games[size_t(sel)];
     auto select = [&](int game) {
@@ -3177,10 +3229,11 @@ void Window::draw(const View& view, const std::vector<Stop>& stops, bool present
     if (suite(view)) { w_ = float(sbs_width(view)); h_ = 720; }
     art_fading_ = false;
     const uint32_t accent = active_accent(view);
-    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) {
+    if (suite(view) && (page_ == 0 || page_ >= 4)) {
         SDL_SetRenderDrawColor(renderer_, R(kMidnight), G(kMidnight), B(kMidnight), 255);
         SDL_RenderClear(renderer_);
-        if (page_ == 0 && openings_home(view)) draw_openings(view, stops);
+        if (strip_up(view)) draw_strip(view, stops);
+        else if (page_ == 0 && openings_home(view)) draw_openings(view, stops);
         else if (page_ == 0 && side_by_side_home(view)) draw_side_by_side(view, stops);
         else if (page_ == 0) draw_picker(view, stops);
         else if (page_ == 4) draw_game_page(view, stops);
@@ -3573,8 +3626,12 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
             case kUiGitHub: return Action::OpenGitHub;
             case kUiFolder: return Action::OpenFolder;
             case kUiRemap: nav_map(); focus_ = 0; return Action::None;
+            case kUiNone: return Action::None;
+            case kUiFlatTab: flat_tab_ = s.ui_arg, flat_row_ = 0, flat_first_ = 0; return Action::None;
+            case kUiFlatRow: flat_row_ = s.ui_arg; return strip_key(view, kInConfirm);
+            case kUiFlatLink: flat_row_ = int(flat_options(view).size()) + s.ui_arg; return strip_key(view, kInConfirm);
             case kUiPlay:
-                if (page_ == 0 && openings_home(view))
+                if (page_ == 0 && (openings_home(view) || strip(view)))
                     return view.games[size_t(std::clamp(view.selected_game, 0, 1))].installed ? Action::Play : Action::Install;
                 return suite_key(view, kInConfirm);
             case kUiDetails: return suite_key(view, kInDetails);
@@ -3925,6 +3982,7 @@ Action Window::run(View& view) {
     changed_option = -1;
     view.dropped_rom_path.clear();
     if (suite(view) && !suite_canvas_) { suite_canvas_ = true; fit_window(); }
+    if (page_ == 7 && !strip(view)) page_ = 0;  // (the trial was turned off)
     if(view.splash_pending){ view.splash_pending=false; splash_=launcher_ux::SplashClock{}; splash_.fade_only=view.splash_fade; splash_active_=true; splash_last_=SDL_GetTicks(); }
 
     hover_ = -1;  // a rebuilt view: old index may point elsewhere
@@ -3948,7 +4006,7 @@ Action Window::run(View& view) {
             const SDL_WindowFlags flags = SDL_GetWindowFlags(window_);
             const bool in_use = script_ ? script_->in_use()
                                         : (flags & SDL_WINDOW_INPUT_FOCUS) && !(flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
-            view.openings_play(page_ == 0 && openings_home(view), in_use);
+            view.openings_play((page_ == 0 && openings_home(view)) || strip_up(view), in_use);
         }
         if (rest_game_ >= 0 && (page_ != 0 || !openings_home(view) || rest_game_ == view.selected_game)) rest_game_ = -1;
         if (rest_game_ >= 0 && SDL_GetTicks() - rest_since_ >= kOpeningRestMs && !splash_active_ && !splash_swallow_) {
@@ -3968,7 +4026,7 @@ Action Window::run(View& view) {
                 if(e.type==SDL_EVENT_GAMEPAD_ADDED) open_pad(e.gdevice.which); }  // (one connected meanwhile)
             if(splash_active_||splash_swallow_){ SDL_Delay(8); continue; } }
 
-        if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5) && SDL_GetTicks() >= stick_ready_) {
+        if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 7) && SDL_GetTicks() >= stick_ready_) {
             for (SDL_Gamepad* pad : pads_) {  // left stick, deadzone + repeat; drift is not a press
                 const int x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
                 const int y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
@@ -4019,6 +4077,10 @@ Action Window::run(View& view) {
                         break;
                     }
                 }
+                continue;
+            }
+            if (e.type == SDL_EVENT_MOUSE_WHEEL && page_ == 7) {
+                flat_first_ = flat_scroll(flat_first_ + (e.wheel.y < 0 ? 1 : -1), -1, int(flat_options(view).size()));
                 continue;
             }
             if (e.type == SDL_EVENT_MOUSE_WHEEL && slide_ >= 0) continue;
@@ -4187,7 +4249,7 @@ Action Window::run(View& view) {
                     listening_action_ = -1;
                     continue;
                 }
-                if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) {
+                if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 7)) {
                     int code = -1;
                     if (sc == SDL_SCANCODE_LEFT) code = kInLeft;
                     else if (sc == SDL_SCANCODE_RIGHT) code = kInRight;
@@ -4248,7 +4310,7 @@ Action Window::run(View& view) {
                 // Mapping). With the mouse over nothing, the first press only shows the selection. (Home, a game's
                 // page and Launcher options keep their own selection: suite_key.)
                 if (from_mouse && listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 &&
-                    !(suite(view) && (page_ == 0 || page_ == 4 || page_ == 5))) {
+                    !(suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 7))) {
                     if (hover_ >= 0 && size_t(hover_) < stops.size()) focus_ = hover_;
                     else continue;
                 }
@@ -4278,7 +4340,7 @@ Action Window::run(View& view) {
                     else listen_note_ = "Keyboard key only - B cancels";
                     continue;
                 }
-                if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) {
+                if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 7)) {
                     int code = -1;  // South confirms, East cancels here (not both-confirm)
                     if (pad_b == ntr::kPadLeft) code = kInLeft;
                     else if (pad_b == ntr::kPadRight) code = kInRight;
@@ -4338,7 +4400,7 @@ Action Window::run(View& view) {
         // Left-stick navigation (with repeat) when not listening for a button bind.
         // (not on Home, a game's page and Launcher options: those read it at the top of the loop, and one push moved two steps)
         if (edit_option_ < 0 && listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 && !pads_.empty() &&
-            !(suite(view) && (page_ == 0 || page_ == 4 || page_ == 5))) {
+            !(suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 7))) {
             int dx = 0, dy = 0;
             constexpr int kDead = 16000;
             for (SDL_Gamepad* pad : pads_) {

@@ -96,7 +96,16 @@ int main() {
                 CHECK(p.play.w > 100 && p.details.y + p.details.h < p.bar.y && p.quit.x + p.quit.w <= W - 39 && p.options.x == p.bar.x);
                 CHECK(resume ? p.resume.w > 0 && p.resume.x + p.resume.w < p.play.x : p.resume.w == 0);
             }
-    CHECK(clamp_openings(-1) == 0 && clamp_openings(3) == 0 && clamp_openings(2) == 2);
+    CHECK(clamp_openings(-1) == 0 && clamp_openings(4) == 0 && clamp_openings(1) == 1);
+    for (double W : {1280.0, 1680.0})
+        for (bool resume : {false, true})
+            for (bool boss : {false, true}) {
+                const StripPage p = strip_page(resume, boss, W);
+                CHECK(p.details.x + p.details.w == W - 40 && p.play.x + p.play.w < p.details.x);
+                CHECK(resume ? p.resume.x > kStripW && p.resume.x + p.resume.w < p.play.x : p.resume.w == 0 && p.play.x > kStripW);
+                CHECK((p.foot[0].w > 0) == boss && p.foot[1].w > 0 && p.foot[2].y + p.foot[2].h < 720 && p.foot[1].x + p.foot[1].w < kStripW);
+            }
+    CHECK(flat_scroll(0, 7, 20) == 1 && flat_scroll(5, 2, 20) == 2 && flat_scroll(99, -1, 20) == 13 && flat_scroll(3, 1, 4) == 0);
     if (!failed) std::printf("ok\n");
     return failed ? 1 : 0;
 }

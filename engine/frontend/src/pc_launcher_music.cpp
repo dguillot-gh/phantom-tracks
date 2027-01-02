@@ -82,6 +82,7 @@ void Music::set_keep(bool on) {
     }
     keep_ = on;
 }
+void Music::set_hold(bool on) { std::lock_guard<std::mutex> g(lock_); hold_ = on; }
 void Music::set_waiting(bool on) { std::lock_guard<std::mutex> g(lock_); waiting_ = on; }
 void Music::stop() {
     SDL_AudioStream* s = nullptr;
@@ -200,6 +201,7 @@ void SDLCALL Music::callback(void* self, SDL_AudioStream* stream, int additional
         m->awake_ += std::clamp((m->waiting_ ? 0.0 : 1.0) - m->awake_, -wake, wake);
         double l = 0, r = 0;
         for (Track& t : m->tracks_) {
+            if (m->hold_ && !t.at) continue;
             const double rate = 1.0 / ((t.target > t.gain ? .60 : m->keep_ ? .60 : .25) * gateway::kMusicRate);
             t.gain += std::clamp(t.target - t.gain, -rate, rate);
             if (t.samples.empty() || t.gain <= 0 || m->awake_ <= 0) continue;

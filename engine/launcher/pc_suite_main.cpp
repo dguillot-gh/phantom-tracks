@@ -71,6 +71,7 @@
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
 
+namespace suite_text { extern const unsigned char kHdFontData[]; }  // RocknRoll One (the trial pages)
 namespace suite {
 extern const unsigned char kHdFontData[];
 extern const size_t kHdFontSize;
@@ -1288,9 +1289,9 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
             "Original is the library. Side by side is the two games split by a slanted seam.",
             "launcher_layout");
     if (two_games)
-        row("Play the openings (trial)", {"Off", "The chosen side", "Both sides"},
+        row("Play the openings (trial)", {"Off", "Logo strip", "Split", "Split, both move"},
             ux::clamp_openings(std::atoi(cfg_get(shared, "launcher_openings", "0").c_str())), Kind::Stepper,
-            "Side by side only. Made once from your own games, in the background. Uses more of the PC while the launcher is open.",
+            "Another home page: the opening and the theme of the game you pick. Made once from your own games, in the background.",
             "launcher_openings");
     row("Volume", volumes, std::clamp(std::atoi(cfg_get(shared, "volume", "8").c_str()), 0, 10), Kind::Stepper,
         "Launcher music volume, for both games.", "volume");
@@ -2123,11 +2124,14 @@ int main(int argc, char* argv[]) {
             cfg_get(shared_cfg, ntr::launcher_ux::music_key(active_desc.id)), tracks, music_files);
         const bool playing = cfg_get(shared_cfg, "playing", cfg_get(shared_cfg, "launcher_music", "1")) != "0";
         const fs::path active_rom = kept_rom(active_dir, active_desc);
-        const int openings_mode = games.size() == 2 && ntr::launcher_ux::clamp_layout(std::atoi(
-                cfg_get(shared_cfg, "launcher_layout", std::to_string(ntr::launcher_ux::kDefaultLayout)).c_str())) == 1
-            ? ntr::launcher_ux::clamp_openings(std::atoi(cfg_get(shared_cfg, "launcher_openings", "0").c_str())) : 0;
-        music.set_keep(openings_mode != 0);
+        int openings_mode = games.size() == 2 ? ntr::launcher_ux::clamp_openings(std::atoi(cfg_get(shared_cfg, "launcher_openings", "0").c_str())) : 0;
+        const bool openings_strip = openings_mode == int(ntr::launcher_ux::OpeningMode::Strip);
+        if (!openings_strip && ntr::launcher_ux::clamp_layout(std::atoi(  // (Split is a look of Side by side)
+                cfg_get(shared_cfg, "launcher_layout", std::to_string(ntr::launcher_ux::kDefaultLayout)).c_str())) != 1) openings_mode = 0;
+        music.set_keep(openings_mode && !openings_strip);
         if (!openings_mode) music.set_waiting(false);
+        if (!openings_strip) music.set_hold(false);
+        else if (!openings.picked(selected)) music.set_hold(true);  // (the theme begins with the opening)
         music.set_volume(ntr::launcher_ux::volume_gain(
             std::clamp(std::atoi(cfg_get(shared_cfg, "volume", "8").c_str()), 0, 10)));
         {
@@ -2194,6 +2198,7 @@ int main(int argc, char* argv[]) {
         make_art();
         view.rom_art = [&rom_art](int game) { return rom_art.shown(game); };
         view.openings = openings_mode;
+        view.flat_font = suite_text::kHdFontData;
         {
             std::array<ntr::launcher::Openings::Want, 2> want;
             for (size_t i = 0; openings_mode && i < 2; i++) {
@@ -2209,12 +2214,13 @@ int main(int argc, char* argv[]) {
         if (openings_mode) {
             view.opening = [&openings](int game) { return openings.shown(game); };
             view.openings_play = [&openings, &music, selected](bool home, bool in_use) {
-                openings.play(home && in_use, selected);
+                openings.play(home && in_use, selected, music.status() != ntr::launcher::Music::Status::Making);
+                music.set_hold(!openings.started());
                 music.set_waiting(!in_use);
             };
         }
         const ntr::launcher::Action act = win.run(view);
-        if (act != ntr::launcher::Action::SelectGame) openings.play(false, selected);
+        if (act != ntr::launcher::Action::SelectGame) openings.play(false, selected, false);
         if (act == ntr::launcher::Action::Rebuild || act == ntr::launcher::Action::Uninstall || act == ntr::launcher::Action::Install)
             openings.stop();  // (it may be using the game's files)
         if (act == ntr::launcher::Action::Quit) break;

@@ -20,10 +20,10 @@
 
 namespace ntr::opening_video {
 
-inline constexpr int kVersion = 1;                 // another look of the file: made again
+inline constexpr int kVersion = 2;                 // another look of the file: made again
 inline constexpr int kFps = 30, kStep = 2;         // every second frame of the game's 60
 inline constexpr int kWindowW = 1280, kWindowH = 720;  // the game's (hidden) window
-inline constexpr int kW = 960, kH = 720;           // its middle: no side of the launcher is wider
+inline constexpr int kW = 1120, kH = 720;          // its middle: what is beside the logo strip (no side of Split is wider)
 inline constexpr int kQuality = 82;
 inline constexpr int kBlend = 15;                  // the pictures at the end that turn into those at the start
 inline constexpr const char* kFolder = "launcher_opening";  // in the game's data folder
@@ -279,6 +279,7 @@ public:
         at_++;
         return std::fread(jpeg.data(), 1, n, file_.f) == n;
     }
+    bool rewind() { return at_ = 0, file_.f && std::fseek(file_.f, start_, SEEK_SET) == 0; }
     uint32_t at() const { return at_; }
 
 private:

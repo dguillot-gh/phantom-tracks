@@ -87,6 +87,8 @@ struct OpeningShown {
     std::shared_ptr<const VideoFrame> frame;
     uint64_t serial = 0;  // another number: another picture
     bool making = false;
+    bool expected = false;  // there is a video to come
+    bool fresh = false;     // (Strip) the picture is of the opening as it began for this pick
 };
 
 struct GameEntry {
@@ -212,6 +214,7 @@ struct View {
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
     std::function<RomArtShown(int)> rom_art;  // a game's pictures as they are now, asked every frame (one game: of 0)
     int openings = 0;  // launcher_ux::OpeningMode, a trial: the home page with the games' openings playing
+    const unsigned char* flat_font = nullptr;  // (its letters: RocknRoll One)
     std::function<OpeningShown(int)> opening;
     std::function<void(bool home, bool in_use)> openings_play;  // every turn of run(): the page is up, the window is in use
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
@@ -304,6 +307,27 @@ private:
     bool openings_home(const View& view) const;
     void draw_openings(const View& view, const std::vector<Stop>& stops);
     bool opening_video(const View& view, int game, double raw, double light);
+    SDL_Texture* video_texture(const OpeningShown& shown, int game);  // brought up to date
+    // The logo strip (launcher_ux::strip_page) and its Settings (page_ 7).
+    bool strip(const View& view) const;
+    bool strip_up(const View& view) const { return strip(view) && (page_ == 0 || page_ == 7); }
+    void draw_strip(const View& view, const std::vector<Stop>& stops);
+    void draw_strip_scene(const View& view, int game, double alpha, bool fresh_only);
+    void draw_flat_settings(const View& view, const std::vector<Stop>& stops);
+    void layout_strip(const View& view, std::vector<Stop>& stops) const;
+    Action strip_key(View& view, int code);
+    Action flat_change(View& view, int option, int delta);
+    void flat_open(bool open);
+    std::vector<int> flat_options(const View& view) const;  // the rows of the tab shown
+    SDL_Texture* grey_logo(const std::shared_ptr<const ArtPixels>& p, int game);
+    struct Grey { std::shared_ptr<const ArtPixels> of, grey; } greys_[2];
+    int strip_on_ = -1, strip_to_ = -1;  // the scene shown, and the one it fades to (-1: none)
+    int strip_pick_ = -1;
+    uint64_t strip_pick_at_ = 0, strip_fade_at_ = 0;
+    int strip_row_ = 0;  // 0..2 Continue, Play, Details; 3..5 the strip's foot
+    int flat_tab_ = 0, flat_row_ = 0, flat_first_ = 0;  // flat_row_: -1 the tabs, then the rows, then the three links
+    std::unique_ptr<Fonts> flat_fonts_;
+    void flat_letters(const View& view, bool on);
     struct VideoTex { SDL_Texture* tex = nullptr; int w = 0, h = 0; uint64_t serial = 0; bool failed = false; };
     VideoTex videos_[2];
     uint64_t video_since_[2] = {};  // (0: none) when its first picture came: it fades in
@@ -365,6 +389,7 @@ private:
     void show_focus(View& view);
     void fit_window();
     void pack_font(float scale);
+    void pack_flat_font(const unsigned char* font, float scale);
     uint32_t active_accent(const View& view) const;
 
     SDL_Window* window_ = nullptr;

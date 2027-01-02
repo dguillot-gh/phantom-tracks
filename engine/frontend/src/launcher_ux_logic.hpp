@@ -473,11 +473,35 @@ inline PickerRail picker_rail(double canvas_w, bool music) {
     }
     return {r[0], r[1], r[2], r[3], r[4]};
 }
-// A trial ("Play the openings", off by default): each side plays its game's opening (pc_launcher_openings.hpp) from edge
-// to edge, with no rail over it. Plain flat buttons: the chosen game's at the foot of its side, the launcher's own in one
+// A trial ("Play the openings", off by default), two styles over the same video and music (pc_launcher_openings.hpp).
+// Strip: a plain strip with both logos at the left, the chosen game's opening over the rest, one video at a time; a pick
+// starts that game's opening and theme together from their beginning.
+// Split: each side plays its game's opening from edge to edge, with no rail over it. Plain flat buttons: the chosen game's at the foot of its side, the launcher's own in one
 // bar at the bottom right, where they stay whichever game is chosen. The mouse chooses a side by resting on it.
-enum class OpeningMode { Off = 0, Chosen = 1, Both = 2 };  // Chosen: the other side stands still
-inline int clamp_openings(int v) { return v < 0 || v > 2 ? 0 : v; }
+enum class OpeningMode { Off = 0, Strip = 1, Chosen = 2, Both = 3 };  // Chosen: Split, the other side stands still
+inline int clamp_openings(int v) { return v < 0 || v > 3 ? 0 : v; }
+inline constexpr double kStripW = 153;
+struct StripPage { RectD logo[2], bar[2], foot[3], line, resume, play, details; };  // foot: Boss Rush, Settings, Quit
+inline StripPage strip_page(bool resume, bool boss_rush, double canvas_w) {
+    StripPage p{};
+    for (int i = 0; i < 2; i++) p.logo[i] = {12, 36 + 104.0 * i, 130, 76}, p.bar[i] = {0, 33 + 107.0 * i, 7, 80};
+    for (int i = boss_rush ? 0 : 1; i < 3; i++) p.foot[i] = {7, 556 + 40.0 * i, kStripW - 14, 38};
+    const double y = 619, h = 61, gap = 9, right = canvas_w - 40;
+    p.details = {right - 138, y, 138, h};
+    const double pw = resume ? 104 : 190;
+    p.play = {p.details.x - gap - pw, y, pw, h};
+    if (resume) p.resume = {p.play.x - gap - 176, y, 176, h};
+    p.line = {resume ? p.resume.x : p.play.x, y - 36, right - (resume ? p.resume.x : p.play.x), 36};
+    return p;
+}
+// Its Settings: a cream page over the right of the scene.
+inline constexpr double kFlatX = 507, kFlatPad = 47, kFlatRow = 56, kFlatTop = 160;
+inline constexpr int kFlatRows = 7, kFlatTabs = 5;
+// The first row shown, so that `row` of `rows` is.
+inline int flat_scroll(int first, int row, int rows) {
+    if (row >= 0 && row < rows) first = std::clamp(first, row - kFlatRows + 1, row);
+    return std::clamp(first, 0, std::max(0, rows - kFlatRows));
+}
 inline constexpr unsigned kOpeningRestMs = 180;  // crossing the line for less changes nothing
 struct OpeningPage { RectD line, resume, play, details, options, settings, music, quit, bar; };
 inline OpeningPage opening_page(int game, double raw, bool resume, bool music, double canvas_w) {

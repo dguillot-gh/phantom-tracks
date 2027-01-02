@@ -26,8 +26,13 @@ public:
     };
     ~Openings() { stop(); }
     void ensure(const std::array<Want, 2>& want, int mode);  // OpeningMode
-    // What plays now: only on the home page of a window in use. In OpeningMode::Chosen the other side stands still.
-    void play(bool active, int chosen);
+    // What plays now: only on the home page of a window in use; asked every turn of the window's loop. Split: both, or the
+    // chosen side and the other stands still. Strip: one video at a time. A pick closes the other one after its fade, and the
+    // new one starts from its beginning when it and the theme (`theme_ready`) are both there. Picks that come quickly are
+    // passed over: only the last one is opened.
+    void play(bool active, int chosen, bool theme_ready);
+    bool started() const { return started_; }        // (Strip) the theme may begin
+    bool picked(int game) const { return solo_ == game; }
     // Everything ends: what is being made (begun again the next time), the players. A game starts, or the launcher closes.
     void stop();
     OpeningShown shown(int game) const;
@@ -38,7 +43,7 @@ private:
         std::condition_variable wake;
         std::thread thread;
         std::string key;
-        bool quit = false, run = false, failed = false, one = false;  // one: a first picture is wanted though it stands still
+        bool quit = false, run = false, failed = false, restart = false, one = false;  // one: a first picture is wanted though it stands still
         std::shared_ptr<const VideoFrame> now;
         uint64_t serial = 0;
     };
@@ -53,6 +58,10 @@ private:
     std::thread maker_;
     std::atomic<bool> cancel_{false}, maker_done_{true};
     std::atomic<int> making_{-1};
+    std::array<std::atomic<bool>, 2> ready_{};  // the file is there and whole
     int mode_ = 0;
+    int solo_ = -1;               // (Strip) the game picked, since when, and whether its opening has been set going
+    uint64_t solo_since_ = 0, armed_serial_ = 0;
+    bool armed_ = false, started_ = true;
 };
 }  // namespace ntr::launcher
