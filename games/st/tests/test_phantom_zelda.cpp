@@ -249,12 +249,17 @@ void acts() {
     CHECK(!z::PhantomAdapter::order_call(d.mem(), true) && d.pending() == 0x09 && d.follows());
     d.took();
     CHECK(z::PhantomAdapter::order_call(d.mem(), false));
+    CHECK(z::PhantomAdapter::can_stay(d.mem()));
     z::PhantomAdapter::order_stay(d.mem());
-    CHECK(d.pending() == 0x02 && !d.follows());
+    CHECK(d.pending() == 0x02 && !d.follows() && !z::PhantomAdapter::can_stay(d.mem()));
     Game e;  // she follows him already, or nothing can reach her
     e.writes = 0;
     CHECK(z::PhantomAdapter::order_call(e.mem(), true) && e.writes == 0);
+    CHECK(z::PhantomAdapter::can_stay(e.mem()));
+    e.be(0x56);  // (the last battle)
+    CHECK(!z::PhantomAdapter::can_stay(e.mem()));
     e.be(0x14), e.writes = 0;
+    CHECK(!z::PhantomAdapter::can_stay(e.mem()));
     CHECK(z::PhantomAdapter::order_call(e.mem(), true));
     z::PhantomAdapter::order_stay(e.mem());
     CHECK(e.writes == 0);

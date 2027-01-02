@@ -55,6 +55,9 @@ public:
     void reset() { *this = PhantomAdapter{}; }
     // The stay of Drawn path and Free move, which run without the controller: stop(), unless no order can reach her now.
     static void order_stay(const Mem& m);
+    // Whether that would change anything: she follows Link, and an order can reach her (not in the last battle, where she
+    // follows nobody).
+    static bool can_stay(const Mem& m);
     // ...and their call where the game shows none. `first`: its first frame; true when there is nothing more to ask.
     static bool order_call(const Mem& m, bool first);
 

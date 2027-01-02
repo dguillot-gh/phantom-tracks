@@ -549,7 +549,9 @@ item is held ready (D-pad Up if LT is mapped to a DS button, or the gamepad has 
 - **Call and stay are the same in all three**, while you have Link: hold LT and press D-pad Down, or press G, to call her;
   hold LT and press D-pad Up, or press Shift + G, to have her stay where she is. Holding the Zelda key alone never calls.
   On a phone without a controller, tap the game's Call picture. If D-pad Up is the Zelda key, or D-pad Down has another
-  job, holding the Zelda key calls her while Call shows, and there is no button for stay.
+  job, holding the Zelda key calls her while Call shows; where D-pad Up is the Zelda key or has another job, there is no
+  button for stay. A small hint by her picture names the buttons for a moment: for call while the game shows Call, for stay
+  while she follows Link.
 - Riding her shield, a direction plus A hops off that way (in Direct, the stick is hers as soon as Link is aboard).
 
 In Hyrule Castle, where Zelda walks as herself, all three work the same way: she walks, follows a path, comes and stays. She

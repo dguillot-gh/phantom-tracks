@@ -8,6 +8,7 @@
 #include <string>
 
 #include "st_zelda.hpp"
+#include "st_zelda_hints.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -678,6 +679,51 @@ int main() {
         int x = 0, y = 0;
         CHECK(first_touch(seq, x, y) && x == 184 && y == 96);
         CHECK(seq.busy());  // (the second tap of the two)
+    }
+
+    // The hints for call and stay: the names of the controls in use, and no order promised that the controls cannot give.
+    {
+        const auto is = [](const z::OrderHint& h, const char* key, const char* word) { return h.key == key && h.word == word; };
+        z::HintControls c;
+        c.g = c.shift = true, c.g_name = "G", c.shift_name = "Shift";
+        CHECK(is(z::call_hint(c), "G", "call") && is(z::stay_hint(c), "Shift", "+ G: stay"));
+        c.shift = false;  // (the Shift has another job)
+        CHECK(is(z::call_hint(c), "G", "call") && is(z::stay_hint(c), "", ""));
+        c.shift = true, c.g = false;
+        CHECK(is(z::call_hint(c), "", "") && is(z::stay_hint(c), "", ""));
+        c.pad = c.lt = c.down = c.up = true, c.key = "ZL";
+        CHECK(is(z::call_hint(c), "ZL", "+ Down: call") && is(z::stay_hint(c), "ZL", "+ Up: stay"));
+        c.down_icon = "<d>", c.up_icon = "<u>";
+        CHECK(is(z::call_hint(c), "ZL", "+ <d>: call") && is(z::stay_hint(c), "ZL", "+ <u>: stay"));
+        c.down = false;  // (D-pad Down remapped: held it calls, and Up is still hers)
+        CHECK(is(z::call_hint(c), "ZL", "hold: call") && is(z::stay_hint(c), "ZL", "+ <u>: stay"));
+        c.down = true, c.up = false;
+        CHECK(is(z::call_hint(c), "ZL", "+ <d>: call") && is(z::stay_hint(c), "", ""));
+        c.up = true, c.lt = false, c.key = "Up";  // (no stick, or LT a DS button: D-pad Up is the key)
+        CHECK(is(z::call_hint(c), "Up", "hold: call") && is(z::stay_hint(c), "", ""));
+        ntr::set_ui_spanish(true);
+        c.lt = true, c.key = "LT", c.down_icon = c.up_icon = "";
+        CHECK(is(z::call_hint(c), "LT", "+ Abajo: llamar") && is(z::stay_hint(c), "LT", "+ Arriba: quedarse"));
+        c.pad = false, c.g = true;
+        CHECK(is(z::call_hint(c), "G", "llamar") && is(z::stay_hint(c), "Shift", "+ G: quedarse"));
+        ntr::set_ui_spanish(false);
+    }
+    // ...when stay's shows: Link has the stick and the view, she would stay, and "Call" is not there.
+    {
+        z::Out o;
+        o.active = true, o.steering = 2;
+        CHECK(z::stay_hint_shows(o, false, true));
+        CHECK(!z::stay_hint_shows(o, true, true) && !z::stay_hint_shows(o, false, false));
+        for (const int s : {-1, 0, 1, 2, 3, 4}) {
+            o.steering = s;
+            CHECK(z::stay_hint_shows(o, false, true) == (s == 0 || s == 2));
+        }
+        o.steering = 0, o.viewed = true;
+        CHECK(!z::stay_hint_shows(o, false, true));
+        o.viewed = false, o.aboard = true;
+        CHECK(!z::stay_hint_shows(o, false, true));
+        o.aboard = o.active = false;
+        CHECK(!z::stay_hint_shows(o, false, true));
     }
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

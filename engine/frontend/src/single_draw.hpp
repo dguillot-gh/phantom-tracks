@@ -224,6 +224,7 @@ inline void draw_aim_hint(GlPresenter& gl, const Rect& picture, const std::vecto
 struct HintKeys {
     std::string map, hide, act, back, zelda;
     std::string call, call_word;  // Spirit Tracks: how Zelda is called, "LT" and "+ Down: call" ("" when it cannot be)
+    std::string stay, stay_word;  // ...and told to stay, "LT" and "+ Up: stay"
     std::string place;  // (not the Single layout's: the minimap's edit mode, its whole line, minimap_draw.hpp)
     std::string floors;  // Phantom Hourglass: what opens the temple hall's floors ("" on a phone without a controller:
                          // arrows to tap)

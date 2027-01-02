@@ -264,6 +264,14 @@ void PhantomAdapter::order_stay(const Mem& m) {
     if (const int st = a.state(); st >= 0 && !taken(st)) a.stop();
 }
 
+bool PhantomAdapter::can_stay(const Mem& m) {
+    PhantomAdapter a;
+    a.m_ = m;
+    const uint32_t her = m.r32(kLand + kHer);
+    const int st = a.state();
+    return ram(her) && st >= 0 && !taken(st) && st != kLastStand && st != kLastWalk && (m.r32(her + kHerFollows) & 0xFF) == 1;
+}
+
 bool PhantomAdapter::order_call(const Mem& m, bool first) {
     PhantomAdapter a;
     a.m_ = m;
