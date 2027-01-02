@@ -97,14 +97,18 @@ static std::map<std::string, Bytes> spirit_files() {
     Bytes painting(256 * 192), logo(256 * 128, 0);
     for (size_t i = 0; i < painting.size(); i++) painting[i] = uint8_t((i % 256 / 40 + i / 256 / 30) % 4);
     for (size_t y = 20; y < 100; y++) for (size_t x = 30; x < 220; x++) logo[y * 256 + x] = x < 120 ? 1 : 3;
-    return {{"Event/Kamishibai/ed/ED_11.ntft", painting}, {"Event/Kamishibai/ed/ED_11.ntfp", colours()},
-            {"Event/other.bin", {1, 2, 3}}, {"zz.bin", {4}},
-            {"English/Screen/tex2d.bin", narc({{1}, {2}, {3}, colours(), logo})}};
+    std::map<std::string, Bytes> out = {{"Event/other.bin", {1, 2, 3}}, {"zz.bin", {4}},
+                                        {"English/Screen/tex2d.bin", narc({{1}, {2}, {3}, colours(), logo})}};
+    for (const char* k : {"ED_02", "ED_03", "ED_04", "ED_05", "ED_11"}) {
+        out[std::string("Event/Kamishibai/ed/") + k + ".ntft"] = painting;
+        out[std::string("Event/Kamishibai/ed/") + k + ".ntfp"] = colours();
+    }
+    return out;
 }
 static std::map<std::string, Bytes> hourglass_files() {
     std::map<std::string, Bytes> f = spirit_files(), out;
     for (const char* k : {"kami1/kami1-01", "kami1/kami1-06", "kami3/kami3-07"}) {
-        out[std::string("Event/Kamishibai/") + k + ".ntft"] = f["Event/Kamishibai/ed/ED_11.ntft"];
+        out[std::string("Event/Kamishibai/") + k + ".ntft"] = f["Event/Kamishibai/ed/ED_02.ntft"];
         out[std::string("Event/Kamishibai/") + k + ".ntfp"] = colours();
     }
     out["English/Menu/Tex2D/title.bin"] = narc({colours(), Bytes(256 * 128, 2)});
@@ -125,15 +129,15 @@ static void test_read(const fs::path& dir) {
     CHECK(art.painting.w == 256 && art.painting.h == 192 && art.logo.w == 256 && art.logo.h == 128);
     CHECK(art.painting.argb[0] == 0xFF0000FFu && art.painting.argb[45] == 0xFFFF0000u && art.painting.argb[90] == 0xFF00FF00u);
     CHECK(art.logo.argb[0] == 0 && art.logo.argb[50 * 256 + 60] == 0xFFFF0000u && art.logo.argb[50 * 256 + 200] == 0xFFFFFFFFu);
-    CHECK(!la::read(p, "st", 1, art) && !la::read(p, "ph", 0, art) && !la::read(p, "xx", 0, art) && !la::read(dir / "none.nds", "st", 0, art));
-    for (const char* gone : {"Event/Kamishibai/ed/ED_11.ntft", "Event/Kamishibai/ed/ED_11.ntfp", "English/Screen/tex2d.bin"}) {
+    CHECK(la::read(p, "st", 4, art) && !la::read(p, "st", 5, art) && !la::read(p, "ph", 0, art) && !la::read(p, "xx", 0, art) && !la::read(dir / "none.nds", "st", 0, art));
+    for (const char* gone : {"Event/Kamishibai/ed/ED_02.ntft", "Event/Kamishibai/ed/ED_02.ntfp", "English/Screen/tex2d.bin"}) {
         auto f = spirit_files();
         f.erase(gone);
         write(p, rom(f));
         CHECK(!la::read(p, "st", 0, art));
     }
     auto shorter = spirit_files();
-    shorter["Event/Kamishibai/ed/ED_11.ntft"].resize(1000);
+    shorter["Event/Kamishibai/ed/ED_02.ntft"].resize(1000);
     write(p, rom(shorter));
     CHECK(!la::read(p, "st", 0, art));
     // Damaged files: nothing, and no crash.
@@ -155,9 +159,9 @@ static void test_read(const fs::path& dir) {
 }
 
 static void test_turns() {
-    CHECK(la::paintings("ph").size() == 3 && la::paintings("st").size() == 1 && la::paintings("").empty());
+    CHECK(la::paintings("ph").size() == 3 && la::paintings("st").size() == 5 && la::paintings("").empty());
     CHECK(la::next_turn("ph", -1) == 0 && la::next_turn("ph", 0) == 1 && la::next_turn("ph", 1) == 2 && la::next_turn("ph", 2) == 0);
-    CHECK(la::next_turn("st", -1) == 0 && la::next_turn("st", 0) == 0 && la::next_turn("ph", 99) < 3 && la::next_turn("zz", 4) == 0);
+    CHECK(la::next_turn("st", -1) == 0 && la::next_turn("st", 0) == 1 && la::next_turn("st", 4) == 0 && la::next_turn("ph", 99) < 3 && la::next_turn("zz", 4) == 0);
 }
 
 static void test_key(const fs::path& dir) {
@@ -235,7 +239,7 @@ static void test_make(const fs::path& dir) {
     CHECK(logo.w == (190 + 12) * 2 && logo.h == (80 + 12) * 2 && (logo.argb[0] >> 24) < 20);
     CHECK((logo.argb[size_t(logo.h / 2 * logo.w + 60)] >> 24) == 255 && (logo.argb[size_t(logo.h / 2 * logo.w + 60)] >> 16 & 255) > 240);
     const std::string key = la::cache_key(p);
-    CHECK(kept(game) == 2 && fs::exists(la::cache_file(game, key, "logo")) && fs::exists(la::cache_file(game, key, "ED_11")));
+    CHECK(kept(game) == 2 && fs::exists(la::cache_file(game, key, "logo")) && fs::exists(la::cache_file(game, key, "ED_02")));
     // The next opening: only what was kept, the same pictures.
     const auto made = seen[1].first;
     seen.clear();
@@ -243,7 +247,7 @@ static void test_make(const fs::path& dir) {
     CHECK(seen.size() == 1 && seen[0].second && seen[0].first.painting.argb == made.painting.argb && seen[0].first.logo.argb == made.logo.argb);
     CHECK(la::make("st", p, game, 0, 1, work, {}));  // (nobody looking: nothing to do)
     // A damaged kept file is made again; here it is given up straight after the plain one.
-    write(la::cache_file(game, key, "ED_11"), {1, 2, 3});
+    write(la::cache_file(game, key, "ED_02"), {1, 2, 3});
     bool stop = false;
     work.cancelled = [&] { return stop; };
     seen.clear();
@@ -256,6 +260,14 @@ static void test_make(const fs::path& dir) {
     stop = false, seen.clear();
     CHECK(!la::make("st", p, game, 0, 1, work, see_once));
     CHECK(seen.size() == 1 && !seen[0].second && kept(game) == 0);
+    // In their turn: the one on show first, the others after it; what is kept is not made again.
+    stop = false, seen.clear();
+    CHECK(la::make("st", p, game, 4, 2, work, see));  // (the last one, then the first)
+    const std::string again = la::cache_key(p);
+    CHECK(seen.size() == 2 && kept(game) == 3 && fs::exists(la::cache_file(game, again, "ED_03")) && fs::exists(la::cache_file(game, again, "ED_02")));
+    const auto was = fs::last_write_time(la::cache_file(game, again, "ED_02")) - std::chrono::hours(1);
+    fs::last_write_time(la::cache_file(game, again, "ED_02"), was);
+    CHECK(la::make("st", p, game, 4, 2, work, {}) && kept(game) == 3 && fs::last_write_time(la::cache_file(game, again, "ED_02")) == was);
     // Without the pictures (another release), or without a ROM: nothing shown.
     stop = false, seen.clear();
     auto none = spirit_files();

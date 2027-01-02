@@ -266,7 +266,8 @@ public class LauncherUxTest {
 
     @Test public void romPaintings() {
         // Every painting's place fills its side, wherever the seam is, on any phone; and the seam never zooms it.
-        final double[][] places = {{.47, .40, 1}, {.50, .40, 1}, {.33, .42, 1.12}, {.40, .04, 1}};
+        final double[][] places = {{.47, .40, 1}, {.50, .40, 1}, {.33, .42, 1.12},
+                {.52, .50, 1}, {.56, .60, 1}, {.40, .04, 1}, {.64, .15, 1}, {.68, .04, 1}};
         final double[][] stages = {{2400, 830}, {3040, 1120}, {1280, 860}, {1000, 900}};
         for (double[] p : places) for (double[] s : stages) for (int side = 0; side < 2; side++) {
             final double w = s[0], h = s[1], widest = LauncherUx.pickerSeamAt(0, true, 0, w / h) * w;

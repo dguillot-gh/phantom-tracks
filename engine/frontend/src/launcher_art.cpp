@@ -38,7 +38,11 @@ constexpr Painting kPh[] = {
     {"Event/Kamishibai/kami3/kami3-07", .33f, .42f, 1.12f, true},   // Link's boat on the chart
 };
 constexpr Painting kSt[] = {
+    {"Event/Kamishibai/ed/ED_02", .52f, .50f, 1.f, false},          // the train by the house that is being built
+    {"Event/Kamishibai/ed/ED_05", .56f, .60f, 1.f, true},           // the train between the castle and the Tower
     {"Event/Kamishibai/ed/ED_11", .40f, .04f, 1.f, false},          // the train, Link and Zelda
+    {"Event/Kamishibai/ed/ED_04", .64f, .15f, 1.f, true},           // Link and the children are shown a picture
+    {"Event/Kamishibai/ed/ED_03", .68f, .04f, 1.f, true},           // Link at the shop's counter
 };
 
 struct LogoPlace {

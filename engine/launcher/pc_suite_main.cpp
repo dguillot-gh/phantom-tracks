@@ -1586,8 +1586,10 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir, const fs::p
         const auto fine = [&](const ntr::launcher::RomArt& art) {
             return wait([&] { return (want[0].rom.empty() || art.shown(0).fine) && (want[1].rom.empty() || art.shown(1).fine); });
         };
-        for (int turn = 0; turn < int(ntr::launcher_art::paintings("ph").size()); turn++) {
-            want[0].turn = turn;
+        // Every painting of both games, in their turns (as many openings as the game with the most of them has).
+        const auto count = [](const char* game) { return int(ntr::launcher_art::paintings(game).size()); };
+        for (int turn = 0; turn < std::max(count("ph"), count("st")); turn++) {
+            want[0].turn = turn % count("ph"), want[1].turn = turn % count("st");
             ntr::launcher::RomArt art;
             auto t = Clock::now();
             art.ensure(want, 0);
@@ -1603,10 +1605,11 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir, const fs::p
                 art.ensure(want, 0);
             }
             proof = fine(art) && proof;
-            std::fprintf(stderr, "art: painting %d of Phantom Hourglass (and Spirit Tracks) ready after %.2f s\n", turn + 1, since(t));
+            std::fprintf(stderr, "art: paintings %d of Phantom Hourglass and %d of Spirit Tracks ready after %.2f s\n",
+                         want[0].turn + 1, want[1].turn + 1, since(t));
             for (const Shape& s : kShapes) {
-                art_shot(art, 0, "art-ph" + std::to_string(turn + 1), s);
-                if (turn == 0) art_shot(art, 1, "art-st", s);
+                art_shot(art, 0, "art-" + std::to_string(turn + 1) + "-ph", s);
+                art_shot(art, 1, "art-" + std::to_string(turn + 1) + "-st", s);
             }
             if (turn) continue;
             art_shot(art, 0, "art-update", kShapes[0], [](auto& v) { v.update_available = true; v.update_banner = "Update available"; });
@@ -1624,7 +1627,7 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir, const fs::p
             }
         }
         {
-            want[0].turn = 0;
+            want[0].turn = want[1].turn = 0;
             ntr::launcher::RomArt art;
             const auto t = Clock::now();
             art.ensure(want, 0);
