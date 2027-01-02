@@ -93,6 +93,9 @@ bool riding(float lx, float ly, float lz, float hx, float hy, float hz);  // Lin
 
 // Which Phantom she is in (PHTM, PMTB Torch, PMTC Warp, PMTD Wrecker), 0 none known.
 uint32_t kind(const Mem& m);
+// The same from her own record alone (+0x84: an entry of the game's table of bodies), in any room and any boss scene; she
+// may have left it since. 0: an entry that is no Phantom's, or a table not understood - never a guess.
+uint32_t body_kind(const Mem& m);
 // She is in a Phantom, whatever its kind: her actor's +0x80 is 1. After a stair or a save state's load the floor can
 // have no actor for the Phantom she is in, so kind() is 0 while she still is in one.
 bool in_phantom(const Mem& m);

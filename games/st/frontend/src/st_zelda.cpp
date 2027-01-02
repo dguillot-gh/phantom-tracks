@@ -84,7 +84,23 @@ bool riding(float lx, float ly, float lz, float hx, float hy, float hz) {
     return dx * dx + dz * dz < 0.9f * 0.9f && dy > 0.9f && dy < 3.0f;
 }
 
+uint32_t body_kind(const Mem& m) {
+    // (an entry of the game's own table, 0x10 bytes each: a small thing's (size 4), two more, then the four Phantoms. The
+    // table is loaded in another place in the boss scenes than in the Tower, so its address says nothing.)
+    constexpr uint32_t kKinds[] = {fcc('P', 'H', 'T', 'M'), fcc('P', 'M', 'T', 'B'), fcc('P', 'M', 'T', 'C'), fcc('P', 'M', 'T', 'D')};
+    constexpr uint32_t kEntry = 0x10, kSize = 0x08, kSmall = 0x00040004, kBefore = 3;
+    const uint32_t a = m.r32(kLand + kHer), e = main_ram(a) ? m.r32(a + 0x84) : 0;
+    if (!main_ram(e)) return 0;
+    for (uint32_t i = 0; i < kBefore + 4; i++) {
+        if (!main_ram(e - i * kEntry) || m.r32(e - i * kEntry + kSize) != kSmall) continue;
+        return i >= kBefore ? kKinds[i - kBefore] : 0;
+    }
+    return 0;
+}
+
 uint32_t kind(const Mem& m) {
+    // (her record first: the boss scenes have no actor of her Phantom, and a Tower floor may hide another one than hers)
+    if (const uint32_t k = in_phantom(m) ? body_kind(m) : 0) return k;
     const uint32_t mgr = m.r32(kActors);
     if (!in_ram(mgr)) return 0;
     const uint32_t t = m.r32(mgr), e = m.r32(mgr + 4);

@@ -106,10 +106,12 @@ void reads() {
     CHECK(can_control_phantom_now(c) && c.form == PhantomForm::Normal && !c.link_riding && !c.busy && !c.view_on_her);
     CHECK(std::fabs(c.link.x - 4) < 0.01f && c.scene == 19 && c.room == 1);
     const PhantomForm forms[] = {PhantomForm::Normal, PhantomForm::Torch, PhantomForm::Warp, PhantomForm::Wrecker};
+    const uint32_t ids[] = {fcc('P', 'H', 'T', 'M'), fcc('P', 'M', 'T', 'B'), fcc('P', 'M', 'T', 'C'), fcc('P', 'M', 'T', 'D')};
     for (const uint32_t table : {kTower, kTrain, kByrne})
         for (uint32_t i = 0; i < 4; i++) {
             g.in(i, table);
             CHECK(g.a.context().form == forms[i] && phantom_gate(g.a.context()) == PhantomGate::Open);
+            CHECK(z::kind(g.mem()) == ids[i]);
         }
     for (const uint32_t other : {kTower + 0x20, kTower + 0x70, 0xB0u}) {  // (an entry that is no Phantom's; no entry)
         g.set(kHer + 0x84, other);
@@ -237,6 +239,33 @@ void byrne() {
     };
     at(high), at(low);
     for (int i = 0; i < 6; i++) CHECK(std::fabs(at(i & 1 ? low : high) - 96) < 1);
+}
+
+// Her kind, wherever the game has put its table: right, or none at all - and with none no button does anything of a Phantom's.
+void kinds() {
+    const uint32_t ids[] = {fcc('P', 'H', 'T', 'M'), fcc('P', 'M', 'T', 'B'), fcc('P', 'M', 'T', 'C'), fcc('P', 'M', 'T', 'D')};
+    for (uint32_t low = 0; low < 0x100; low += 0x10)  // (every end an entry's address can have)
+        for (uint32_t i = 0; i < 4; i++) {
+            Game g;
+            g.in(i, 0x022D0000 + low);
+            CHECK(z::body_kind(g.mem()) == ids[i] && z::kind(g.mem()) == ids[i]);
+        }
+    Game g;
+    g.in(1);
+    actor(g, 1, ids[3], 9, 9, 1);  // (a Wrecker further down the room, not shown)
+    CHECK(z::kind(g.mem()) == ids[1]);
+    Game u;  // (a table that is not the known one)
+    for (uint32_t k = 0; k < 10; k++) u.set(kTower + 0x10 * k + 8, 0x00080008);
+    CHECK(z::body_kind(u.mem()) == 0 && z::kind(u.mem()) == 0);
+    PhantomControlController p;
+    PhantomInput in;
+    for (int i = 0; i < 60; i++) {
+        in.swap = i == 3, in.attack = i > 10 && i % 9 < 5, in.shield = i > 40, in.lx = i > 20 ? 1.0f : 0.0f;
+        u.begin();
+        CHECK(p.step(u.a, in, true).state == PhantomState::Off);
+        u.a.end();
+    }
+    CHECK(u.pending() == 0x60 && u.points() == 0);
 }
 
 void other_release() {
@@ -471,6 +500,7 @@ void together() {
 
 int main() {
     reads();
+    kinds();
     byrne();
     herself();
     other_release();
