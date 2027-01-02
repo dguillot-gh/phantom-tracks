@@ -18,3 +18,5 @@ chest chest_gold
 # temple maps
 phantom_a phantom_b phantom_c fire_skull fire_skull_red phantom_seen_a phantom_seen_b phantom_seen_c eye eye_a eye_b
 eye_c
+# the buttons: the game's own on a map only (@map), some are on other screens too; the words Memo and Erase stay ours
+back@map back_on@map back_m@map back_m_on@map memo@map erase@map memo_off@map erase_off@map eraser@map no_memo@map

@@ -13,3 +13,6 @@ boat_up dg_dome force_gem dg_eye lock dg_skull_a dg_skull_b dg_skull_c dg_bolt e
 boat_left m_stone dg_gate dg_sun
 # the Ghost Ship's map
 m_poe hood_0 hood_1 hood_2 hood_3 m_owl
+# the buttons: the game's own on a map only (@map), some are on other screens too; the words Memo and Erase stay ours
+back_map@map back@map back_uim@map back_red@map back_red2@map back_file@map back_opt@map back_view@map back_blue@map back_gold@map
+memo_bare@map erase_bare@map memo_off_bare@map erase_off_bare@map eraser@map no_memo@map

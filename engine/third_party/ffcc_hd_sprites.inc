@@ -240,7 +240,8 @@ static void load_art()
 }
 
 // The piece drawn for these pixels: the same numbers, in about the same colours (some pictures differ by those alone).
-static int art_piece(const u32* p, int w, int h)
+// On a map the buttons have none: they match the map's other pictures, and are still drawn on the other screens.
+static int art_piece(const u32* p, int w, int h, bool map)
 {
     if (!art) return -1;
     u32 f = 2166136261u, n = 0;
@@ -262,7 +263,7 @@ static int art_piece(const u32* p, int w, int h)
         for (int k = 0; k < 3; k++) d += std::abs(mean[k] / s32(n) - a.mean[k]);
         if (d < off) off = d, best = i;
     }
-    return best;
+    return best >= 0 && map && art_of->pieces[best].not_on_maps ? -1 : best;
 }
 
 static u32 rgba(u32 c)
@@ -421,7 +422,7 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
     }
 
     for (int i = 0; i < count; i++)
-        if (ok[i]) art_at[engine][i] = art_piece(pixels[i], size[i][0], size[i][1]);
+        if (ok[i]) art_at[engine][i] = art_piece(pixels[i], size[i][0], size[i][1], on_map[engine]);
 
     static std::vector<Job> jobs;
     static std::vector<u32> cells;
