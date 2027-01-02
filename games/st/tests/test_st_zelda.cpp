@@ -340,15 +340,11 @@ int main() {
         int x = 0, y = 0;
         CHECK(first_touch(seq, x, y) && x == 26 && y == 166);
         seq.cancel();
-        in.icons = icons(false, true), in.call = false;
+        in.icons = {}, in.call = false;  // (no icons while the camera is on its way: the call is kept)
+        for (int i = 0; i < z::Controller::kCool + 10; i++) CHECK(!c.frame(r.mem(), in, seq).call && !seq.busy());
+        in.icons = icons(false, true);
         for (int i = 0; i <= z::Controller::kCool && !seq.busy(); i++) c.frame(r.mem(), in, seq);
         CHECK(first_touch(seq, x, y) && x == 26 && y == 128);
-        seq.cancel();  // (not taken while the camera was on its way: once more)
-        for (int i = 0; i <= z::Controller::kCallAgain && !seq.busy(); i++) c.frame(r.mem(), in, seq);
-        CHECK(first_touch(seq, x, y) && x == 26 && y == 128);
-        seq.cancel();
-        in.icons = icons(false, false);  // (she comes)
-        for (int i = 0; i <= z::Controller::kCall; i++) CHECK(!c.frame(r.mem(), in, seq).call && !seq.busy());
     }
     // ...and not while the stick is hers, nor while her path is drawn.
     for (const bool free_move : {false, true}) {

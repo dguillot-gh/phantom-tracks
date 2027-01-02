@@ -245,13 +245,13 @@ public:
     Out frame(const Mem& m, const In& in, ntr::TouchSeq& seq);
     void reset();  // (a state loaded, the game restarted)
 
-    static constexpr int kHold = 20, kCool = 40, kHalt = 8, kWarp = 90, kGone = 90, kCall = 150, kCallAgain = 25, kHopWait = 90, kHopStill = 40;
+    static constexpr int kHold = 20, kCool = 40, kHalt = 8, kWarp = 90, kGone = 90, kCall = 90, kHopWait = 90, kHopStill = 40;
 
 private:
     void tap_view(ntr::TouchSeq& seq);
     void line_to(ntr::TouchSeq& seq, float zx, float zy, float bx, float by);
     bool pen_seen(const In& in, float x, float y, float z, float hx, float hz) const;
-    void orders(const Mem& m, const In& in, ntr::TouchSeq& seq, bool aboard, Out& out);
+    void orders(const In& in, ntr::TouchSeq& seq, bool aboard, Out& out);
     bool drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag, float wx, float wy, float wz, Out& out);
 
     Icons icons_;
@@ -259,7 +259,7 @@ private:
     bool called_ = false, view_ours_ = false;
     bool used_ = false;  // the key was held for an order: letting go is no press
     int call_ = 0;       // frames a call waits for the view to be Link's and "Call" to show
-    int call_back_ = 0, call_wait_ = 0;  // ...1 the view was hers, 2 "Call" tapped since; frames till it is looked at again
+    bool call_back_ = false;  // ...the view was hers and is on its way back to Link
     bool link_ok_ = false;  // (Link's place this frame, for pen_seen)
     float link_wx_ = 0, link_wz_ = 0;
     float hop_x_ = 0, hop_z_ = 0;
