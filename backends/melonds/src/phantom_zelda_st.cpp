@@ -14,7 +14,7 @@ using ntr::remaster::PhantomTargetKind;
 constexpr uint32_t kStates = 0x027E0D8C;
 constexpr uint32_t kRiding = 0x78, kPathTargets = 0xE4, kFlags = 0x104, kHer = 0x328;
 constexpr uint32_t kViewHers = 0x20, kZeldaRef = 0x00010100;
-constexpr uint32_t kHerFacing = 0x30, kHerForm = 0x84, kHerFollows = 0xE8, kPathIndex = 0xAF8;
+constexpr uint32_t kHerFacing = 0x30, kHerFollows = 0xE8, kPathIndex = 0xAF8;
 constexpr uint32_t kTargetPoints = 0x24, kTargetPointsEnd = 0x2C;  // (in the list of her path's targets)
 constexpr uint32_t kActorRef = 0x8C, kObjectRef = 0x38, kEnemyFlag = 0x40;
 constexpr uint32_t kEyeOpen = 0xB8;  // (an eye: 0x10 while it is open)
@@ -46,17 +46,7 @@ PhantomForm form_of(uint32_t id) {
 // The Phantom she is in, from her own record: it holds on a floor without that Phantom's actor too (kind() does not).
 PhantomForm her_form(const Mem& m) {
     if (herself(m)) return PhantomForm::Herself;
-    // (an entry of the game's own table, 0x10 bytes each: a small thing's (size 4), two more, then the four Phantoms. The
-    // table is loaded in another place for the Demon Train's fight than in the Tower, so its address says nothing.)
-    constexpr PhantomForm kForms[] = {PhantomForm::Normal, PhantomForm::Torch, PhantomForm::Warp, PhantomForm::Wrecker};
-    constexpr uint32_t kEntry = 0x10, kSize = 0x08, kSmall = 0x00040004, kBefore = 3;
-    const uint32_t a = m.r32(kLand + kHer), e = ram(a) ? m.r32(a + kHerForm) : 0;
-    if (!ram(e)) return PhantomForm::None;
-    for (uint32_t i = 0; i < kBefore + 4; i++) {
-        if (!ram(e - i * kEntry) || m.r32(e - i * kEntry + kSize) != kSmall) continue;
-        return i >= kBefore ? kForms[i - kBefore] : PhantomForm::None;
-    }
-    return PhantomForm::None;
+    return form_of(body_kind(m));
 }
 
 // The entries of a manager's table (actors, or map objects), with their IDs: the entry's `profile` -> `id`.
@@ -159,6 +149,7 @@ void PhantomAdapter::targets(const Context& c, std::vector<Target>& out) {
         if (form_of(id) != PhantomForm::None) add(a, kActorRef, PhantomTargetKind::Phantom, 1.0f);
         else if (fl & kEnemyFlag) add(a, kActorRef, PhantomTargetKind::Enemy, 0.5f);
     });
+    if (const uint32_t claw = stuck_claw(m_)) add(claw, kActorRef, PhantomTargetKind::Door, 0.0f);  // (a "Grab", as a door's ring)
     each(m_, kMapObjs, 0x3C, 0x10, [&](uint32_t a, uint32_t id) {
         const int16_t st = int16_t(m_.r16(a + 0x16));
         if (!(m_.r16(a + 0x1C) & 1)) return;

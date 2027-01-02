@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "hd_text.hpp"
+#include "obj_rect.hpp"
 #include "ntr/runtime.hpp"
 
 namespace ntr {
@@ -440,6 +441,49 @@ public:
 
 private:
     Picture held_[2][2];  // [screen][engine]
+};
+
+// The one-camera scene: the touch screen's sprites that mark a place on the floor (Spirit Tracks: the swirl at Zelda's
+// feet) are no HUD. The HUD is drawn over the whole window, the floor is further off: there they would be far from what
+// they mark. Their pixels are taken out of the HUD's picture into one of their own, drawn where the touch screen is in
+// the view; a press there is then a press on the scene, as the DS has it.
+class FieldSprites {
+public:
+    void clear() {
+        for (Seen& s : seen_) s.field.clear(), s.hud.clear();
+    }
+    // Once a game frame: the touch screen's sprites. The last few frames' count: the pixels come a frame or two late.
+    template <class OnField>
+    void frame(const std::vector<ObjRect>& objs, OnField&& on_field) {
+        Seen& s = seen_[at_++ % kFrames];
+        s.field.clear(), s.hud.clear();
+        for (const ObjRect& o : objs) (on_field(o) ? s.field : s.hud).push_back(o);
+    }
+    // Moves those pixels from `hud` (`width` x 192) to `field`, as large. What another sprite may have drawn stays.
+    void lift(std::vector<uint32_t>& hud, int width, std::vector<uint32_t>& field) const {
+        field.assign(hud.size(), 0);
+        const int off = (width - 256) / 2;
+        if (off < 0 || hud.size() < size_t(width) * 192u) return;
+        for (const Seen& s : seen_)
+            for (const ObjRect& o : s.field)
+                for (int y = std::max(0, int(o.y0)); y < std::min(192, int(o.y1)); y++)
+                    for (int x = std::max(0, int(o.x0)); x < std::min(256, int(o.x1)); x++) {
+                        if (std::any_of(s.hud.begin(), s.hud.end(), [&](const ObjRect& h) {
+                                return float(x) >= h.x0 && float(x) < h.x1 && float(y) >= h.y0 && float(y) < h.y1;
+                            }))
+                            continue;
+                        uint32_t& p = hud[size_t(y) * size_t(width) + size_t(x + off)];
+                        if (p) field[size_t(y) * size_t(width) + size_t(x + off)] = p, p = 0;
+                    }
+    }
+
+private:
+    static constexpr int kFrames = 4;
+    struct Seen {
+        std::vector<ObjRect> field, hud;
+    };
+    Seen seen_[kFrames];
+    int at_ = 0;
 };
 
 // The wares' names (zeldaret-ph's ShopItem enum, in words).

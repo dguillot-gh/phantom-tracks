@@ -93,6 +93,9 @@ bool riding(float lx, float ly, float lz, float hx, float hy, float hz);  // Lin
 
 // Which Phantom she is in (PHTM, PMTB Torch, PMTC Warp, PMTD Wrecker), 0 none known.
 uint32_t kind(const Mem& m);
+// The same from her own record alone (+0x84: an entry of the game's table of bodies), in any room and any boss scene; she
+// may have left it since. 0: an entry that is no Phantom's, or a table not understood - never a guess.
+uint32_t body_kind(const Mem& m);
 // She is in a Phantom, whatever its kind: her actor's +0x80 is 1. After a stair or a save state's load the floor can
 // have no actor for the Phantom she is in, so kind() is 0 while she still is in one.
 bool in_phantom(const Mem& m);
@@ -119,6 +122,9 @@ constexpr int kMaxTargets = 32;
 int line_targets(const Mem& m, uint32_t kind, Target* out, const char** verb);
 // The Tower's big key: she carries it (not one of the hands that steal it).
 bool carries_key(const Mem& m);
+// Byrne's claw (an actor) while it is stuck in the floor by a shot that missed, he on his pillar: her line to it has her
+// pull him down, and nothing else brings him down. 0: not now.
+uint32_t stuck_claw(const Mem& m);
 
 // The camera: the action prompt's (st_prompt.hpp: NNS_G3dGlb's, else the copy Link's control saw), and whether there
 // is one (none: the identity a screen-space pass left, and no copy).
@@ -128,6 +134,18 @@ struct Camera {
 };
 bool read_camera(const Mem& m, Camera& cam);
 bool project(const Camera& cam, float x, float y, float z, float& sx, float& sy);  // (touch-screen pixels)
+// Two-screen 3D: the camera at hand is the upper half's and the touch screen's in turn (the same view, one screen apart).
+// The touch screen's of the two: a thing is higher up in it than in the other.
+class LowerHalf {
+public:
+    void reset() { *this = LowerHalf{}; }
+    Camera pick(const Camera& now, float x, float y, float z);  // once a frame; (x, y, z): any place in the scene
+
+private:
+    Camera last_, lower_;
+    bool upper_ = false;
+    int age_ = 0;
+};
 // The stick's way on the ground as the camera shows it (as Link walks): a unit world direction.
 void stick_dir(const Camera& cam, float sx, float sy, float& dx, float& dz);
 
@@ -149,6 +167,9 @@ bool covers_icons(const Box& text);
 // One of those icons' sprites by its picture, wherever it is as they slide in or out at the left edge (find_icons knows
 // them only in place). USA release.
 bool icon_sprite(const ntr::ObjRect& o);
+// What marks a place on the floor, not the HUD: the swirl at her feet, which the stylus draws her path from, and the
+// path's own marks (where it starts, the pen, its ends). USA release.
+bool floor_sprite(const ntr::ObjRect& o);
 
 // What the frontend steers and the step hook reads (the game thread: on_frame and the hooks).
 struct Steer {

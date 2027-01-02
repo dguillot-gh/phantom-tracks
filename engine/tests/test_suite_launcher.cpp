@@ -21,6 +21,19 @@ static void test_updater() {
     assert(compare_versions("0.2.0", clean_version("v0.2.0-test (11d0a8b)")) > 0);
     assert(compare_versions("0.2.0", "0.1.9") > 0);
     assert(compare_versions("0.1.0", "0.1.0") == 0);
+    assert(compare_versions("0.2.10", "0.2.9") > 0 && compare_versions("0.2.9", "0.2.10") < 0);  // (numbers, not letters)
+    assert(compare_versions("0.2.10", "0.3.0") < 0 && compare_versions("0.2.10", clean_version("v0.2.10-test (11d0a8b)")) > 0);
+    {
+        const auto rel = [](const char* v) {
+            return std::string(R"({"tag_name":"suite-v)") + v + R"(","prerelease":false,"draft":false,"html_url":"https://x/r","assets":[{"name":"PhantomTracks.exe","browser_download_url":"https://x/)" + v + R"(.exe","size":300},{"name":"PhantomTracks-x86_64.AppImage","browser_download_url":"https://x/)" + v + R"(.AppImage","size":300}]})";
+        };
+        const std::string two = "[" + rel("0.2.9") + "," + rel("0.2.10") + "]", three = "[" + rel("0.2.10") + "," + rel("0.3.0") + "," + rel("0.2.9") + "]";
+        for (const Platform on : {Platform::Windows, Platform::Linux}) {
+            const auto a = find_release(two, "v0.2.9 (a6ccb3c7)", on), b = find_release(three, "v0.2.10 (deadbeef)", on);
+            assert(a && a->version == "0.2.10" && b && b->version == "0.3.0");
+            assert(!find_release(two, "v0.2.10 (deadbeef)", on) && !find_release(two, "v0.3.0 (deadbeef)", on));
+        }
+    }
 
     const std::string json = R"([
       {"tag_name":"ph-v9.9.9","prerelease":false,"draft":false,"html_url":"https://x/ph","assets":[{"name":"PhantomTracks-windows.zip","browser_download_url":"https://x/ph.zip","size":100}]},

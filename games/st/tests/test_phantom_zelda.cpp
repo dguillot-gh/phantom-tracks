@@ -31,7 +31,7 @@ constexpr uint32_t kHer = 0x02150000, kPath = kHer + 0x1000, kM = 0x02100000, kL
 constexpr uint32_t kAM = 0x02110000, kAT = 0x02110100, kOM = 0x02111000, kOT = 0x02111100;
 constexpr uint32_t kStates = 0x02160000, kSm = 0x02160100, kData = 0x02160200, kList = 0x02160300, kRefs = 0x02160400;
 constexpr uint32_t kUnder = 0x02160500;
-constexpr uint32_t kTower = 0x022B3740, kTrain = 0x022C0D00;  // (the table of her forms: in the Tower, in the Demon Train's fight)
+constexpr uint32_t kTower = 0x022B3740, kTrain = 0x022C0D00, kByrne = 0x022C0B70;  // (the table of her forms: in the Tower, in the Demon Train's fight, in Byrne's: a plain Phantom's place there ends as a Wrecker's does in the Tower)
 
 struct Game {
     std::map<uint32_t, uint32_t> w;
@@ -106,10 +106,12 @@ void reads() {
     CHECK(can_control_phantom_now(c) && c.form == PhantomForm::Normal && !c.link_riding && !c.busy && !c.view_on_her);
     CHECK(std::fabs(c.link.x - 4) < 0.01f && c.scene == 19 && c.room == 1);
     const PhantomForm forms[] = {PhantomForm::Normal, PhantomForm::Torch, PhantomForm::Warp, PhantomForm::Wrecker};
-    for (const uint32_t table : {kTower, kTrain})
+    const uint32_t ids[] = {fcc('P', 'H', 'T', 'M'), fcc('P', 'M', 'T', 'B'), fcc('P', 'M', 'T', 'C'), fcc('P', 'M', 'T', 'D')};
+    for (const uint32_t table : {kTower, kTrain, kByrne})
         for (uint32_t i = 0; i < 4; i++) {
             g.in(i, table);
             CHECK(g.a.context().form == forms[i] && phantom_gate(g.a.context()) == PhantomGate::Open);
+            CHECK(z::kind(g.mem()) == ids[i]);
         }
     for (const uint32_t other : {kTower + 0x20, kTower + 0x70, 0xB0u}) {  // (an entry that is no Phantom's; no entry)
         g.set(kHer + 0x84, other);
@@ -190,6 +192,80 @@ void herself() {  // in Hyrule Castle: she walks, draws, comes and stays, and th
         g.be(s);
         CHECK(!can_control_phantom_now(g.a.context()));
     }
+}
+
+// Byrne's claw: hers to grab while it is stuck in the floor and he is up; not in the air, nor with one of them in it, nor with
+// him down. (The game's numbers, from his fight.)
+void byrne() {
+    Game g;
+    const uint32_t him = actor(g, 1, fcc('B', 'D', 'E', 'A'), 5, -2, 0x140DB), claw = actor(g, 2, fcc('B', 'D', 'G', 'A'), 3, 1, 0x401B);
+    std::vector<PhantomTarget> t;
+    const auto grabs = [&] {
+        t.clear(), g.begin(), g.a.targets(g.a.context(), t);
+        int n = 0;
+        for (const PhantomTarget& e : t) n += e.id == g.get(claw + 0x8C);
+        z::Target l[z::kMaxTargets];
+        const char* verb = nullptr;
+        const int line = z::line_targets(g.mem(), fcc('P', 'H', 'T', 'M'), l, &verb);
+        CHECK(line == n && (!line || (std::fabs(l[0].x - 3) < 0.01f && std::string(verb) == "Grab")));
+        return n == 1;
+    };
+    g.pos(him + 4, 5, 4.4f, -2);
+    CHECK(grabs());
+    g.pos(claw + 4, 3, 1.7f, 1);
+    CHECK(!grabs());
+    g.pos(claw + 4, 3, 0.04f, 1);
+    for (const uint32_t held : {0x411Bu, 0x421Bu}) {
+        g.set(claw + 0x58, held);
+        CHECK(!grabs());
+    }
+    g.set(claw + 0x58, 0x401B);
+    CHECK(grabs());
+    for (const PhantomTarget& e : t)
+        if (e.id == g.get(claw + 0x8C)) { g.a.act_on(e); break; }
+    g.a.end();
+    CHECK(g.points() > 2 && g.refs() == 1 && g.get(kRefs) == g.get(claw + 0x8C));
+    g.pos(him + 4, 1, 0, 0);
+    CHECK(!grabs());
+
+    // The camera of two halves, in turn: the touch screen's is the one kept.
+    z::LowerHalf half;
+    z::Camera low = g.f.cam, high = g.f.cam;
+    for (int k = 0; k < 4; k++) high.m.p[4 * k + 1] -= 2.2f * high.m.p[4 * k + 3];  // (212 pixels further down)
+    const auto at = [&](const z::Camera& c) {
+        float sx = 0, sy = 0;
+        CHECK(z::project(half.pick(c, 0, 0, 0), 0, 0, 0, sx, sy));
+        return sy;
+    };
+    at(high), at(low);
+    for (int i = 0; i < 6; i++) CHECK(std::fabs(at(i & 1 ? low : high) - 96) < 1);
+}
+
+// Her kind, wherever the game has put its table: right, or none at all - and with none no button does anything of a Phantom's.
+void kinds() {
+    const uint32_t ids[] = {fcc('P', 'H', 'T', 'M'), fcc('P', 'M', 'T', 'B'), fcc('P', 'M', 'T', 'C'), fcc('P', 'M', 'T', 'D')};
+    for (uint32_t low = 0; low < 0x100; low += 0x10)  // (every end an entry's address can have)
+        for (uint32_t i = 0; i < 4; i++) {
+            Game g;
+            g.in(i, 0x022D0000 + low);
+            CHECK(z::body_kind(g.mem()) == ids[i] && z::kind(g.mem()) == ids[i]);
+        }
+    Game g;
+    g.in(1);
+    actor(g, 1, ids[3], 9, 9, 1);  // (a Wrecker further down the room, not shown)
+    CHECK(z::kind(g.mem()) == ids[1]);
+    Game u;  // (a table that is not the known one)
+    for (uint32_t k = 0; k < 10; k++) u.set(kTower + 0x10 * k + 8, 0x00080008);
+    CHECK(z::body_kind(u.mem()) == 0 && z::kind(u.mem()) == 0);
+    PhantomControlController p;
+    PhantomInput in;
+    for (int i = 0; i < 60; i++) {
+        in.swap = i == 3, in.attack = i > 10 && i % 9 < 5, in.shield = i > 40, in.lx = i > 20 ? 1.0f : 0.0f;
+        u.begin();
+        CHECK(p.step(u.a, in, true).state == PhantomState::Off);
+        u.a.end();
+    }
+    CHECK(u.pending() == 0x60 && u.points() == 0);
 }
 
 void other_release() {
@@ -424,6 +500,8 @@ void together() {
 
 int main() {
     reads();
+    kinds();
+    byrne();
     herself();
     other_release();
     walks();

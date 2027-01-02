@@ -1831,10 +1831,13 @@ public:
             if (zi.on) {
                 std::vector<ntr::ObjRect> objs;
                 uint32_t oseq = 0;
-                st::zelda::steer().still = st::touch_objs_3d(objs);  // (two-screen 3D: the last battle)
-                if (!st::zelda::steer().still) st::touch_objs(1, objs, oseq);
+                const bool two_halves = st::zelda::steer().still = st::touch_objs_3d(objs);  // (two-screen 3D: the last battle, Byrne's)
+                if (!two_halves) st::touch_objs(1, objs, oseq);
                 zi.icons = st::zelda::find_icons(objs);
                 zi.cam.ok = st::prompt::camera().get(peek, zi.cam.m);  // (the action prompt's camera: st_prompt.hpp)
+                float hx = 0, hy = 0, hz = 0;
+                if (two_halves && st::zelda::her_world(mem, hx, hy, hz)) zi.cam = zelda_half_.pick(zi.cam, hx, hy, hz);
+                else zelda_half_.reset();
             }
             // (the way the player steers: the analog stick, else the arrow keys or the phone's D-pad)
             float sx = live && s_.stick_on.load() ? float(s_.stick_x.load()) / 1000.0f : 0.0f;
@@ -2158,7 +2161,7 @@ public:
             // (Zelda's icons; the train lever's side; a block's arrows)
             const bool debug = st::pad_debug();
             const bool fb_on = ntr::pad::flute_buttons.load() && s_.flute_buttons_ok.load();
-            st::set_touch_objs((look && debug) || s_.zelda_ok.load() || train_on || (buttons_on && link_free) || cutscene || st::menus::ui_shop_page(touch_mode) || (single_hints_ && s_.single_now.load()) || (fb_on && flute_active));
+            st::set_touch_objs((look && debug) || s_.zelda_ok.load() || train_on || (buttons_on && link_free) || cutscene || st::menus::ui_shop_page(touch_mode) || (single_hints_ && s_.single_now.load()) || one_cam_up_ || (fb_on && flute_active));
             const bool lr_ready = link_free && !train && (held & (ntr::KeyL | ntr::KeyR));
             const bool can = look && (link_free || game_bar) && !cutscene && !dialogue && !item && !lr_ready && !aiming &&
                              !seq_busy && !shop_.active && !flute_active;
@@ -4117,7 +4120,9 @@ private:
                 // Two-screen 3D as one picture: boss_cam (above). (His also frames the title so; here the title keeps
                 // its joined view, TitleJoined, which comes first.)
                 one_cam_.want(layer_want_, boss_cam);
-                one_cam_.judge(frame, count_game_frame);
+                std::vector<ntr::ObjRect> touch_sprites;
+                if (boss_cam) st::touch_objs_3d(touch_sprites);
+                one_cam_.judge(frame, count_game_frame, &touch_sprites, st::zelda::floor_sprite);
                 sf.one_camera = boss_cam;
                 sf.peek = s_.single_peek.load();
                 if (ntr::single_scene_of(sf) != ntr::SingleScene::Field) s_.single_peek = false;  // (the field's)
@@ -5054,6 +5059,7 @@ private:
     bool rub_prompt_ = false;  // the game wants the stylus rubbed (st::rub_asked)
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it
     ntr::TouchSeq seq_;  // the vehicle controls' taps and drags, first in the touch chain (on_frame)
+    st::zelda::LowerHalf zelda_half_;  // (two-screen 3D: the touch screen's camera, zi.cam)
     st::zelda::Controller zelda_;  // Phantom Zelda's controls (st_zelda.hpp), and what they showed this frame
     st::lock::LockOn lock_;            // Lock-on (st_lock.hpp)
     st::zelda::TriggerKey lock_lt_;    // ... its LT

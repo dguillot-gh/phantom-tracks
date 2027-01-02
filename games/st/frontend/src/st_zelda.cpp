@@ -84,7 +84,23 @@ bool riding(float lx, float ly, float lz, float hx, float hy, float hz) {
     return dx * dx + dz * dz < 0.9f * 0.9f && dy > 0.9f && dy < 3.0f;
 }
 
+uint32_t body_kind(const Mem& m) {
+    // (an entry of the game's own table, 0x10 bytes each: a small thing's (size 4), two more, then the four Phantoms. The
+    // table is loaded in another place in the boss scenes than in the Tower, so its address says nothing.)
+    constexpr uint32_t kKinds[] = {fcc('P', 'H', 'T', 'M'), fcc('P', 'M', 'T', 'B'), fcc('P', 'M', 'T', 'C'), fcc('P', 'M', 'T', 'D')};
+    constexpr uint32_t kEntry = 0x10, kSize = 0x08, kSmall = 0x00040004, kBefore = 3;
+    const uint32_t a = m.r32(kLand + kHer), e = main_ram(a) ? m.r32(a + 0x84) : 0;
+    if (!main_ram(e)) return 0;
+    for (uint32_t i = 0; i < kBefore + 4; i++) {
+        if (!main_ram(e - i * kEntry) || m.r32(e - i * kEntry + kSize) != kSmall) continue;
+        return i >= kBefore ? kKinds[i - kBefore] : 0;
+    }
+    return 0;
+}
+
 uint32_t kind(const Mem& m) {
+    // (her record first: the boss scenes have no actor of her Phantom, and a Tower floor may hide another one than hers)
+    if (const uint32_t k = in_phantom(m) ? body_kind(m) : 0) return k;
     const uint32_t mgr = m.r32(kActors);
     if (!in_ram(mgr)) return 0;
     const uint32_t t = m.r32(mgr), e = m.r32(mgr + 4);
@@ -168,6 +184,23 @@ bool carries_key(const Mem& m) {
     return n && std::hypot(t[0].x - x, t[0].z - z) < 1.0f && t[0].y > y + 0.3f;  // (+0x58 0x100: carried, over her head)
 }
 
+uint32_t stuck_claw(const Mem& m) {
+    float x, y, z;
+    const uint32_t mgr = m.r32(kActors);
+    if (!in_ram(mgr) || !her_world(m, x, y, z)) return 0;
+    const uint32_t t = m.r32(mgr), e = m.r32(mgr + 4);
+    uint32_t claw = 0;
+    bool up = false;
+    for (uint32_t q = t; in_ram(q) && q < e && q < t + 4 * kTableMax; q += 4) {
+        const uint32_t a = m.r32(q), pr = in_ram(a) ? m.r32(a + 0x90) : 0, id = in_ram(pr) ? m.r32(pr + 0x20) : 0;
+        const float over = id ? q12(m.r32(a + 8)) - y : 0;
+        if (id == fcc('B', 'D', 'E', 'A')) up = over > 2.0f;
+        // (+0x58 0x300: it has hold of one of them, or she of it)
+        else if (id == fcc('B', 'D', 'G', 'A') && (m.r32(a + 0x58) & 0x303) == 3 && std::fabs(over) < 0.35f) claw = a;
+    }
+    return up ? claw : 0;
+}
+
 int line_targets(const Mem& m, uint32_t k, Target* out, const char** verb) {
     int n = 0;
     *verb = nullptr;
@@ -197,6 +230,8 @@ int line_targets(const Mem& m, uint32_t k, Target* out, const char** verb) {
         });
     if (in && k != fcc('P', 'M', 'T', 'D'))  // the other Phantoms (the one she is in is not shown)
         actor_targets(m, 1.0f, "Talk", out, n, phantom_id);
+    if (const uint32_t a = in && n < kMaxTargets ? stuck_claw(m) : 0)
+        out[n++] = {q12(m.r32(a + 4)), q12(m.r32(a + 8)), q12(m.r32(a + 12)), "Grab", m.r32(a + 0x8C)};
     if (in)  // the Tower's big key
         actor_targets(m, 0.5f, "Lift", out, n, [&m](uint32_t id, uint32_t a) { return id == kBigKey && !(m.r32(a + 0x58) & 0x100); });
     if (n) *verb = out[0].verb;
@@ -210,6 +245,15 @@ bool read_camera(const Mem& m, Camera& cam) {
 
 bool project(const Camera& cam, float x, float y, float z, float& sx, float& sy) {
     return cam.ok && prompt::project(cam.m, x, y, z, sx, sy);
+}
+
+Camera LowerHalf::pick(const Camera& now, float x, float y, float z) {
+    float sx, a = 0, b = 0;
+    if (!now.ok) return now;
+    if (last_.ok && project(now, x, y, z, sx, a) && project(last_, x, y, z, sx, b) && std::fabs(a - b) > 96.0f) upper_ = a > b;
+    last_ = now;
+    if (!upper_) return age_ = 0, lower_ = now;
+    return lower_.ok && ++age_ <= 4 ? lower_ : now;
 }
 
 void stick_dir(const Camera& cam, float sx, float sy, float& dx, float& dz) {
@@ -255,6 +299,11 @@ bool icon_sprite(const ntr::ObjRect& o) {
     if (o.x1 > 64 || o.y0 < 112) return false;
     const int tile = o.a2 & 0x3FF;
     return tile == 0x133 || (tile >= 0x170 && tile <= 0x17F) || (tile >= 0x1A3 && tile <= 0x1B6);  // the face, Call, the ring
+}
+
+bool floor_sprite(const ntr::ObjRect& o) {
+    const int tile = o.a2 & 0x3FF;
+    return o.priority == 2 && o.mode == 0 && ((tile >= 0x150 && tile <= 0x15F) || (tile >= 0x195 && tile <= 0x1A2));
 }
 
 Steer& steer() {
