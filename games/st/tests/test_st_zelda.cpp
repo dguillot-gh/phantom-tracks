@@ -257,7 +257,7 @@ int main() {
         ntr::ObjRect w = obj(134, 100, 16, 16, 0, 1, 6);
         w.priority = 2, w.a2 = 0x6999;
         CHECK(z::floor_sprite(w));
-        for (const uint16_t a2 : {0xA999, 0x7950, 0x7954, 0xC9A1, 0xC9A2}) {
+        for (const uint16_t a2 : {0xA995, 0xA999, 0xA99D, 0x7950, 0x7954, 0xC9A1, 0xC9A2}) {
             w.a2 = a2;
             CHECK(z::floor_sprite(w));
         }

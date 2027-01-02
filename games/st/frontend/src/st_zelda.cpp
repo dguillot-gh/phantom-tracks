@@ -303,7 +303,7 @@ bool icon_sprite(const ntr::ObjRect& o) {
 
 bool floor_sprite(const ntr::ObjRect& o) {
     const int tile = o.a2 & 0x3FF;
-    return o.priority == 2 && o.mode == 0 && ((tile >= 0x150 && tile <= 0x15F) || (tile >= 0x199 && tile <= 0x1A2));
+    return o.priority == 2 && o.mode == 0 && ((tile >= 0x150 && tile <= 0x15F) || (tile >= 0x195 && tile <= 0x1A2));
 }
 
 Steer& steer() {
