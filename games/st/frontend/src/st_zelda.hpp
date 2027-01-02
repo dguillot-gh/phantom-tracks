@@ -108,6 +108,9 @@ constexpr int kMaxTargets = 32;
 int line_targets(const Mem& m, uint32_t kind, Target* out, const char** verb);
 // The Tower's big key: she carries it (not one of the hands that steal it).
 bool carries_key(const Mem& m);
+// Byrne's claw (an actor) while it is stuck in the floor by a shot that missed, he on his pillar: her line to it has her
+// pull him down, and nothing else brings him down. 0: not now.
+uint32_t stuck_claw(const Mem& m);
 
 // The camera: the action prompt's (st_prompt.hpp: NNS_G3dGlb's, else the copy Link's control saw), and whether there
 // is one (none: the identity a screen-space pass left, and no copy).
@@ -117,6 +120,18 @@ struct Camera {
 };
 bool read_camera(const Mem& m, Camera& cam);
 bool project(const Camera& cam, float x, float y, float z, float& sx, float& sy);  // (touch-screen pixels)
+// Two-screen 3D: the camera at hand is the upper half's and the touch screen's in turn (the same view, one screen apart).
+// The touch screen's of the two: a thing is higher up in it than in the other.
+class LowerHalf {
+public:
+    void reset() { *this = LowerHalf{}; }
+    Camera pick(const Camera& now, float x, float y, float z);  // once a frame; (x, y, z): any place in the scene
+
+private:
+    Camera last_, lower_;
+    bool upper_ = false;
+    int age_ = 0;
+};
 // The stick's way on the ground as the camera shows it (as Link walks): a unit world direction.
 void stick_dir(const Camera& cam, float sx, float sy, float& dx, float& dz);
 

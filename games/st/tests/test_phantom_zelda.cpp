@@ -142,6 +142,53 @@ void reads() {
     CHECK(g.writes == 0);
 }
 
+// Byrne's claw: hers to grab while it is stuck in the floor and he is up; not in the air, nor with one of them in it, nor with
+// him down. (The game's numbers, from his fight.)
+void byrne() {
+    Game g;
+    const uint32_t him = actor(g, 1, fcc('B', 'D', 'E', 'A'), 5, -2, 0x140DB), claw = actor(g, 2, fcc('B', 'D', 'G', 'A'), 3, 1, 0x401B);
+    std::vector<PhantomTarget> t;
+    const auto grabs = [&] {
+        t.clear(), g.begin(), g.a.targets(g.a.context(), t);
+        int n = 0;
+        for (const PhantomTarget& e : t) n += e.id == g.get(claw + 0x8C);
+        z::Target l[z::kMaxTargets];
+        const char* verb = nullptr;
+        const int line = z::line_targets(g.mem(), fcc('P', 'H', 'T', 'M'), l, &verb);
+        CHECK(line == n && (!line || (std::fabs(l[0].x - 3) < 0.01f && std::string(verb) == "Grab")));
+        return n == 1;
+    };
+    g.pos(him + 4, 5, 4.4f, -2);
+    CHECK(grabs());
+    g.pos(claw + 4, 3, 1.7f, 1);
+    CHECK(!grabs());
+    g.pos(claw + 4, 3, 0.04f, 1);
+    for (const uint32_t held : {0x411Bu, 0x421Bu}) {
+        g.set(claw + 0x58, held);
+        CHECK(!grabs());
+    }
+    g.set(claw + 0x58, 0x401B);
+    CHECK(grabs());
+    for (const PhantomTarget& e : t)
+        if (e.id == g.get(claw + 0x8C)) { g.a.act_on(e); break; }
+    g.a.end();
+    CHECK(g.points() > 2 && g.refs() == 1 && g.get(kRefs) == g.get(claw + 0x8C));
+    g.pos(him + 4, 1, 0, 0);
+    CHECK(!grabs());
+
+    // The camera of two halves, in turn: the touch screen's is the one kept.
+    z::LowerHalf half;
+    z::Camera low = g.f.cam, high = g.f.cam;
+    for (int k = 0; k < 4; k++) high.m.p[4 * k + 1] -= 2.2f * high.m.p[4 * k + 3];  // (212 pixels further down)
+    const auto at = [&](const z::Camera& c) {
+        float sx = 0, sy = 0;
+        CHECK(z::project(half.pick(c, 0, 0, 0), 0, 0, 0, sx, sy));
+        return sy;
+    };
+    at(high), at(low);
+    for (int i = 0; i < 6; i++) CHECK(std::fabs(at(i & 1 ? low : high) - 96) < 1);
+}
+
 void other_release() {
     Game g;
     g.f.build_ok = false;
@@ -354,6 +401,7 @@ void together() {
 
 int main() {
     reads();
+    byrne();
     other_release();
     walks();
     acts();

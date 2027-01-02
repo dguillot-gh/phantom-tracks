@@ -1568,9 +1568,13 @@ public:
             if (zi.on) {
                 std::vector<ntr::ObjRect> objs;
                 uint32_t oseq = 0;
-                st::touch_objs(1, objs, oseq);
+                const bool two_halves = st::touch_objs_3d(objs);  // (two-screen 3D: Byrne's fight)
+                if (!two_halves) st::touch_objs(1, objs, oseq);
                 zi.icons = st::zelda::find_icons(objs);
                 zi.cam.ok = st::prompt::camera().get(peek, zi.cam.m);  // (the action prompt's camera: st_prompt.hpp)
+                float hx = 0, hy = 0, hz = 0;
+                if (two_halves && st::zelda::her_world(mem, hx, hy, hz)) zi.cam = zelda_half_.pick(zi.cam, hx, hy, hz);
+                else zelda_half_.reset();
             }
             // (the way the player steers: the analog stick, else the arrow keys or the phone's D-pad)
             float sx = live && s_.stick_on.load() ? float(s_.stick_x.load()) / 1000.0f : 0.0f;
@@ -4299,6 +4303,7 @@ private:
     bool rub_prompt_ = false;  // the game wants the stylus rubbed (st::rub_asked)
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it
     ntr::TouchSeq seq_;  // the vehicle controls' taps and drags, first in the touch chain (on_frame)
+    st::zelda::LowerHalf zelda_half_;  // (two-screen 3D: the touch screen's camera, zi.cam)
     st::zelda::Controller zelda_;  // Phantom Zelda's controls (st_zelda.hpp), and what they showed this frame
     st::zelda::TriggerKey zelda_lt_;  // a controller's LT as her key
     bool script_lt_ = false, script_zelda_ = false, script_shift_ = false, script_call_ = false, script_mouse_ = false;
