@@ -173,7 +173,8 @@ struct Steer {
 Steer& steer();
 // The pen of her path, once a frame (`start`: it goes down): put on the floor and back into the room, by the
 // game's answer about where it was, and the view moved after it where it nears the picture's edge.
-void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z);
+// `view` false: the view is on its way to her by itself, and is left alone (the floor and the room are asked about all the same).
+void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z, bool view = true);
 bool far_pen(const Steer& s);  // the view has been moved after the pen: on the DS it stays with her then, as she walks the path
 void settle(Steer& s);  // once a frame, after the controls: with no pen the view goes back
 

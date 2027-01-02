@@ -300,7 +300,7 @@ void step_post(const Mem& m, const StepHold& h) {
 
 bool skip_path_line(const Steer& s) { return s.on && s.mode; }
 
-void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z) {
+void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z, bool view) {
     Steer::Floor& f = s.floor;
     if (start) f = {}, s.good_x = x, s.good_z = z;
     if (f.got) {
@@ -310,10 +310,10 @@ void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z
     }
     float sx = 0, sy = 0;
     const bool seen = project(cam, x, y, z, sx, sy);
-    if (s.still && !start && !(seen && sx >= 10 && sx <= 246 && sy >= 10 && sy <= 182)) x = s.good_x, z = s.good_z;
+    if (s.still && view && !start && !(seen && sx >= 10 && sx <= 246 && sy >= 10 && sy <= 182)) x = s.good_x, z = s.good_z;
     f.got = false, f.ask = true, f.x = x, f.y = y, f.z = z;
     s.looking = true;
-    if (!seen || s.still) return;
+    if (!seen || s.still || !view) return;
     const float over[2] = {sx - std::clamp(sx, kZoneX0, kZoneX1), sy - std::clamp(sy, kZoneY0, kZoneY1)};
     for (int i = 0; i < 2; i++) {
         float dx, dz;
@@ -373,7 +373,7 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
     if (in.key) {
         hold_++;
         if (!pen_.on && mag > 0.3f && p && !called_ && !seq.busy()) {  // the pen goes down on her swirl
-            pen_.on = true, pen_.n = 1, pen_.target = -1, pen_.far = herself(m) || in_phantom(m), pen_.reached = false, order_ = {};
+            pen_.on = true, pen_.n = 1, pen_.target = -1, pen_.far = false, pen_.reached = false, order_ = {};
             pen_.cx = pen_.lx = wx, pen_.cy = wy, pen_.cz = pen_.lz = wz;
             set_point(m, p, 0, wx, wy, wz);
             m.w16(p + kIndex, 0);
@@ -382,6 +382,8 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
             if (!icons_.on_her && !cool_ && !pen_seen(in, wx, wy, wz, wx, wz)) tap_view(seq), pen_.back = true;
         }
         if (pen_.on && p) {
+            // (far from the view she is asleep, in no Phantom by her flag; she wakes as the view gets to her)
+            pen_.far = pen_.far || herself(m) || in_phantom(m);
             if (mag > 0.3f) {
                 float dx, dz;
                 stick_dir(in.cam, in.sx / mag, in.sy / mag, dx, dz);
@@ -396,7 +398,10 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
                     }
                 }
             }
-            if (pen_.far && !cool_) reach(s, in.cam, !pen_.reached, pen_.cx, pen_.cy, pen_.cz), pen_.reached = true;
+            if (pen_.far) {  // (asked about from the first: a pen past the wall by the time the view is there would stay there)
+                reach(s, in.cam, !pen_.reached, pen_.cx, pen_.cy, pen_.cz, !cool_);
+                if (!pen_.reached) pen_.reached = true, s.good_x = wx, s.good_z = wz;
+            }
             if (mag > 0.3f) {
                 const float ex = pen_.cx - pen_.lx, ez = pen_.cz - pen_.lz;
                 if (ex * ex + ez * ez >= 0.25f && pen_.n < 99) {  // (a point every half unit, as the DS lays them)

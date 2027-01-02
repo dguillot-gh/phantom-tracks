@@ -2,6 +2,7 @@
 // search, the stick's way through the camera, the walk step's hooks, the icons, and the controls (Free move's hand
 // over and walk, the call, Drawn path's pen, the line to a Warp eye, the Grab / Hit / Talk targets, hopping off her
 // shield).
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -430,6 +431,30 @@ int main() {
             in.cam.m.c[9] = -z::steer().view_x;
         }
         CHECK(z::points(r.mem(), kPath) == 99 && z::steer().floor.x < 60);  // (at full speed 0.6 from point to point)
+    }
+    // Far from Link she is asleep (+0x80 0: in no Phantom, it seems) till the view he had gets to her: her pen goes past the
+    // picture all the same. With the room's end close by it is stopped there while the view is still on its way, and goes along it.
+    for (const float wall : {-60.0f, -2.0f}) {
+        Ram r;
+        world(r);
+        r.pos(kLinkPos, 40, 0, 0);
+        z::Steer& s = z::steer();
+        s = {}, s.on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, false);
+        in.cam.m.c[9] = -40, in.key = true, in.sx = -1;
+        for (int i = 0; i < 240; i++) {
+            if (i == 6) r.set(kHer + 0x80, 1), in.icons = icons(true, false);
+            if (wall > -10 && i == 120) in.sx = 0, in.sy = 1;
+            c.frame(r.mem(), in, seq), z::settle(s);
+            if (s.floor.ask) s.floor.ask = false, s.floor.got = true, s.floor.inside = s.floor.x > wall, s.floor.at = 0;
+            in.cam.m.c[9] = -(40.0f * std::max(0.0f, 1.0f - float(i) / 20.0f) + s.view_x);
+        }
+        const int n = z::points(r.mem(), kPath);
+        const float x = fq(r.get(kPath + 0x3D0 + 12 * uint32_t(n - 1))), zz = fq(r.get(kPath + 0x3D0 + 12 * uint32_t(n - 1) + 8));
+        if (wall < -10) CHECK(x < -24 && std::fabs(zz) < 0.1f);
+        else CHECK(x > wall - 0.2f && zz > 8);
     }
     // The other Phantoms: "Talk" over each one shown (1.0 up), not the one she is in (alive, not shown); in any Phantom
     // but a Wrecker. A switch and a Phantom in one room: each keeps its own word.
