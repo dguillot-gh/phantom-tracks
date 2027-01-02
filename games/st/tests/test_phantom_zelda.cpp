@@ -31,7 +31,7 @@ constexpr uint32_t kHer = 0x02150000, kPath = kHer + 0x1000, kM = 0x02100000, kL
 constexpr uint32_t kAM = 0x02110000, kAT = 0x02110100, kOM = 0x02111000, kOT = 0x02111100;
 constexpr uint32_t kStates = 0x02160000, kSm = 0x02160100, kData = 0x02160200, kList = 0x02160300, kRefs = 0x02160400;
 constexpr uint32_t kUnder = 0x02160500;
-constexpr uint32_t kTower = 0x022B3740, kTrain = 0x022C0D00;  // (the table of her forms: in the Tower, in the Demon Train's fight)
+constexpr uint32_t kTower = 0x022B3740, kTrain = 0x022C0D00, kByrne = 0x022C0B70;  // (the table of her forms: in the Tower, in the Demon Train's fight, in Byrne's: a plain Phantom's place there ends as a Wrecker's does in the Tower)
 
 struct Game {
     std::map<uint32_t, uint32_t> w;
@@ -106,7 +106,7 @@ void reads() {
     CHECK(can_control_phantom_now(c) && c.form == PhantomForm::Normal && !c.link_riding && !c.busy && !c.view_on_her);
     CHECK(std::fabs(c.link.x - 4) < 0.01f && c.scene == 19 && c.room == 1);
     const PhantomForm forms[] = {PhantomForm::Normal, PhantomForm::Torch, PhantomForm::Warp, PhantomForm::Wrecker};
-    for (const uint32_t table : {kTower, kTrain})
+    for (const uint32_t table : {kTower, kTrain, kByrne})
         for (uint32_t i = 0; i < 4; i++) {
             g.in(i, table);
             CHECK(g.a.context().form == forms[i] && phantom_gate(g.a.context()) == PhantomGate::Open);

@@ -138,6 +138,8 @@ bool covers_icons(const Box& text);
 // One of those icons' sprites by its picture, wherever it is as they slide in or out at the left edge (find_icons knows
 // them only in place). USA release.
 bool icon_sprite(const ntr::ObjRect& o);
+// The swirl at her feet, which the stylus draws her path from (16x16, and its shadow): a place on the floor, not the HUD.
+bool swirl_sprite(const ntr::ObjRect& o);
 
 // What the frontend steers and the step hook reads (the game thread: on_frame and the hooks).
 struct Steer {
