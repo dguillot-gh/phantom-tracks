@@ -74,11 +74,20 @@ void Music::open_stream() {
     SDL_ResumeAudioStreamDevice(s);
 }
 void Music::set_volume(double gain) { std::lock_guard<std::mutex> g(lock_); volume_ = std::clamp(gain, 0.0, 1.0); }
+void Music::set_keep(bool on) {
+    std::lock_guard<std::mutex> g(lock_);
+    if (keep_ && !on) {  // (only the one that plays is kept)
+        if (tracks_[1].target > 0) std::swap(tracks_[0], tracks_[1]);
+        tracks_[1] = {};
+    }
+    keep_ = on;
+}
+void Music::set_waiting(bool on) { std::lock_guard<std::mutex> g(lock_); waiting_ = on; }
 void Music::stop() {
     SDL_AudioStream* s = nullptr;
     { std::lock_guard<std::mutex> g(lock_);
       gate_.invalidate(); s = stream_; stream_ = nullptr;
-      samples_.clear(); shot_.clear(); key_.clear(); at_ = loop_ = shot_at_ = 0; gain_ = target_ = 0; }
+      drop_tracks(); shot_.clear(); key_.clear(); shot_at_ = 0; }
     status_ = Status::None;
     if (s) SDL_DestroyAudioStream(s);  // outside the lock the callback takes
 }
@@ -86,8 +95,12 @@ void Music::ensure(const Want& want) {
     uint64_t generation;
     { std::lock_guard<std::mutex> g(lock_);
       if (want.key == key_) return;  // never restarts on redraw, skip or replay
-      key_ = want.key; target_ = 0;  // the old one fades out (0.25 s)
-      gate_.invalidate(); generation = gate_.begin(); }
+      key_ = want.key;
+      for (Track& t : tracks_) t.target = 0;  // the old one fades out (0.25 s)
+      gate_.invalidate(); generation = gate_.begin();
+      if (keep_ && want.enabled && stream_)
+          for (Track& t : tracks_)
+              if (t.key == want.key && !t.samples.empty()) { t.target = 1; status_ = Status::On; return; } }
     if (!want.enabled || (want.file.empty() && (want.rom.empty() || want.track < 0))) { status_ = Status::None; return; }
     status_ = Status::Making;
     open_stream();
@@ -118,7 +131,8 @@ void Music::load(Want want, uint64_t generation) {
     if (!ok) { status_ = Status::Failed; return; }
     { std::lock_guard<std::mutex> g(lock_);
       if (!gate_.accept(generation)) return;
-      samples_ = std::move(samples); loop_ = loop; at_ = 0; gain_ = 0; target_ = 1; }
+      Track& t = keep_ && !tracks_[0].samples.empty() && (tracks_[1].samples.empty() || tracks_[1].gain <= tracks_[0].gain) ? tracks_[1] : tracks_[0];
+      t = {want.key, std::move(samples), 0, loop, 0, 1}; }
     status_ = Status::On;
 }
 void Music::preload_launch(fs::path rom, std::string game, int choice) {
@@ -151,7 +165,7 @@ bool Music::launch_jingle(fs::path rom, std::string game, int choice) {
     // can resurrect under the jingle or the game.
     { std::lock_guard<std::mutex> g(lock_);
       gate_.invalidate();
-      samples_.clear(); shot_.clear(); key_.clear(); at_ = loop_ = shot_at_ = 0; gain_ = target_ = 0; }
+      drop_tracks(); shot_.clear(); key_.clear(); shot_at_ = 0; }
     status_ = Status::None;
     if (samples.empty() && !render_launch(rom, game, choice, samples)) return false;
     const long long ms = launcher_ux::launch_jingle_ms(
@@ -182,13 +196,16 @@ void SDLCALL Music::callback(void* self, SDL_AudioStream* stream, int additional
     std::vector<int16_t> out(size_t(additional) / 2);
     { std::lock_guard<std::mutex> g(m->lock_);
       for (size_t i = 0; i + 1 < out.size(); i += 2) {
-        const double rate = 1.0 / ((m->target_ > m->gain_ ? .60 : .25) * gateway::kMusicRate);
-        m->gain_ += std::clamp(m->target_ - m->gain_, -rate, rate);
+        const double wake = 1.0 / (.25 * gateway::kMusicRate);
+        m->awake_ += std::clamp((m->waiting_ ? 0.0 : 1.0) - m->awake_, -wake, wake);
         double l = 0, r = 0;
-        if (!m->samples_.empty() && m->gain_ > 0) {
-            const size_t f = m->samples_.size() / 2; if (m->at_ >= f) m->at_ = m->loop_;
-            l = m->samples_[m->at_ * 2] * m->gain_ * m->volume_;
-            r = m->samples_[m->at_ * 2 + 1] * m->gain_ * m->volume_; m->at_++;
+        for (Track& t : m->tracks_) {
+            const double rate = 1.0 / ((t.target > t.gain ? .60 : m->keep_ ? .60 : .25) * gateway::kMusicRate);
+            t.gain += std::clamp(t.target - t.gain, -rate, rate);
+            if (t.samples.empty() || t.gain <= 0 || m->awake_ <= 0) continue;
+            const size_t f = t.samples.size() / 2; if (t.at >= f) t.at = t.loop;
+            l += t.samples[t.at * 2] * t.gain * m->awake_ * m->volume_;
+            r += t.samples[t.at * 2 + 1] * t.gain * m->awake_ * m->volume_; t.at++;
         }
         if (m->shot_at_ + 1 < m->shot_.size()) {
             l += m->shot_[m->shot_at_] * m->shot_gain_ * m->volume_;

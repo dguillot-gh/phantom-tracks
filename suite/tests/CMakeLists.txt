@@ -179,6 +179,11 @@ add_executable(test_launcher_background ${NTR_ENGINE_DIR}/tests/test_launcher_ba
 target_include_directories(test_launcher_background PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 target_link_libraries(test_launcher_background PRIVATE SDL3::SDL3-static)
 add_test(NAME launcher_background COMMAND test_launcher_background)
+# A trial: the games' openings as the launcher's video (frontend/src/opening_video.hpp, header only), on made-up pictures
+add_executable(test_opening_video ${NTR_ENGINE_DIR}/tests/test_opening_video.cpp)
+target_include_directories(test_opening_video PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_link_libraries(test_opening_video PRIVATE SDL3::SDL3-static)
+add_test(NAME opening_video COMMAND test_opening_video)
 add_executable(test_continue_capture ${NTR_ENGINE_DIR}/tests/test_continue_capture.cpp)
 target_include_directories(test_continue_capture PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME continue_capture COMMAND test_continue_capture)

@@ -51,6 +51,7 @@
 #include "launcher_tracks.hpp"
 #include "pc_launcher_art.hpp"
 #include "pc_launcher_music.hpp"
+#include "pc_launcher_openings.hpp"
 #include "title_music.hpp"
 #include "rom_note.hpp"
 #ifdef NTR_RUNTIME_PACK
@@ -1286,6 +1287,11 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
             ux::clamp_layout(std::atoi(cfg_get(shared, "launcher_layout", std::to_string(ux::kDefaultLayout)).c_str())), Kind::Stepper,
             "Original is the library. Side by side is the two games split by a slanted seam.",
             "launcher_layout");
+    if (two_games)
+        row("Play the openings (trial)", {"Off", "The chosen side", "Both sides"},
+            ux::clamp_openings(std::atoi(cfg_get(shared, "launcher_openings", "0").c_str())), Kind::Stepper,
+            "Side by side only. Made once from your own games, in the background. Uses more of the PC while the launcher is open.",
+            "launcher_openings");
     row("Volume", volumes, std::clamp(std::atoi(cfg_get(shared, "volume", "8").c_str()), 0, 10), Kind::Stepper,
         "Launcher music volume, for both games.", "volume");
     row("Opens on", {"Last played", "Phantom Hourglass", "Spirit Tracks"},
@@ -1896,6 +1902,7 @@ int main(int argc, char* argv[]) {
     ntr::launcher::Music music;
     // The games' pictures from the ROMs: another painting each time the launcher opens, in turn.
     ntr::launcher::RomArt rom_art;
+    ntr::launcher::Openings openings;  // a trial, off by default: the games' openings as video
     std::array<int, 2> art_turn{};
     {
         auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
@@ -2116,6 +2123,11 @@ int main(int argc, char* argv[]) {
             cfg_get(shared_cfg, ntr::launcher_ux::music_key(active_desc.id)), tracks, music_files);
         const bool playing = cfg_get(shared_cfg, "playing", cfg_get(shared_cfg, "launcher_music", "1")) != "0";
         const fs::path active_rom = kept_rom(active_dir, active_desc);
+        const int openings_mode = games.size() == 2 && ntr::launcher_ux::clamp_layout(std::atoi(
+                cfg_get(shared_cfg, "launcher_layout", std::to_string(ntr::launcher_ux::kDefaultLayout)).c_str())) == 1
+            ? ntr::launcher_ux::clamp_openings(std::atoi(cfg_get(shared_cfg, "launcher_openings", "0").c_str())) : 0;
+        music.set_keep(openings_mode != 0);
+        if (!openings_mode) music.set_waiting(false);
         music.set_volume(ntr::launcher_ux::volume_gain(
             std::clamp(std::atoi(cfg_get(shared_cfg, "volume", "8").c_str()), 0, 10)));
         {
@@ -2181,7 +2193,30 @@ int main(int argc, char* argv[]) {
         };
         make_art();
         view.rom_art = [&rom_art](int game) { return rom_art.shown(game); };
+        view.openings = openings_mode;
+        {
+            std::array<ntr::launcher::Openings::Want, 2> want;
+            for (size_t i = 0; openings_mode && i < 2; i++) {
+                want[i].game = games[i].id;
+                want[i].dir = data_root / "games" / games[i].id;
+                want[i].rom = kept_rom(want[i].dir, games[i]);
+                want[i].module = want[i].dir / "game" / module_filename(games[i]);
+                want[i].exe = [g = games[i]] { return find_runtime_exe(g); };
+                want[i].on = view.games[i].can_play && !view.games[i].old_build && view.games[i].background.empty();
+            }
+            openings.ensure(want, openings_mode);
+        }
+        if (openings_mode) {
+            view.opening = [&openings](int game) { return openings.shown(game); };
+            view.openings_play = [&openings, &music, selected](bool home, bool in_use) {
+                openings.play(home && in_use, selected);
+                music.set_waiting(!in_use);
+            };
+        }
         const ntr::launcher::Action act = win.run(view);
+        if (act != ntr::launcher::Action::SelectGame) openings.play(false, selected);
+        if (act == ntr::launcher::Action::Rebuild || act == ntr::launcher::Action::Uninstall || act == ntr::launcher::Action::Install)
+            openings.stop();  // (it may be using the game's files)
         if (act == ntr::launcher::Action::Quit) break;
         if (act == ntr::launcher::Action::SelectGame) {
             selected = std::clamp(view.selected_game, 0, int(games.size()) - 1);
@@ -2345,7 +2380,8 @@ int main(int argc, char* argv[]) {
                 sh["launch_sound"] = std::to_string(c);
                 sh["launcher_sounds"] = c == ntr::launcher_ux::kLaunchOff ? "0" : "1";
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
-            } else if (key == "volume" || key == "start" || key == "splash_fade" || key == "launcher_layout") {
+            } else if (key == "volume" || key == "start" || key == "splash_fade" || key == "launcher_layout" ||
+                       key == "launcher_openings") {
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
                 sh[key] = std::to_string(chosen);
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
@@ -2587,7 +2623,7 @@ int main(int argc, char* argv[]) {
             mbd.buttons = buttons;
             int btn = 0;
             if (SDL_ShowMessageBox(&mbd, &btn) && btn == 1) {
-                rom_art.stop();  // (it may be reading the ROM)
+                rom_art.stop(), openings.stop();  // (it may be reading the ROM)
                 fs::remove_all(active_dir / "rom", ec);
                 fs::remove_all(active_dir / "game", ec);
                 fs::remove_all(active_dir / "opt", ec);
@@ -2607,7 +2643,7 @@ int main(int argc, char* argv[]) {
             }
             fs::path dst_rom;
             std::string copy_err;
-            rom_art.stop();  // (it may be reading the ROM this one replaces)
+            rom_art.stop(), openings.stop();  // (it may be reading the ROM this one replaces)
             const ntr::GameDescriptor* matched_game =
                 keep_rom_copy(fs::u8path(picked), data_root, dst_rom, copy_err,
                               act == ntr::launcher::Action::ChangeRom ? active_desc.id : nullptr);
@@ -2672,7 +2708,7 @@ int main(int argc, char* argv[]) {
             build_launch_args(args, br_cfg, br_desc, unpaced_run, false, "");
             args.insert(args.end(), req.cli_args.begin(), req.cli_args.end());
             music.stop();
-            rom_art.stop();
+            rom_art.stop(), openings.stop();
             win.hide();
             const std::string launch_options = cfg_get(shared_cfg, ntr::launch_options::key(br_desc.id));
             spawn_game(exe, args, launch_options);
@@ -2745,7 +2781,7 @@ int main(int argc, char* argv[]) {
             // ensure() restarts the music. A game that exits at once cuts
             // the jingle there, which is right: the launcher is back.
             if (!jingle_playing) music.stop();
-            rom_art.stop();  // (the game has the PC to itself; what is missing is made when it returns)
+            rom_art.stop(), openings.stop();  // (the game has the PC to itself; what is missing is made when it returns)
             win.hide();
             const uint64_t launched = SDL_GetTicks();
             const std::string launch_options = cfg_get(shared_cfg, ntr::launch_options::key(active_desc.id));
@@ -2760,7 +2796,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    rom_art.stop();
+    rom_art.stop(), openings.stop();
     SDL_Quit();
     return 0;
 }

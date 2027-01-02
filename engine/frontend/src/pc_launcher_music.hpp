@@ -1,5 +1,6 @@
 #pragma once
 #include <SDL3/SDL.h>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -27,6 +28,11 @@ public:
     ~Music();
     void ensure(const Want& want);
     void set_volume(double gain);  // quadratic gain from launcher_ux::volume_gain
+    // Both games' tracks stay in hand, and each goes on where it was: back on a game its track fades in while the other
+    // fades out, with no wait and no start from the beginning. (Off: one track at a time, as before.)
+    void set_keep(bool on);
+    // Quiet while the window is not in use: fades out and waits there, then fades in again.
+    void set_waiting(bool on);
     Status status() const { return status_.load(); }
     // Before a game spawns: silence now, and no late render or jingle can
     // resurrect (the generation gate). ensure() on return starts it again.
@@ -50,11 +56,21 @@ private:
     void open_stream();
     void load(Want want, uint64_t generation);
     std::mutex lock_;
+    struct Track {
+        std::string key;
+        std::vector<int16_t> samples;
+        size_t at = 0, loop = 0;
+        double gain = 0, target = 0;
+    };
+    std::array<Track, 2> tracks_;  // (the second only with set_keep)
+    bool keep_ = false, waiting_ = false;
+    double awake_ = 1;  // set_waiting's fade
+    void drop_tracks() { for (Track& t : tracks_) t = {}; }
     std::string key_;
-    std::vector<int16_t> samples_, shot_, launch_cache_;
+    std::vector<int16_t> shot_, launch_cache_;
     std::string launch_key_, launch_pending_;
-    size_t at_ = 0, loop_ = 0, shot_at_ = 0;
-    double gain_ = 0, target_ = 0, volume_ = .64, shot_gain_ = 1;
+    size_t shot_at_ = 0;
+    double volume_ = .64, shot_gain_ = 1;
     launcher_ux::ShotGate gate_;
     std::atomic<Status> status_{Status::None};
     SDL_AudioStream* stream_ = nullptr;

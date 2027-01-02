@@ -137,6 +137,7 @@
 #include "ph_text.hpp"
 #include "ph_dialogue.hpp"
 #include "continue_capture.hpp"
+#include "opening_video.hpp"
 #include "png.hpp"
 #include "gl_present.hpp"
 #include "button_map.hpp"
@@ -1335,6 +1336,9 @@ public:
     void set_map_library(ph::mapobj::Library lib) { maplib_ = std::move(lib), types_.set_library(&maplib_); }
     // Continue: load the resume state as soon as the game runs. `resume`: write one when the app quits or goes to the
     // background (not in scripted test runs).
+    void record_opening(const std::string& file, const std::string& key) {
+        if (!recorder_.start(fs::u8path(file), key, ntr::opening_video::kRangePH)) std::fprintf(stderr, "opening: cannot write %s\n", file.c_str());
+    }
     void set_resume(bool continue_at_start, bool resume) { continue_ = continue_at_start, resume_ = resume; }
     void set_start_slot(int slot) { start_slot_ = slot; }  // (Migrate: that slot as soon as the game runs)
     void set_gl(ntr::GlPresenter* gl) { gl_ = gl, ntr::notice::hint_look() = ntr::notice::kSea; }  // (and its colours)
@@ -2973,6 +2977,7 @@ public:
 
         // Benchmark (--unpaced --exit-after-frames N, e.g. with --continue): the time from frame 120 (the resume
         // state has loaded) to the last frame, in the log.
+        record_now_ = recorder_.wants(f);
         if (exit_after_ && f == 120) bench_start_ns_ = SDL_GetTicksNS();
         if (exit_after_ && f >= exit_after_ && bench_start_ns_ && f > 120) {
             const double s = double(SDL_GetTicksNS() - bench_start_ns_) / 1e9;
@@ -5082,6 +5087,12 @@ private:
         (void)menu_open;
 #endif
         const uint64_t drawn = SDL_GetTicks();
+        if (record_now_) {  // (--record-opening: the launcher's video of it)
+            std::vector<uint32_t> px;
+            int sw = 0, sh = 0;
+            if (gl_->read_window(px, sw, sh)) recorder_.add(px, sw, sh);
+            record_now_ = false;
+        }
         if (!window_shot_.empty()) {  // (a scripted run's picture of the window)
             std::vector<uint32_t> px;
             int sw = 0, sh = 0;
@@ -5533,6 +5544,8 @@ private:
     const ScriptStep* load_to_ = nullptr;  // (a script's loadto, not done yet)
     uint32_t load_to_seen_ = 0;
     std::string window_shot_;               // (the same, of the window: wshot)
+    ntr::opening_video::Recorder recorder_;  // --record-opening
+    bool record_now_ = false;
     ntr::HoldBack adv_hold_;
     uint32_t adv_last_held_ = 0;
     bool last_pad_up_ = false, last_adv_key_ = false;
@@ -6690,6 +6703,7 @@ int main(int argc, char** argv) {
     // ---- arguments ----
     fs::path rom_path, save_path, data_dir, script_path, module_path = ntr::default_module_path();
     uint64_t exit_after = 0;
+    std::string record_opening, record_key;
     int pad_mode_arg = -1;  // --pad-mode
     int virtual_stylus_arg = -1;  // --virtual-stylus
     bool adventure_arg = false;  // --adventure-menu: the Adventure menu setting on (a scripted run's too)
@@ -6751,6 +6765,9 @@ int main(int argc, char** argv) {
             number(warp_entrance_arg);
         }
         else if (a == "--read-only-save") read_only_save = true;
+        else if (a == "--record-opening" && has)  // (the launcher's video of the opening, in a hidden window: opening_video.hpp)
+            record_opening = argv[++i], exit_after = ntr::opening_video::kRangePH.last + 2;
+        else if (a == "--record-key" && has) record_key = argv[++i];
         else if (a == "--window" && has) std::sscanf(argv[++i], "%dx%d", &window_arg_w, &window_arg_h);  // (tests: WxH)
         else if (a == "--test-settings") test_settings_arg = true;
         else if (a == "--continue") continue_arg = true;
@@ -7054,7 +7071,8 @@ int main(int argc, char** argv) {
 #ifdef __ANDROID__
     const SDL_WindowFlags window_flags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_OPENGL;
 #else
-    const SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_OPENGL;
+    const SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_OPENGL |
+                                         (record_opening.empty() ? 0 : SDL_WINDOW_HIDDEN);
 #endif
     SDL_Window* window = SDL_CreateWindow(kTitle, window_arg_w > 0 ? window_arg_w : kW * scale,
                                           window_arg_h > 0 ? window_arg_h : kH * scale, window_flags);
@@ -7161,6 +7179,7 @@ int main(int argc, char** argv) {
     host.set_start_slot(migration.slot);
     // (a benchmark, --exit-after-frames without a script, may start from the resume state: --continue)
     // (Migrate writes no resume state: it would be one of the other ROM)
+    if (!record_opening.empty()) host.record_opening(record_opening, record_key);
     host.set_resume(continue_arg && script_path.empty(), !testing && !migration.slot);
 #ifdef __ANDROID__
     const bool lifecycle_watch_registered = SDL_AddEventWatch(watch_android_lifecycle, &shared);

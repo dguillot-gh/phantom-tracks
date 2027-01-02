@@ -473,6 +473,36 @@ inline PickerRail picker_rail(double canvas_w, bool music) {
     }
     return {r[0], r[1], r[2], r[3], r[4]};
 }
+// A trial ("Play the openings", off by default): each side plays its game's opening (pc_launcher_openings.hpp) from edge
+// to edge, with no rail over it. Plain flat buttons: the chosen game's at the foot of its side, the launcher's own in one
+// bar at the bottom right, where they stay whichever game is chosen. The mouse chooses a side by resting on it.
+enum class OpeningMode { Off = 0, Chosen = 1, Both = 2 };  // Chosen: the other side stands still
+inline int clamp_openings(int v) { return v < 0 || v > 2 ? 0 : v; }
+inline constexpr unsigned kOpeningRestMs = 180;  // crossing the line for less changes nothing
+struct OpeningPage { RectD line, resume, play, details, options, settings, music, quit, bar; };
+inline OpeningPage opening_page(int game, double raw, bool resume, bool music, double canvas_w) {
+    OpeningPage p{};
+    const double y = 592, h = 58, gap = 9;
+    const SpanD safe = picker_safe(game, raw, 556, y + h, canvas_w);
+    const double w[3] = {resume ? 176.0 : 0.0, 148, 138};
+    double x = game == 0 ? 40 : safe.x0 + 12;
+    const double total = w[0] + w[1] + w[2] + gap * (resume ? 2 : 1);
+    const double k = std::min(1.0, std::max(0.1, (safe.x1 - x) / total));  // mid-travel: narrow, never cross
+    p.line = {x, y - 36, total * k, 36};
+    if (resume) p.resume = {x, y, w[0] * k, h}, x += (w[0] + gap) * k;
+    p.play = {x, y, w[1] * k, h}, x += (w[1] + gap) * k;
+    p.details = {x, y, w[2] * k, h};
+    const double u[4] = {154, 92, music ? 128.0 : 0.0, 64};
+    const double bw = u[0] + u[1] + u[2] + u[3];
+    double bx = canvas_w - 40 - bw;
+    p.bar = {bx, 668, bw, 36};
+    RectD* at[4] = {&p.options, &p.settings, &p.music, &p.quit};
+    for (int i = 0; i < 4; i++) {
+        if (u[i] > 0) *at[i] = {bx, 668, u[i], 36};
+        bx += u[i];
+    }
+    return p;
+}
 // Launcher options sections, in row order: both games first (the launcher
 // itself), then this game's music, continue picture and background, then
 // updates. The last five rows are always those, with or without a layout row.

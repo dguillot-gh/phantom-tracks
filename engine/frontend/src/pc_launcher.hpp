@@ -20,6 +20,7 @@
 namespace ntr::launcher {
 
 class BossRushLauncherModel;
+struct LauncherScript;
 
 enum class Action {
     None,
@@ -75,6 +76,17 @@ struct RomArtShown {
     float focus_x = .5f, focus_y = .5f, zoom = 1;
     bool logo_top = false;
     bool empty() const { return !plain && !fine; }
+};
+
+// A picture of a game's opening (pc_launcher_openings.hpp), and whether the video is being made. No frame: none (yet).
+struct VideoFrame {
+    int w = 0, h = 0;
+    std::vector<uint8_t> nv12;
+};
+struct OpeningShown {
+    std::shared_ptr<const VideoFrame> frame;
+    uint64_t serial = 0;  // another number: another picture
+    bool making = false;
 };
 
 struct GameEntry {
@@ -199,6 +211,9 @@ struct View {
     std::function<int()> music_hint;
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
     std::function<RomArtShown(int)> rom_art;  // a game's pictures as they are now, asked every frame (one game: of 0)
+    int openings = 0;  // launcher_ux::OpeningMode, a trial: the home page with the games' openings playing
+    std::function<OpeningShown(int)> opening;
+    std::function<void(bool home, bool in_use)> openings_play;  // every turn of run(): the page is up, the window is in use
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
     BossRushLauncherModel* boss_rush = nullptr;
 };
@@ -286,6 +301,15 @@ private:
     void draw_picker(const View& view, const std::vector<Stop>& stops);
     void draw_side_by_side(const View& view, const std::vector<Stop>& stops);
     bool side_by_side_home(const View& view) const;
+    bool openings_home(const View& view) const;
+    void draw_openings(const View& view, const std::vector<Stop>& stops);
+    bool opening_video(const View& view, int game, double raw, double light);
+    struct VideoTex { SDL_Texture* tex = nullptr; int w = 0, h = 0; uint64_t serial = 0; bool failed = false; };
+    VideoTex videos_[2];
+    uint64_t video_since_[2] = {};  // (0: none) when its first picture came: it fades in
+    int rest_game_ = -1;            // the other side, with the mouse on it since rest_since_
+    uint64_t rest_since_ = 0;
+    std::unique_ptr<LauncherScript> script_;  // a scripted run (PT_LAUNCHER_SCRIPT, a test)
     double picker_travel(const View& view) const;  // seam raw 0..1, retargeted
     double sbs_width(const View& view) const;  // wider slanted canvas, else 1280
     void draw_game_page(const View& view, const std::vector<Stop>& stops);

@@ -135,6 +135,7 @@ add_executable(PhantomTracks
   ${SUITE_CONTROLLER_ART_SRC}
   ${NTR_ENGINE_SRC}/pc_launcher_music.cpp
   ${NTR_ENGINE_SRC}/pc_launcher_art.cpp
+  ${NTR_ENGINE_SRC}/pc_launcher_openings.cpp
   ${SUITE_LAUNCHER_ART_SRC}
   ${NTR_ENGINE_SRC}/title_music.cpp
   ${TCC_DIR}/libtcc.c
