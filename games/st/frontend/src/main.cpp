@@ -3461,7 +3461,7 @@ private:
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
     bool draw_marks(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
         if (ring_hint_ && !keys.back.empty())
-            draw_label(bottom, extra, ring_x_, std::max(12.0f, ring_y_ - 40.0f), "Let go", true, keys.back, &ring_badge_);
+            draw_label(bottom, extra, ring_x_, std::min(180.0f, ring_y_ + 26.0f), "Let go", true, keys.back, &ring_badge_);  // (at his feet: the minimap's hints are above him in 4:3)
         draw_zelda(bottom, extra, keys.zelda, moves, count);  // (its boxes are not bent: only moved, draw_label)
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
         ntr::ChoiceBox b;
@@ -5041,7 +5041,7 @@ private:
     st::block::Hold block_;    // holding a push block (st_block.hpp)
     bool last_block_ = false;  // ... this frame
     st::door::Hold ring_;      // holding a two-ringed door's ring (st_door.hpp)
-    bool ring_hint_ = false;   // ... its hint, above Link (on the touch screen)
+    bool ring_hint_ = false;   // ... its hint, at Link's feet (on the touch screen)
     float ring_x_ = 0, ring_y_ = 0;
     ntr::badge::Timer ring_badge_;
     const char* last_stick_by_ = "";  // (the log: what kept the stick from Link)
