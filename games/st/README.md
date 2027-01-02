@@ -45,7 +45,7 @@ For anyone who wants to join.
   there
 - Two-screen 3D (the Tower of Spirits' rooms, where the game draws one tall view across both screens a frame at a
   time): both screens are shown joined, wide and without the gap between them, and back to the usual layout after
-- HD text: dialogue, choices and labels drawn with a vector font at the screen's own resolution, kept with save states
+- HD text (beta): dialogue, choices and labels drawn with a vector font at the screen's own resolution, kept with save states
   (from Phantom Hourglass Recomp, by chouette-cc)
 - 3D texture filter (OpenGL renderer): the DS's pixels, smooth, or each texture enlarged once by xBR or HQx at 2x-4x
   (from LinkFarore's PH-PC-Recomp)
@@ -136,7 +136,7 @@ are tried on a phone first, so the PC column can lag behind; this table is kept 
 | Renderers | Software, OpenGL, Compute, 2x-8x | Software, OpenGL, Compute, up to 4x |
 | Widescreen (16:10, 16:9, 21:9) | Yes (OpenGL / Compute) | Yes (OpenGL / Compute) |
 | Two-screen 3D shown joined (Tower of Spirits) | Should work (same code); not tried on a PC yet | Yes |
-| HD text, save states, Continue, language | Yes | Yes |
+| HD text (beta), save states, Continue, language | Yes | Yes |
 | D-pad controls and the analog stick | Keyboard arrows, a gamepad's D-pad or left stick | On-screen pad and stick, or a gamepad |
 | Stylus | Mouse | Touch |
 | Screens | One screen (Tab / F2 swaps), or both side by side (menu: Screen) | One screen, the other as a **minimap** in the corner; both in portrait |
@@ -214,7 +214,7 @@ D-pad + QoL patch v0.9c; see [What you need](#what-you-need)).
 
 After the first build, `SpiritTracks.exe` opens a launcher before the game. The game page has **CONTINUE** (where you last quit) or
 **PLAY**, and **Start game** (from the title screen). The cog opens Settings, which has two tabs. **Display** holds the
-main settings: screen, renderer, resolution, 3D textures, widescreen, fullscreen and HD text. The in-game menu (F1 or
+main settings: screen, renderer, resolution, 3D textures, widescreen, fullscreen and HD text (beta). The in-game menu (F1 or
 Esc) has the rest. **Game files** has **Change ROM...** (pick another dump: the game is built again from it, saves
 kept), **Rebuild game** (from the kept ROM) and **Open folder** (the data folder). The X quits. Mouse, keyboard
 (arrows, Enter, Esc) and gamepad (D-pad, A, B, shoulder buttons) all work. `--no-launcher` starts the game straight away; `--setup` builds again from the command line.
@@ -376,7 +376,7 @@ first: on the PC in the launcher's settings (*Performance log (developer)*), on 
 Or [open an issue](../../issues) yourself and include:
 
 - **Where:** PC or phone, with the phone model
-- **Settings:** renderer (Software, OpenGL or Compute), resolution, widescreen, HD text on or off
+- **Settings:** renderer (Software, OpenGL or Compute), resolution, widescreen, HD text (beta) on or off
 - **ROM:** clean, D-pad or D-pad + QoL
 - **What happened:** the steps to get there, plus a screenshot or a save state if you can
 - **Logs:** build problems: the log in the workspace's `logs\spirit-tracks\` folder. Game problems on Android:

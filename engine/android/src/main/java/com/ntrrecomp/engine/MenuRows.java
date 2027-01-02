@@ -417,9 +417,9 @@ final class MenuRows {
                 "Each pipe has its own button, shown on the pipes.", false, ST, "");
         add("controls.item_hold", ACCESSIBILITY, "", "Item ready (L / R)", CHOICE,
                 "Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.");
-        add("display.hd_text", ACCESSIBILITY, "TEXT AND HINTS", "HD text and menus", TOGGLE,
+        add("display.hd_text", ACCESSIBILITY, MAIN, "TEXT AND HINTS", "HD text and menus", TOGGLE,
                 "The game's dialogue as sharp, smooth text. With the OpenGL renderer, also hearts, icons, the menu bar "
-                        + "and title cards.");
+                        + "and title cards.", false, BOTH_GAMES, "BETA");
         add("display.subtitles", ACCESSIBILITY, "", "Subtitles (top screen text)", TOGGLE,
                 "While the top screen is hidden, its dialogue is shown on the touch screen as subtitles.");
         add("display.minimap_hints", ACCESSIBILITY, "", "Minimap hints", TOGGLE,

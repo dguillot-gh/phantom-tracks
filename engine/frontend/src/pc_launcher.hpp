@@ -114,7 +114,14 @@ struct Option {
     std::string value; // (Text) what is typed, handed back with Action::Changed
     std::string help;  // (Text) shown under the field, a line break between its lines
     std::string section;  // a heading above this row
+    std::string badge;    // a small word beside the label, as in the game's menu ("BETA"; "": none)
 };
+
+// The option with a word beside its label.
+inline Option with_badge(Option o, const char* badge) {
+    o.badge = badge;
+    return o;
+}
 
 struct View {
     std::string app_name;     // "Phantom Tracks"
@@ -276,7 +283,8 @@ private:
     void draw_launcher_options(const View& view, const std::vector<Stop>& stops);
     void draw_boss_rush_page(const View& view, const std::vector<Stop>& stops);
     void draw_pc_rail(const View& view, const std::vector<Stop>& stops);
-    float alpha_badge(float x, float cy);  // the in-game menu's badge, "ALPHA"; gives its width
+    float word_badge(const std::string& word, float x, float cy);  // the in-game menu's badge; gives its width
+    float alpha_badge(float x, float cy) { return word_badge("ALPHA", x, cy); }
     bool ui_hot(const std::vector<Stop>& stops, int ui, int arg = 0) const;
     void pc_button(const SDL_FRect& r, const std::string& label, uint32_t accent, bool primary, bool hot,
                    bool enabled = true);

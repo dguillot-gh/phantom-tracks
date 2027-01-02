@@ -1112,7 +1112,7 @@ final class LauncherLook {
                     host.onRefresh();
                 });
             }
-            toggleRow(rows, "HD text and menus", sp.getBoolean("hd_text", false), accent, v -> {
+            toggleRow(rows, "HD text and menus", "BETA", sp.getBoolean("hd_text", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "hd_text", v);
                 host.onRefresh();
             });
@@ -1743,11 +1743,24 @@ final class LauncherLook {
     private interface BoolCb { void onChanged(boolean v); }
 
     private void toggleRow(LinearLayout parent, String label, boolean on, int accent, BoolCb cb) {
+        toggleRow(parent, label, "", on, accent, cb);
+    }
+
+    /** `badge`: a small word before the switch, as in the game's menu ("BETA"; "": none). */
+    private void toggleRow(LinearLayout parent, String label, String badge, boolean on, int accent, BoolCb cb) {
         final LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(7), 0, dp(7));
         row.addView(text(label, 13, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        if (!badge.isEmpty()) {
+            final TextView b = text(badge, 10, MUTED, true);
+            b.setPadding(dp(6), dp(1), dp(6), dp(1));
+            b.setBackground(pillDrawable(Color.TRANSPARENT, MUTED, 4));
+            final LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
+            blp.setMargins(dp(8), 0, dp(10), 0);
+            row.addView(b, blp);
+        }
         final TextView pill = chipView(on ? "On" : "Off", on, accent, () -> cb.onChanged(!on));
         row.addView(pill, new LinearLayout.LayoutParams(dp(64), dp(30)));
         parent.addView(row);

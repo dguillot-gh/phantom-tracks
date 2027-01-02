@@ -1486,6 +1486,8 @@ static void rt_light_row() {
         CHECK(!s.rt_light);  // off by default
         for (const MenuRow& r : build_rows(s, MenuTab::Graphics, MenuPage::Main, -1))  // (marked as not finished)
             CHECK((r.badge == "BETA") == (r.id == kRowRtLight || r.id == kRowContactShadows || r.id == kRowGlow));
+        for (const MenuRow& r : build_rows(s, MenuTab::Accessibility, MenuPage::Main, -1))
+            CHECK((r.badge == "BETA") == (r.id == kRowHdText));
         // Disabled on Software and Compute renderers.
         for (bool comp : {false, true}) {
             s.gpu = comp;
