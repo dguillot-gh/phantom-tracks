@@ -159,6 +159,7 @@ void PhantomAdapter::targets(const Context& c, std::vector<Target>& out) {
         if (form_of(id) != PhantomForm::None) add(a, kActorRef, PhantomTargetKind::Phantom, 1.0f);
         else if (fl & kEnemyFlag) add(a, kActorRef, PhantomTargetKind::Enemy, 0.5f);
     });
+    if (const uint32_t claw = stuck_claw(m_)) add(claw, kActorRef, PhantomTargetKind::Door, 0.0f);  // (a "Grab", as a door's ring)
     each(m_, kMapObjs, 0x3C, 0x10, [&](uint32_t a, uint32_t id) {
         const int16_t st = int16_t(m_.r16(a + 0x16));
         if (!(m_.r16(a + 0x1C) & 1)) return;

@@ -168,6 +168,23 @@ bool carries_key(const Mem& m) {
     return n && std::hypot(t[0].x - x, t[0].z - z) < 1.0f && t[0].y > y + 0.3f;  // (+0x58 0x100: carried, over her head)
 }
 
+uint32_t stuck_claw(const Mem& m) {
+    float x, y, z;
+    const uint32_t mgr = m.r32(kActors);
+    if (!in_ram(mgr) || !her_world(m, x, y, z)) return 0;
+    const uint32_t t = m.r32(mgr), e = m.r32(mgr + 4);
+    uint32_t claw = 0;
+    bool up = false;
+    for (uint32_t q = t; in_ram(q) && q < e && q < t + 4 * kTableMax; q += 4) {
+        const uint32_t a = m.r32(q), pr = in_ram(a) ? m.r32(a + 0x90) : 0, id = in_ram(pr) ? m.r32(pr + 0x20) : 0;
+        const float over = id ? q12(m.r32(a + 8)) - y : 0;
+        if (id == fcc('B', 'D', 'E', 'A')) up = over > 2.0f;
+        // (+0x58 0x300: it has hold of one of them, or she of it)
+        else if (id == fcc('B', 'D', 'G', 'A') && (m.r32(a + 0x58) & 0x303) == 3 && std::fabs(over) < 0.35f) claw = a;
+    }
+    return up ? claw : 0;
+}
+
 int line_targets(const Mem& m, uint32_t k, Target* out, const char** verb) {
     int n = 0;
     *verb = nullptr;
@@ -197,6 +214,8 @@ int line_targets(const Mem& m, uint32_t k, Target* out, const char** verb) {
         });
     if (in && k != fcc('P', 'M', 'T', 'D'))  // the other Phantoms (the one she is in is not shown)
         actor_targets(m, 1.0f, "Talk", out, n, phantom_id);
+    if (const uint32_t a = in && n < kMaxTargets ? stuck_claw(m) : 0)
+        out[n++] = {q12(m.r32(a + 4)), q12(m.r32(a + 8)), q12(m.r32(a + 12)), "Grab", m.r32(a + 0x8C)};
     if (in)  // the Tower's big key
         actor_targets(m, 0.5f, "Lift", out, n, [&m](uint32_t id, uint32_t a) { return id == kBigKey && !(m.r32(a + 0x58) & 0x100); });
     if (n) *verb = out[0].verb;
@@ -210,6 +229,15 @@ bool read_camera(const Mem& m, Camera& cam) {
 
 bool project(const Camera& cam, float x, float y, float z, float& sx, float& sy) {
     return cam.ok && prompt::project(cam.m, x, y, z, sx, sy);
+}
+
+Camera LowerHalf::pick(const Camera& now, float x, float y, float z) {
+    float sx, a = 0, b = 0;
+    if (!now.ok) return now;
+    if (last_.ok && project(now, x, y, z, sx, a) && project(last_, x, y, z, sx, b) && std::fabs(a - b) > 96.0f) upper_ = a > b;
+    last_ = now;
+    if (!upper_) return age_ = 0, lower_ = now;
+    return lower_.ok && ++age_ <= 4 ? lower_ : now;
 }
 
 void stick_dir(const Camera& cam, float sx, float sy, float& dx, float& dz) {
