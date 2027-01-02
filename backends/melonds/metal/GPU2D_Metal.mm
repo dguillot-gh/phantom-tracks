@@ -13,6 +13,7 @@
 #include "MetalContext.h"
 #include "MetalHudLayout.h"
 #include "ntr/hd_art.hpp"
+#include "ntr/link_sprites.hpp"
 
 extern "C" int ffcc_seam_k;
 extern "C" int ffcc_wide_scene;
@@ -50,6 +51,7 @@ int FfccLayerJobH[16] = {};
 
 int FfccHdSprites = 0;
 const ntr::HdArtSheet* FfccHdArt = nullptr;
+const ntr::LinkSprites* FfccLinkSprites = nullptr;
 
 void FfccLayerJobsReset(bool names_valid) {
     for (int k = 0; k < 16; k++) {

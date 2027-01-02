@@ -121,6 +121,16 @@ void compute_hud_layout(const MetalRenderer2D::sSpriteConfig::sOAM oam[128], int
         }
     }
 
+    if (params.hudSides && params.hudEdges && (params.hudProfile & 1)) {
+        auto small = [&](int i) { return ok[i] && x1[i] - x0[i] == 8 && y1[i] - y0[i] == 8; };
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n && small(i) && x0[i] <= 4; j++)
+                if (small(j) && x0[j] == x0[i] + 8 && y0[j] == y0[i] && oam[j].TileOffset == oam[i].TileOffset)
+                    for (int k = 0; k < n; k++)
+                        if (small(k) && x0[k] > x0[j] + 8 && x0[k] <= x0[j] + 24 && y0[k] < y0[i] && y0[k] >= y0[i] - 4)
+                            par[find(k)] = find(i);
+    }
+
     int cx0[128], cy0[128], cx1[128], cy1[128];
     for (int i = 0; i < n; i++) {
         cx0[i] = cy0[i] = 1 << 20;

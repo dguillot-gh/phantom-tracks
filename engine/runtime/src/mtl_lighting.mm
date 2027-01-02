@@ -67,7 +67,8 @@ struct LightParams {
     float uFogMeta[4];
     float uFlags[4];
     int uLights;
-    int _pad[3];
+    float uKeepBlob;
+    int _pad[2];
     float uFogTable[9][4];
 };
 
@@ -686,6 +687,7 @@ void GlLighting::post(melonDS::GPU& gpu, unsigned color, unsigned depth, int w, 
         lp.uToSun[0] = style.to_sun.x; lp.uToSun[1] = style.to_sun.y; lp.uToSun[2] = style.to_sun.z;
         lp.uShadowInfo[0] = sun.texel; lp.uShadowInfo[1] = 1.0f / kShadowSize;
         lp.uShadowInfo[2] = style.softness; lp.uShadowInfo[3] = style.strength;
+        lp.uKeepBlob = indoors;
         lp.uLights = int(std::min<size_t>(lights.size(), 8));
         for (int i = 0; i < lp.uLights; i++) {
             const auto& l = lights[size_t(i)];

@@ -64,7 +64,8 @@ struct LightParams {
     float4   uFogMeta;    // x=offset, y=scale, z=near, w=aoStrength
     float4   uFlags;      // x=glows, y=attrOn, z=lightingOn, w=debug
     int      uLights;
-    int      _pad[3];
+    float    uKeepBlob;
+    int      _pad[2];
     float4   uFogTable[9]; // 34 packed floats (9 * 4 = 36)
 };
 
@@ -354,7 +355,8 @@ fragment float4 light_fs(
         if (faces > 0.0) shade = (1.0 - sunlight_at(u, shadowTex, at + n * u.uShadowInfo.x * 2.0, inside)) * faces;
         float4 attr = (u.uFlags.y != 0.0) ? attrTex.read(uint2(p)) : float4(0.0);
         float blob = max(gb.g, attr.a);
-        float remove_blob = inside * faces * (1.0 - own);
+        float remove_blob = inside * faces * (1.0 - own) * (1.0 - u.uKeepBlob);
+        shade *= 1.0 - u.uKeepBlob * smoothstep(0.0, 0.15, blob);
         if (blob > 0.0 && remove_blob > 0.0) {
             float fg = (u.uFogColor.w != 0.0 && (u.uFlags.y == 0.0 || attr.b > 0.5)) ? fog : 0.0;
             float3 base = max(c.rgb - u.uFogColor.rgb * fg, float3(0.0));
@@ -380,6 +382,17 @@ fragment float4 light_fs(
                 }
                 if (found > 0) lifted = min(lifted, max(c.rgb, ground_max));
             }
+            float3 beside = float3(0.0);
+            bool edge = false;
+            for (int i = 0; i < 8; i++) {
+                int2 off = int2(i < 3 ? i - 1 : (i < 5 ? i * 2 - 7 : i - 6), i < 3 ? -1 : (i < 5 ? 0 : 1)) * 3;
+                int2 q = clamp(p + off, int2(0), maxC);
+                if (abs(depth_at_px(depthTex, q, maxC) - w) > w * 0.08) continue;
+                float bq = (u.uFlags.x != 0.0) ? glowTex.sample(sLin, (float2(q) + 0.5) / float2(sz)).g : 0.0;
+                if (u.uFlags.y != 0.0) bq = max(bq, attrTex.read(uint2(q)).a);
+                if (bq < 0.05) { beside = max(beside, colTex.read(uint2(q)).rgb); edge = true; }
+            }
+            if (edge) lifted = min(lifted, max(c.rgb, beside));
             c.rgb = lifted;
         }
         shade *= (1.0 - own) * (1.0 - fog);

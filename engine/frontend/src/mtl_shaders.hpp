@@ -168,6 +168,21 @@ fragment float4 present_fs(VertexOut in [[stage_in]],
         float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - u.radius;
         float3 c = tex.sample(tex_smp, in.uv, layer).rgb;
         oColor = float4(u.swap == 1 ? c.bgr : c, u.color.a * clamp(0.5 - d, 0.0, 1.0));
+    } else if (u.mode == 10) {
+        int2 size = int2(int(image_tex.get_width()), int(image_tex.get_height()));
+        float2 at = in.uv * float2(size) - 0.5;
+        float2 base = floor(at);
+        float2 f = clamp((at - base - 0.5) / clamp(fwidth(at), 0.0001, 1.0) + 0.5, 0.0, 1.0);
+        float4 c = float4(0.0);
+        for (int i = 0; i < 4; i++) {
+            int2 d = int2(i & 1, i >> 1);
+            float4 t = image_tex.read(uint2(clamp(int2(base) + d, int2(0), size - 1)), 0);
+            c += float4(t.rgb * t.a, t.a) * (d.x == 1 ? f.x : 1.0 - f.x) * (d.y == 1 ? f.y : 1.0 - f.y);
+        }
+        oColor = float4(c.rgb / max(c.a, 0.0001), c.a * u.color.a);
+    } else if (u.mode == 11) {
+        float4 c = image_tex.sample(image_smp, in.uv);
+        oColor = float4(c.rgb / max(c.a, 0.0001), c.a * u.color.a);
     } else {
         float cov = font_tex.sample(font_smp, in.uv).r;
         oColor = float4(u.color.rgb, u.color.a * cov);

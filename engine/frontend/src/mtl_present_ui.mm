@@ -31,6 +31,19 @@ void GlPresenter::image(int slot, const uint32_t* argb, int w, int h, const Rect
     mtl_->draw_quad(width_, height_, where, u0, v0, u1, v1, 0.0f, over_, over_bend_);
 }
 
+static void join_e(int codepoint, unsigned char* bmp, int w, int h, float left, float base, float cap) {
+    if (codepoint != 'e' && !(codepoint >= 0xE8 && codepoint <= 0xEB)) return;
+    const float x0 = left + 0.15f * cap, x1 = left + 0.26f * cap, y1 = base - 0.3227f * cap;
+    const auto share = [](float a, float b, int at) { return std::clamp(std::min(b, float(at + 1)) - std::max(a, float(at)), 0.0f, 1.0f); };
+    for (int x = std::max(0, int(x0)); x < std::min(w, int(std::ceil(x1))); ++x) {
+        const float y0 = base - (0.4135f + ((float(x) + 0.5f - left) / cap - 0.17f) * 0.0825f) * cap;
+        for (int y = std::max(0, int(y0)); y < std::min(h, int(std::ceil(y1))); ++y) {
+            unsigned char& p = bmp[y * w + x];
+            p = std::max(p, static_cast<unsigned char>(255.0f * share(x0, x1, x) * share(y0, y1, y)));
+        }
+    }
+}
+
 void GlPresenter::reset_hd_atlas(float px_height) {
     if (!mtl_) return;
     mtl_->hd_font_tex = mtl_->make_r8_atlas(kHdAtlasSize);
@@ -55,6 +68,11 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint, b
     unsigned char* bmp = icons::is_icon(codepoint)
                              ? icons::bitmap(codepoint, hd_atlas_px_, &w, &h, &xoff, &yoff)
                              : stbtt_GetCodepointBitmap(font, scale, scale, int(codepoint), &w, &h, &xoff, &yoff);
+    if (bmp && w > 0 && h > 0 && !icons::is_icon(codepoint)) {
+        int ex0 = 0, ey0 = 0, ex1 = 0, ey1 = 0;
+        stbtt_GetCodepointBox(font, int(codepoint), &ex0, &ey0, &ex1, &ey1);
+        join_e(int(codepoint), bmp, w, h, float(ex0) * scale - float(xoff), float(-yoff), hd_atlas_px_);
+    }
     std::vector<unsigned char> thick;
     HdAtlasGlyph g;
     if (bmp && w > 0 && h > 0 && !thin && !icons::is_icon(codepoint)) {
@@ -683,20 +701,36 @@ float GlPresenter::ui_text(float x, float cy, float px, const std::string& s, ui
     return width;
 }
 
-void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth) {
+void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth, UiImageLook look) {
     if (!mtl_ || slot < 0 || slot >= kUiImages) return;
     ui_image_w_[slot] = (w > 0 && h > 0 && argb) ? w : 0;
     ui_image_tex_[slot] = ui_image_w_[slot] ? 1 : 0;
     ui_image_smooth_[slot] = smooth;
+    ui_image_look_[slot] = look;
     if (!argb || w <= 0 || h <= 0) {
         mtl_->ui_image_tex[slot] = nil;
         return;
+    }
+    const uint32_t* src = argb;
+    std::vector<uint32_t> premul;
+    if (look == UiImageLook::kDrawing) {
+        const size_t n = size_t(w) * size_t(h);
+        premul.resize(n);
+        for (size_t i = 0; i < n; i++) {
+            const uint32_t p = argb[i];
+            const uint32_t a = p >> 24;
+            const uint32_t r = (((p >> 16) & 0xFFu) * a + 127u) / 255u;
+            const uint32_t g = (((p >> 8) & 0xFFu) * a + 127u) / 255u;
+            const uint32_t b = ((p & 0xFFu) * a + 127u) / 255u;
+            premul[i] = (a << 24) | (r << 16) | (g << 8) | b;
+        }
+        src = premul.data();
     }
     id<MTLTexture> t = mtl::make_texture_2d(w, h, MTLPixelFormatBGRA8Unorm, MTLTextureUsageShaderRead,
                                             MTLStorageModeShared);
     [t replaceRegion:MTLRegionMake2D(0, 0, NSUInteger(w), NSUInteger(h))
          mipmapLevel:0
-           withBytes:argb
+           withBytes:src
          bytesPerRow:NSUInteger(w) * 4];
     mtl_->ui_image_tex[slot] = t;
 }
@@ -711,15 +745,15 @@ void GlPresenter::ui_image(int slot, const Rect& where, float alpha) {
     mtl_->draw_quad(width_, height_, where, 0, 0, 1, 1, 0.0f, over_, over_bend_);
 }
 
-void GlPresenter::ui_image_part(int slot, const Rect& where, float u0, float v0, float u1, float v1, float alpha) {
+void GlPresenter::ui_image_part(int slot, const Rect& where, float u0, float v0, float u1, float v1, float alpha, float angle) {
     if (!mtl_ || slot < 0 || slot >= kUiImages || !mtl_->ui_image_tex[slot]) return;
     mtl_->cur_image = mtl_->ui_image_tex[slot];
     const float times = where.w / std::max(1.0f, (u1 - u0) * float(ui_image_w_[slot]));
     const bool sharp = !ui_image_smooth_[slot] && times > 0.99f && std::abs(times - std::round(times)) < 0.01f;
     mtl_->cur_image_smp = sharp ? mtl_->smp_nearest : mtl_->smp_linear;
-    mtl_->u.mode = 4;
+    mtl_->u.mode = ui_image_look_[slot] == UiImageLook::kPixels ? 10 : ui_image_look_[slot] == UiImageLook::kDrawing ? 11 : 4;
     argb_to_float4((uint32_t(std::clamp(alpha, 0.0f, 1.0f) * 255.0f) << 24) | 0xFFFFFFu, mtl_->u.color);
-    mtl_->draw_quad(width_, height_, where, u0, v0, u1, v1, 0.0f, over_, over_bend_);
+    mtl_->draw_quad(width_, height_, where, u0, v0, u1, v1, angle, over_, over_bend_);
 }
 
 
