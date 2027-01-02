@@ -1935,7 +1935,8 @@ public:
             // (erasing a file, or copying over one, starts on "No")
             const bool last_first = !answers.empty() && st::dialogue::may_lose_a_file() &&
                                     st::game_mode_file_select([this](uint32_t a) { return rt_->peek32(a); });
-            choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr, last_first);
+            choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr, last_first,
+                                        !pointer_.shown());
             held &= ~choice_.keys, pressed &= ~choice_.keys;
             // The shop's selector (shop_select.hpp, st_shop.hpp).
             shop_ = shop_sel_.step(choice_.active ? std::vector<ntr::ShopWare>{} : wares, held, pressed, stick_x, stick_y);
@@ -3411,18 +3412,14 @@ private:
         draw_zelda(bottom, extra, keys.zelda, moves, count);  // (its boxes are not bent: only moved, draw_label)
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
         ntr::ChoiceBox b;
-        const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
+        const bool lit = (choice_.active && choice_sel_.highlighted_bubble(b)) || (menu_.active && menu_sel_.highlighted(b));
         if (lit) {
-            ntr::HighlightRect rects[ntr::kHighlightRects];
-            const int n = ntr::choice_highlight(b, bottom, extra, rects, moves, count);
-            draw_choice(rects, n);
+            draw_choice(ntr::choice_place(b, bottom, extra, moves, count), bottom);
             return true;
         }
         if (ntr::ChoiceBox w; shop_.active && shop_sel_.highlighted(w)) {
-            ntr::HighlightRect rects[ntr::kHighlightRects];
             const bool flat = shop_sel_.highlighted_flat();
-            const int n = ntr::choice_highlight(w, bottom, extra, rects, flat ? moves : nullptr, flat ? count : 0);
-            draw_choice(rects, n);
+            draw_choice(ntr::choice_place(w, bottom, extra, flat ? moves : nullptr, flat ? count : 0), bottom);
             return true;
         }
         if (aim_active_ && aim_targeted_) ntr::draw_target_hud(*gl_, bottom, extra, targets_.hud());
@@ -3903,6 +3900,7 @@ private:
         }
         const bool split_displays = two_displays && !dual_boss_now;
         s_.dual_boss_active.store(dual_boss_now);
+        ring_light_ = ntr::screen_fade(frame, 1);
         if (two_displays) {
             const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
@@ -5343,12 +5341,14 @@ private:
     ntr::UnderItem under_item_;      // ... and the minimap
     bool single_hints_ = false;      // the field's key hints are shown (with the HUD, no message)
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)
-    // A selector's highlight: the gold ring in Single (focus_ring.hpp; `rects[0]` is the thing itself), else its frame.
-    void draw_choice(const ntr::HighlightRect* rects, int n) {
-        if (ring_h_ > 0 && n > 0) return ntr::focus_ring(*gl_, rects[0].r, ring_h_, double(SDL_GetTicks()) / 1000.0);
-        for (int i = 0; i < n; i++) gl_->fill(rects[i].r, rects[i].argb);
+    // A selector's highlight, the same for all of them and in every layout (focus_ring.hpp). `place`: the thing chosen,
+    // `screen`: the touch screen, as shown.
+    void draw_choice(const ntr::Rect& place, const ntr::Rect& screen) {
+        ntr::focus_ring(place, ring_h_ > 0 ? ring_h_ : screen.h, double(SDL_GetTicks()) / 1000.0, ring_light_,
+                        [this](const ntr::Rect& r, float radius, uint32_t argb, float border) { gl_->round_rect(r, radius, argb, border); });
     }
     float ring_h_ = 0;  // (the window's height in Single, else 0)
+    float ring_light_ = 1;  // (the touch screen's own fade: 1 lit, 0 dark)
     ntr::SingleOneCamera one_cam_;   // two-screen 3D as one picture (single_draw.hpp, ntr/seam_camera.h)
     bool union_off_ = false;         // its halves were not one camera: the two halves for now (ntr::UnionLatch)
     ntr::UnionLatch union_latch_;

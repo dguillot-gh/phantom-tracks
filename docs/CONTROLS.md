@@ -234,7 +234,9 @@ To skip a scene in either game, press Start: "Skip" comes up in the corner for a
 while it is there (a second press within half a second does not count). In Spirit Tracks' file select, the
 questions about erasing a file or copying over one start on "No".
 
-Conversation choices in both games: D-pad or left stick highlights, A chooses. A turns a message's page; A or B closes
+Conversation choices in both games: D-pad or left stick moves the gold ring, A chooses, B chooses the last
+answer (mostly "No"). A or B still held or mashed from the text before never chooses: the answers wait until both were let
+go for a moment. The same ring marks a shop's wares and the menu bars, in every layout. A turns a message's page; A or B closes
 the box of an item Link holds up in Spirit Tracks. Phantom
 Hourglass also has a shop selector (D-pad, A to pick, B for Quit; on the Single layout's shop page with no controller too) and a menu and items bar selector (D-pad, A to tap, B to
 close the bar). Spirit Tracks has the same shop selector at a shop's counter (the USA release: D-pad, A to pick and
