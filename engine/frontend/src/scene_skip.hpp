@@ -42,6 +42,20 @@ inline bool find_skip(const std::vector<ObjRect>& objs, int& x, int& y, float ou
     return false;
 }
 
+// The sprites to look for it among. `touch_objs(layer, out)`: a screen's sprites (1: the touch screen's). With 3D on both
+// screens (`dual_3d`) the DS's picture with the sprites changes screens every frame, and they are read a frame late: the
+// touch screen's are then in the top screen's list.
+template <class TouchObjs>
+inline std::vector<ObjRect> skip_objs(bool dual_3d, TouchObjs&& touch_objs) {
+    std::vector<ObjRect> objs;
+    touch_objs(1, objs);
+    int x = 0, y = 0;
+    if (!dual_3d || find_skip(objs, x, y, 15.0f)) return objs;
+    std::vector<ObjRect> other;
+    touch_objs(0, other);
+    return find_skip(other, x, y, 15.0f) ? other : objs;
+}
+
 class SceneSkip {
 public:
     static constexpr int kTapFrames = 4;

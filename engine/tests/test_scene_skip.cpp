@@ -122,6 +122,20 @@ void start() {
     CHECK(frames == SceneSkip::kTapFrames);
 }
 
+// Which screen's sprites: the touch screen's, and the top one's only with 3D on both and the word there.
+void lists() {
+    std::vector<ObjRect> lists[2];
+    const auto get = [&](int layer, std::vector<ObjRect>& out) { out = lists[layer]; };
+    const auto found = [&](bool dual) { int x, y; return find_skip(skip_objs(dual, get), x, y); };
+    CHECK(!found(false) && !found(true));
+    lists[0] = spirit_low();
+    CHECK(!found(false) && found(true));
+    lists[1] = {spirit()[0]};
+    CHECK(found(true) && skip_objs(false, get).size() == 1);
+    lists[0].clear(), lists[1] = spirit();
+    CHECK(found(false) && found(true));
+}
+
 // A scene over both screens: the same two presses, and the tap is at the bottom.
 void both_screens() {
     const auto up = spirit_low();
@@ -167,6 +181,7 @@ int main() {
     find();
     up();
     start();
+    lists();
     both_screens();
     by_accident();
     if (failures) return std::fprintf(stderr, "%d check(s) failed\n", failures), 1;
