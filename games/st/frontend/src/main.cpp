@@ -1637,6 +1637,7 @@ public:
             const bool threw = targets_.throwing();
             targets_.set_one_button(one_.active());
             if (one_.active()) one_.shape(ar), actx.stand = one_.stands();
+            actx.blowing = blow || blow_sample, actx.camera_turned = st::camera_turned();
             if (ntr::aims_at_targets(s_.aim_mode.load())) aim_targeted_ = aim_at_target(actx, ar, touching);
             else targets_.reset(), aim_targeted_ = false;
             // (Item ready: Toggle - a boomerang thrown at its targets is out of his hands: the next press readies it again)

@@ -54,6 +54,8 @@ struct AimCtx {
     float route_x[kMaxRoute] = {}, route_y[kMaxRoute] = {};  // at the last; Reticle: the pen, down, is drawn on to the first
     bool route_waits = false;               // ... to orbs: one a little off the picture is waited for at its edge
     bool needs_mic = false;                 // Radial: blows on release (the Whirlwind)
+    bool blowing = false;                   // ... the player blows too, by the Blow button or key
+    bool camera_turned = false;             // ... the game itself has the camera turned here (as in Stagnox's room)
     bool throws = false;                    // Radial: a tap at the aim instead of a hold (bombs; LT drops at Link)
     bool hold_charges = false;              // Reticle: held still is a charge (the Hammer), not a drag
     bool move_while_down = false;           // Link may walk while the pen is down
@@ -88,6 +90,7 @@ struct AimTuning {
     float snap_radius = 12.0f;    // a target this near slows the pen and pulls it in
     int blow_frames = 4;          // the Whirlwind's blow after the release (long enough for the guest to read, no longer: stroke.hpp's tap)
     int turn_frames = 60;         // ...and the longest it waits for Link to face the aim first
+    int blow_gap = 40;            // ...and, where the game turned the camera, for so long since the player's own blow (one joined to it gives no gust)
     float key_turn = 0.07f;       // Radial: radians a frame the direction keys turn the aim (about 4 degrees)
 };
 // The aim speed setting's five steps (0..4, 2 the default) -> pixels a frame.
@@ -202,6 +205,8 @@ private:
     float dist_ = 0;         // the pen's distance at the stick's last push...
     bool dist_kept_ = false;  // ...kept with the direction for the rest of the hold
     int blow_left_ = 0, turn_left_ = 0;
+    int quiet_left_ = 0;     // since the player's own blow
+    bool turned_ = false;    // the camera was turned during this hold
     bool hold_cancelled_ = false;  // B during this hold: nothing more until the use button is let go
     // Path, Reticle, Brush
     float want_x_ = 128, want_y_ = 96;

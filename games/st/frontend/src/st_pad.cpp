@@ -136,10 +136,11 @@ uint32_t camera_yaw(NtrCpu* c, uint32_t camera) {
 }
 
 bool g_carrying = false;  // Link carries something (A and B are then a_tap's)
-// A heading in the world as the screen shows it, as the patch's offsets read it (the camera's yaw added); the free
-// camera's turn, which that yaw has in it (st_freecam_angle), comes off instead.
+// A heading in the world as the screen shows it: less the camera's yaw, which has the free camera's turn in it
+// (st_freecam_angle); st_pad_move below goes the other way. (The patch's offsets add the yaw: wrong wherever the game turns
+// the camera itself, as in Stagnox's room.)
 uint32_t screen_heading(NtrCpu* c, uint32_t camera, uint32_t heading) {
-    return camera_yaw(c, camera) - 2 * st::freecam::turn_of(camera) + heading;
+    return heading - camera_yaw(c, camera);
 }
 
 // The microphone `mic` (byte +4: marked running; +0x1C: it loops) sampled again, as the game itself starts it: the function
@@ -366,6 +367,7 @@ extern "C" int st_pad_a_hold(NtrCpu* c) {
 namespace {
 int g_link_x = -1, g_link_y = -1;
 int g_facing = -1;  // the way he faces there (0 down the screen, 0x4000 right); -1 not known
+bool g_turned = false;  // the game itself has the camera turned (the free camera's turn not counted)
 
 // A: whom it is for - the nearest actor whose edge is this close to Link, this near the way he faces (as Phantom
 // Hourglass: 5 units, Link walks over to them as after a stylus tap, and within 60 degrees of his facing).
@@ -461,6 +463,7 @@ bool link_facing(float& x, float& y) {
     x = float(std::sin(r)), y = float(std::cos(r));
     return true;
 }
+bool camera_turned() { return g_turned; }
 }  // namespace st
 
 // Overlay 17 0x020BE4E4 in func_ov017_020be44c (the touch movement; r0 = r8 = the camera, r4 = Link's touch control,
@@ -512,6 +515,7 @@ int a_tap(NtrCpu* c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) g_link_x = x, g_link_y = y;
     // (his heading as the screen shows it, as the patch's offsets below read it: the item-aware aiming's default aim)
     g_facing = int(screen_heading(c, camera, ntr_rd16(c, touch + 0x44)) & 0xFFFFu);
+    g_turned = std::abs(int(int16_t(ntr_rd16(c, touch + 0x44) - uint32_t(g_facing) - st::freecam::turn_of(camera)))) > 0x400;  // (about 6 degrees)
     if (!g_active) return 0;
     const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
     const auto world = [&](uint32_t at) { return float(int32_t(ntr_rd32(c, saved[5] + at))) / 4096.0f; };
