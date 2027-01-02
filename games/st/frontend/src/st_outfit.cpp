@@ -23,7 +23,7 @@ constexpr CallerEntry kUsaCallers[] = {
     // Visual / model / render-state loaders (ov000)
     {0x0208C914u, Caller::PlayerModel},      // PlayerActorBase::func_ov000_0208c914 (call 0x0208C910)
     {0x0208D42Cu, Caller::PlayerModel},      // PlayerActorBase::func_ov000_0208d3fc (call 0x0208D428)
-    {0x0208E844u, Caller::PlayerModel},      // func_ov000_0208e858                  (call 0x0208E840)
+    {0x0208E844u, Caller::FileChoice},       // func_ov000_0208e858                  (call 0x0208E840)
     {0x0208EA6Cu, Caller::PlayerModel},      // func_ov000_0208ea70 (.NSBTX loader)  (call 0x0208EA68)
     {0x0208EDA6u, Caller::PlayerModel},      // func_ov000_0208ed64                  (call 0x0208EDA2)
     {0x0208EE16u, Caller::PlayerModel},      // func_ov000_0208ee28                  (call 0x0208EE12)
@@ -47,7 +47,7 @@ constexpr CallerEntry kUsaCallers[] = {
 constexpr CallerEntry kEurCallers[] = {
     {0x0208C934u, Caller::PlayerModel},
     {0x0208D44Cu, Caller::PlayerModel},
-    {0x0208E864u, Caller::PlayerModel},
+    {0x0208E864u, Caller::FileChoice},
     {0x0208EA8Cu, Caller::PlayerModel},
     {0x0208EDC6u, Caller::PlayerModel},
     {0x0208EE36u, Caller::PlayerModel},
@@ -67,7 +67,7 @@ constexpr CallerEntry kEurCallers[] = {
 constexpr CallerEntry kEur1Callers[] = {
     {0x0208C984u, Caller::PlayerModel},
     {0x0208D4A0u, Caller::PlayerModel},
-    {0x0208E8B8u, Caller::PlayerModel},
+    {0x0208E8B8u, Caller::FileChoice},
     {0x0208EAE0u, Caller::PlayerModel},
     {0x0208EE1Au, Caller::PlayerModel},
     {0x0208EE8Au, Caller::PlayerModel},
@@ -152,9 +152,14 @@ Caller classify_lr(uint32_t lr) {
 // Runs right after HasRecruitUniform() computes its real return value in c->r[0] without touching
 // Inventory::mFlags or Inventory::mUnk_12. Only overrides c->r[0] for verified visual/driver callers.
 extern "C" void st_outfit_has_uniform(NtrCpu* c, const uint32_t* /*args*/) {
-    const st::outfit::Mode m = st::outfit::mode();
-    if (m == st::outfit::Mode::Story) return;
-    const st::outfit::Caller caller = st::outfit::classify_lr(c->r[14]);
+    using namespace st::outfit;
+    const Caller caller = classify_lr(c->r[14]);
     const bool game_answer = (c->r[0] & 0xFFu) != 0;
-    c->r[0] = st::outfit::resolve(m, game_answer, caller) ? 1u : 0u;
+    bool answer = resolve(mode(), game_answer, caller);
+    if (caller == Caller::PlayerModel || caller == Caller::PlayerLandIcon) {
+        // data_027e0ce0 (the same in every release) +0x1C: the players' files, from +8 on; Link's 3 and 4.
+        const uint32_t holder = ntr_rd32(c, 0x027E0CE0), files = holder ? ntr_rd32(c, holder + 0x1C) : 0;
+        if (files) answer = there(answer, ntr_rd32(c, files + 0x14) != 0, ntr_rd32(c, files + 0x18) != 0);
+    }
+    if (answer != game_answer) c->r[0] = answer ? 1u : 0u;
 }

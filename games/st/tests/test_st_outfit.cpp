@@ -9,6 +9,20 @@
 
 extern "C" void st_outfit_has_uniform(NtrCpu* c, const uint32_t* args);
 
+// The game's memory: the players' files at 0x02264800, Link's green one and his uniform.
+namespace {
+uint32_t g_green = 0, g_uniform = 0;
+}
+extern "C" uint32_t ntr_read32_slow(NtrCpu*, uint32_t a) {
+    switch (a) {
+        case 0x027E0CE0: return 0x02264700;
+        case 0x0226471C: return 0x02264800;
+        case 0x02264814: return g_green;
+        case 0x02264818: return g_uniform;
+        default: return 0;
+    }
+}
+
 namespace {
 int g_failures = 0;
 #define CHECK(cond)                                                                                      \
@@ -22,7 +36,7 @@ int g_failures = 0;
 void test_rule_matrix() {
     using namespace st::outfit;
     const Caller all_callers[] = {
-        Caller::Unknown,     Caller::PlayerModel, Caller::PlayerLandIcon,
+        Caller::Unknown,     Caller::FileChoice,  Caller::PlayerModel,     Caller::PlayerLandIcon,
         Caller::TrainDriver, Caller::InventoryUi, Caller::DialogueOrEvent,
     };
     const Mode all_modes[] = {Mode::Story, Mode::Green, Mode::Uniform};
@@ -31,7 +45,7 @@ void test_rule_matrix() {
         for (bool game_ans : {false, true}) {
             for (Caller c : all_callers) {
                 const bool is_visual =
-                    (c == Caller::PlayerModel || c == Caller::PlayerLandIcon || c == Caller::TrainDriver);
+                    (c == Caller::FileChoice || c == Caller::PlayerModel || c == Caller::PlayerLandIcon || c == Caller::TrainDriver);
                 // "As in the story", and dialogue, inventory UI, storyboard/event and unknown callers in every mode:
                 // the game's own answer.
                 CHECK(resolve(m, game_ans, c) == (m == Mode::Story || !is_visual ? game_ans : m == Mode::Green));
@@ -168,6 +182,24 @@ void test_releases_and_hook() {
     cpu.r[14] = 0x021585B8u;  // Niko dialogue -> keeps true answer (1)
     st_outfit_has_uniform(&cpu, args);
     CHECK(cpu.r[0] == 1);
+
+    // Only one of the files is there (a dungeon): Link's model and icon are that one's whatever is set, and the choice of
+    // the next scene's file, the train and the conversations are not touched by it.
+    const auto ask = [&](Mode m, uint32_t game, uint32_t lr) {
+        set_mode(m), cpu.r[0] = game, cpu.r[14] = lr;
+        st_outfit_has_uniform(&cpu, args);
+        return cpu.r[0];
+    };
+    constexpr uint32_t kModel = 0x0208EA6Cu | 1u, kIcon = 0x020DCCAAu | 1u, kChoice = 0x0208E844u | 1u;
+    g_green = 0x0231086C, g_uniform = 0;
+    CHECK(ask(Mode::Uniform, 1, kModel) == 1 && ask(Mode::Uniform, 1, kIcon) == 1 && ask(Mode::Story, 0, kModel) == 1);
+    CHECK(ask(Mode::Uniform, 1, kChoice) == 0 && ask(Mode::Uniform, 1, 0x020BF756u | 1u) == 0);
+    CHECK(ask(Mode::Uniform, 0, 0x021585B8u) == 0);
+    g_green = 0, g_uniform = 0x02317868;
+    CHECK(ask(Mode::Green, 0, kModel) == 0 && ask(Mode::Story, 1, kModel) == 0 && ask(Mode::Green, 0, kChoice) == 1);
+    g_green = 0x0231086C;  // (both: as set)
+    CHECK(ask(Mode::Green, 0, kModel) == 1 && ask(Mode::Uniform, 1, kModel) == 0 && ask(Mode::Story, 1, kModel) == 1);
+    g_green = g_uniform = 0;
 
     // Europe Rev 0 & Rev 1 tables.
     CHECK(release() == Release::Usa);

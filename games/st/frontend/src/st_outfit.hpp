@@ -26,6 +26,7 @@ enum class Mode : int {
 // and unknown callers always keep the game's true answer.
 enum class Caller : int {
     Unknown = 0,
+    FileChoice,       // ov000 func_ov000_0208e858: which of the two files a scene loads (none is there yet)
     PlayerModel,      // ov000 model/texture/render-state loaders (green.bin/nsbtx vs loco.bin/nsbtx)
     PlayerLandIcon,   // ov031 PlayerLinkActor::func_ov031_020dccbc (Link's on-foot sprite/icon)
     TrainDriver,      // ov001 UnkStruct_027e0d00::func_ov001_020bf768 & ov026 UnkStruct_027e0ce0_38 ctor
@@ -39,6 +40,7 @@ enum class Caller : int {
 inline bool resolve(Mode setting, bool game_answer, Caller caller) {
     if (setting == Mode::Story) return game_answer;
     switch (caller) {
+        case Caller::FileChoice:
         case Caller::PlayerModel:
         case Caller::PlayerLandIcon:
         case Caller::TrainDriver:
@@ -49,6 +51,12 @@ inline bool resolve(Mode setting, bool game_answer, Caller caller) {
             return game_answer;
     }
     return game_answer;
+}
+
+// Of the two files only the loaded one can be worn: in a scene with one of them (a dungeon), a setting changed there waits
+// for the next scene, and whatever asks for Link's model or icon meanwhile gets the one that is there.
+inline bool there(bool answer, bool green_loaded, bool uniform_loaded) {
+    return green_loaded == uniform_loaded ? answer : green_loaded;
 }
 
 // Parse settings.ini value for link_outfit. Missing, empty, or unknown words default to Mode::Story.
