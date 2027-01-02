@@ -160,8 +160,8 @@ final class MenuRows {
                 "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda controls", CHOICE,
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "
-                        + "her the stick with a tap. In Drawn path a tap turns the view; held, it calls her. Direct swaps to her with "
-                        + "a tap, with every order on buttons, keys or the mouse.", false, ST, "");
+                        + "her the stick with a tap. In Drawn path a tap turns the view. LT + D-pad Down or G calls her, LT + D-pad "
+                        + "Up or Shift + G has her stay. Direct swaps to her with a tap, with every order on buttons, keys or the mouse.", false, ST, "");
 
         // ---- DISPLAY
         add("display.screen", DISPLAY, "SCREENS", "Screen", CHOICE,

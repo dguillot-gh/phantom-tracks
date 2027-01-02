@@ -236,6 +236,12 @@ void orders() {
     CHECK(r.out.state == S::LinkActive);  // (the key was a modifier, not a tap)
     r.in.stay = true, r.step(2), r.in.stay = false, r.step();
     CHECK(r.g.take() == "stop ");
+    r.in.swap = true, r.step(60), r.in.swap = false, r.step();
+    CHECK(r.g.take().empty() && r.out.state == S::LinkActive);  // (the key alone never calls...)
+    r.in.hold_call = r.in.swap = true, r.step(60);
+    CHECK(r.g.take() == "call ");  // (...but where the D-pad cannot)
+    r.in.hold_call = r.in.swap = false, r.step();
+    CHECK(r.out.state == S::LinkActive);
     r.in.go = true, r.step(), r.in.go = false, r.step();  // nothing there: a spot ahead of Link
     CHECK(r.g.take() == "walk " && std::fabs(r.g.path_end.z + 6) < 0.6f);
     r.g.add(7, K::Switch, 0, -5), r.g.add(8, K::Torch, 0, -9), r.g.add(9, K::Switch, 0, 3);

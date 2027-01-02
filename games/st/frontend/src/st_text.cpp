@@ -106,6 +106,7 @@ std::vector<TextBox> g_line_pending[2];  // the lines of text in them, by 2D eng
 std::vector<TextBox> g_line_visible[2];  // ... as shown, by screen layer
 std::atomic<bool> g_objs_on{false};        // set_touch_objs
 std::atomic<bool> g_hide_zelda{false};     // hide_zelda_icons
+std::atomic<bool> g_hidden_call{false};    // hidden_call
 std::vector<ntr::ObjRect> g_obj_visible[2];  // the sprites shown, by screen layer (touch_objs) ...
 uint32_t g_obj_seq[2] = {0, 0};              // ... and their snapshot's number
 TextBox g_top_bubble{0, 0, 0, 0};            // the top screen's speech bubble, empty when none (top_speech_bubble)
@@ -438,7 +439,11 @@ bool top_speech_bubble(TextBox& out) {
     return out.x1 > out.x0;
 }
 
-void hide_zelda_icons(bool hide) { g_hide_zelda.store(hide); }
+void hide_zelda_icons(bool hide) {
+    g_hide_zelda.store(hide);
+    if (!hide) g_hidden_call.store(false);
+}
+bool hidden_call() { return g_hidden_call.load(); }
 void set_touch_objs(bool on) {
     if (g_objs_on.exchange(on) == on || on) return;
     std::lock_guard<std::mutex> lock(g_mutex);  // (off: nothing kept that a later look could take as now)
@@ -742,6 +747,7 @@ static void hide_zelda_sprites(NtrCpu* c, uint32_t mgr) {
     static thread_local std::vector<ntr::ObjRect> objs;
     next_sprites(c, mgr, at, objs);
     const st::zelda::Icons icons = st::zelda::find_icons(objs);
+    st::g_hidden_call.store(icons.call && !icons.on_her);
     const auto in = [](const st::zelda::Box& b, const ntr::ObjRect& r) { return r.x0 >= b.x0 && r.x1 <= b.x1 && r.y0 >= b.y0 && r.y1 <= b.y1; };
     for (size_t k = 0; k < objs.size(); k++)
         if (st::zelda::icon_sprite(objs[k]) || (icons.view && in(icons.view_box, objs[k])) ||

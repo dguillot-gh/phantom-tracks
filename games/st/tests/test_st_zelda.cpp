@@ -9,6 +9,7 @@
 #include <string>
 
 #include "st_zelda.hpp"
+#include "st_zelda_hints.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -284,7 +285,107 @@ int main() {
         o = c.frame(r.mem(), in, seq);
         CHECK(!z::steer().mode && z::steer().halt == z::Controller::kHalt && o.steering == 0);
     }
-    // Free move: the key held while "Call" shows calls her (no hand over).
+    // Call and stay, in Drawn path and Free move: by their own buttons, once a press; the key with them is no tap, and alone
+    // it never calls.
+    for (const bool free_move : {false, true}) {
+        Ram r;
+        world(r);
+        z::steer() = {}, z::steer().on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, false, true);
+        in.free_move = free_move, in.key = true;
+        for (int i = 0; i < 3 * z::Controller::kHold; i++) c.frame(r.mem(), in, seq);
+        int x = 0, y = 0;
+        CHECK(!seq.busy());
+        in.call = true;
+        CHECK(!c.frame(r.mem(), in, seq).stay);
+        CHECK(first_touch(seq, x, y) && x == 26 && y == 128);
+        seq.cancel();
+        c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy());  // (held: once)
+        in.call = false, in.key = false;
+        c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy() && !z::steer().mode);
+        in.key = true, in.call = true;  // (a short press with the D-pad: no swap, no view)
+        c.frame(r.mem(), in, seq);
+        seq.cancel();
+        in.key = in.call = false;
+        c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy() && !z::steer().mode);
+        in.stay = true;  // (Shift + G: no key)
+        CHECK(c.frame(r.mem(), in, seq).stay && !seq.busy());
+        CHECK(!c.frame(r.mem(), in, seq).stay);
+        in.stay = false;
+        in.icons = icons(false, false), in.call = true;  // (at his side: no "Call" to tap, she is told)
+        CHECK(c.frame(r.mem(), in, seq).call);
+        CHECK(!c.frame(r.mem(), in, seq).call);
+        in.call = false, in.icons = icons(false, true);
+        c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy());
+        in.on = false, in.call = true;  // (pressed in a message: not taken up after it)
+        c.frame(r.mem(), in, seq);
+        in.on = true;
+        c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy());
+    }
+    // ...with the view on her: it comes back to Link, then the call.
+    {
+        Ram r;
+        world(r);
+        z::steer() = {}, z::steer().on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, true);
+        in.call = true;
+        c.frame(r.mem(), in, seq);
+        int x = 0, y = 0;
+        CHECK(first_touch(seq, x, y) && x == 26 && y == 166);
+        seq.cancel();
+        in.icons = {}, in.call = false;  // (no icons while the camera is on its way: the call is kept)
+        for (int i = 0; i < z::Controller::kCool + 10; i++) CHECK(!c.frame(r.mem(), in, seq).call && !seq.busy());
+        in.icons = icons(false, true);
+        for (int i = 0; i <= z::Controller::kCool && !seq.busy(); i++) c.frame(r.mem(), in, seq);
+        CHECK(first_touch(seq, x, y) && x == 26 && y == 128);
+    }
+    // ...and with the key still held after it while her icons are gone for a moment: letting go is no tap.
+    for (const bool free_move : {false, true}) {
+        Ram r;
+        world(r);
+        z::steer() = {}, z::steer().on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, false, true);
+        in.free_move = free_move, in.key = in.call = true;
+        c.frame(r.mem(), in, seq);
+        seq.cancel();
+        in.call = false, in.icons = {};
+        for (int i = 0; i < 5; i++) c.frame(r.mem(), in, seq);
+        in.icons = icons(false, true);
+        for (int i = 0; i < 5; i++) c.frame(r.mem(), in, seq);
+        in.key = false;
+        for (int i = 0; i < 3; i++) c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy() && !z::steer().mode);
+    }
+    // ...and not while the stick is hers, nor while her path is drawn.
+    for (const bool free_move : {false, true}) {
+        Ram r;
+        world(r);
+        z::steer() = {}, z::steer().on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, free_move, !free_move);
+        in.free_move = free_move, in.key = true;
+        if (free_move) c.frame(r.mem(), in, seq), in.key = false, c.frame(r.mem(), in, seq);
+        else in.sx = 1, c.frame(r.mem(), in, seq);
+        seq.cancel();
+        in.call = true;
+        c.frame(r.mem(), in, seq);
+        in.call = false, in.stay = true;
+        CHECK(!c.frame(r.mem(), in, seq).stay && !seq.busy());
+        CHECK(free_move ? z::steer().mode : z::steer().drawing);
+    }
+    // Where the D-pad cannot call (it is the key): the key held while "Call" shows does (no hand over).
     {
         Ram r;
         world(r);
@@ -292,7 +393,7 @@ int main() {
         z::Controller c;
         ntr::TouchSeq seq;
         z::In in = field(r, false, true);
-        in.free_move = true, in.key = true;
+        in.free_move = true, in.key = in.hold_calls = true;
         for (int i = 0; i < z::Controller::kHold; i++) c.frame(r.mem(), in, seq);
         int x = 0, y = 0;
         CHECK(first_touch(seq, x, y) && x == 26 && y == 128);
@@ -385,8 +486,8 @@ int main() {
         CHECK(!s.drawing && z::points(r.mem(), kPath) == n && s.view_x == 0 && s.view_z == 0);
     }
     // A Phantom's path ended on a switch far past the picture: once she stands, the points drawn are hers again, with the switch
-    // (its +0x38) in the path's list of things at the last of them. A new press before that: nothing is left of it.
-    for (const bool again : {false, true}) {
+    // (its +0x38) in the path's list of things at the last of them. A new press (1), stay (2) or call (3) before that: nothing is left of it.
+    for (const int again : {0, 1, 2, 3}) {
         constexpr uint32_t kHerStates = 0x02140000, kThings = 0x02141000;
         Ram r;
         world(r);
@@ -411,7 +512,8 @@ int main() {
         in.key = false, in.sx = 0;
         c.frame(r.mem(), in, seq);
         CHECK(z::points(r.mem(), kPath) == 0 && r.get(kThings + 0xC) == kThings + 0x80);
-        if (again) in.key = true, in.sx = 1, seq = {}, c.frame(r.mem(), in, seq), in.key = false, in.sx = 0;
+        if (again > 1) (again == 2 ? in.stay : in.call) = true, c.frame(r.mem(), in, seq), in.stay = in.call = false;
+        if (again == 1) in.key = true, in.sx = 1, seq = {}, c.frame(r.mem(), in, seq), in.key = false, in.sx = 0;
         r.set(kHerStates + 0x120, 2), c.frame(r.mem(), in, seq), c.frame(r.mem(), in, seq);
         CHECK((z::points(r.mem(), kPath) == n) == !again && (r.get(kThings + 0x80) == 0x1234) == !again);
         if (!again) CHECK(r.get(kThings + 0xC) == kThings + 0x84 && r.get(kThings + 0x2C) == kThings + 0x26 && int(r.get(kThings + 0x24) & 0xFFFF) == n - 1);
@@ -633,6 +735,51 @@ int main() {
         int x = 0, y = 0;
         CHECK(first_touch(seq, x, y) && x == 184 && y == 96);
         CHECK(seq.busy());  // (the second tap of the two)
+    }
+
+    // The hints for call and stay: the names of the controls in use, and no order promised that the controls cannot give.
+    {
+        const auto is = [](const z::OrderHint& h, const char* key, const char* word) { return h.key == key && h.word == word; };
+        z::HintControls c;
+        c.g = c.shift = true, c.g_name = "G", c.shift_name = "Shift";
+        CHECK(is(z::call_hint(c), "G", "call") && is(z::stay_hint(c), "Shift", "+ G: stay"));
+        c.shift = false;  // (the Shift has another job)
+        CHECK(is(z::call_hint(c), "G", "call") && is(z::stay_hint(c), "", ""));
+        c.shift = true, c.g = false;
+        CHECK(is(z::call_hint(c), "", "") && is(z::stay_hint(c), "", ""));
+        c.pad = c.lt = c.down = c.up = true, c.key = "ZL";
+        CHECK(is(z::call_hint(c), "ZL", "+ Down: call") && is(z::stay_hint(c), "ZL", "+ Up: stay"));
+        c.down_icon = "<d>", c.up_icon = "<u>";
+        CHECK(is(z::call_hint(c), "ZL", "+ <d>: call") && is(z::stay_hint(c), "ZL", "+ <u>: stay"));
+        c.down = false;  // (D-pad Down remapped: held it calls, and Up is still hers)
+        CHECK(is(z::call_hint(c), "ZL", "hold: call") && is(z::stay_hint(c), "ZL", "+ <u>: stay"));
+        c.down = true, c.up = false;
+        CHECK(is(z::call_hint(c), "ZL", "+ <d>: call") && is(z::stay_hint(c), "", ""));
+        c.up = true, c.lt = false, c.key = "Up";  // (no stick, or LT a DS button: D-pad Up is the key)
+        CHECK(is(z::call_hint(c), "Up", "hold: call") && is(z::stay_hint(c), "", ""));
+        ntr::set_ui_spanish(true);
+        c.lt = true, c.key = "LT", c.down_icon = c.up_icon = "";
+        CHECK(is(z::call_hint(c), "LT", "+ Abajo: llamar") && is(z::stay_hint(c), "LT", "+ Arriba: quedarse"));
+        c.pad = false, c.g = true;
+        CHECK(is(z::call_hint(c), "G", "llamar") && is(z::stay_hint(c), "Shift", "+ G: quedarse"));
+        ntr::set_ui_spanish(false);
+    }
+    // ...when stay's shows: Link has the stick and the view, she would stay, and "Call" is not there.
+    {
+        z::Out o;
+        o.active = true, o.steering = 2;
+        CHECK(z::stay_hint_shows(o, false, true));
+        CHECK(!z::stay_hint_shows(o, true, true) && !z::stay_hint_shows(o, false, false));
+        for (const int s : {-1, 0, 1, 2, 3, 4}) {
+            o.steering = s;
+            CHECK(z::stay_hint_shows(o, false, true) == (s == 0 || s == 2));
+        }
+        o.steering = 0, o.viewed = true;
+        CHECK(!z::stay_hint_shows(o, false, true));
+        o.viewed = false, o.aboard = true;
+        CHECK(!z::stay_hint_shows(o, false, true));
+        o.aboard = o.active = false;
+        CHECK(!z::stay_hint_shows(o, false, true));
     }
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

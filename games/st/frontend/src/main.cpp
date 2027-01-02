@@ -139,6 +139,7 @@
 #include "st_showcase_draw.hpp"
 #include "phantom_zelda_st.hpp"
 #include "st_zelda.hpp"
+#include "st_zelda_hints.hpp"
 #include "st_outfit.hpp"
 #include "continue_capture.hpp"
 #include "png.hpp"
@@ -1061,6 +1062,7 @@ struct Shared {
     // ...and Direct's own keys: left Shift (her shield), G (Call; with Shift: Stay); she is there, so the right mouse
     // button is hers.
     std::atomic<bool> zelda_shift{false}, zelda_call{false}, zelda_mouse{false};
+    std::atomic<bool> zelda_no_down{false};  // a controller's D-pad Down has another job: LT held calls her, as with no D-pad
     std::atomic<uint32_t> train_buttons{0};       // the train's actions held (VehicleButton bits; the main loop, by train_map)
     ntr::VehicleTouchLink vtouch;                 // the vehicle's touch zones: the main loop's fingers (touch_zones.hpp)
     std::atomic<int> train_hud_gear{0}, train_hud_target{0}, train_hud_queued{0};
@@ -1314,7 +1316,7 @@ public:
         st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
         prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
         shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-        direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+        direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = zelda_can_stay_ = false, zelda_call_wait_ = 0;
     }
 
     // Android, back from the background: the window has a new surface, and the presenter takes it (its old one is gone:
@@ -1849,13 +1851,36 @@ public:
             zi.touching = live && s_.touching.load();
             int lx = 0, ly = 0;
             zi.link_screen = st::link_on_screen(lx, ly), zi.link_x = float(lx), zi.link_y = float(ly);
+            // Call and stay, each on its own: LT held and the D-pad, or G (what a press of G is, its Shift says as it goes down).
+            // The key held alone calls her only where the D-pad cannot: D-pad Up is the key itself, or Down has another job.
+            {
+                const bool g = live ? s_.zelda_call.load() : script_call_;
+                if (g && !last_zelda_g_) zelda_g_stays_ = live ? s_.zelda_shift.load() : script_shift_;
+                last_zelda_g_ = g;
+                const uint32_t with_key = zi.key && !(held & ntr::KeySelect) ? pad_dpad : 0;
+                zi.call = !flute_active && ((g && !zelda_g_stays_) || (with_key & ntr::KeyDown));
+                zi.stay = !flute_active && ((g && zelda_g_stays_) || (lt && (with_key & ntr::KeyUp)));
+                zi.hold_calls = lt ? live && s_.zelda_no_down.load() : zelda_up && !s_.zelda_key.load();
+            }
             if (s_.zelda_move.load() == 2)
                 zelda_direct(mem, zi, {live, lt, zi.on && !item && !map_open() && !question_ && !choice_.active && !menu_.active &&
                                                  !shop_.active && !overlay_input,
                                        !train && !flute_active, cutscene, dialogue || talking || covered || question_},
                              held, pressed, pad_dpad);
-            else
+            else {
                 direct_reset(), zelda_out_ = zelda_.frame(mem, zi, seq_);
+                if (zelda_out_.stay) st::zelda::PhantomAdapter::order_stay(mem);
+                // (asked for until she takes it, as Direct does; any order of the player's ends it)
+                if (zelda_out_.call) zelda_call_wait_ = st::zelda::PhantomAdapter::kWant;
+                else if (!zelda_out_.active || zelda_out_.stay || zelda_out_.steering == 1 || zelda_out_.steering == 3) zelda_call_wait_ = 0;
+                if (zelda_call_wait_ > 0 && st::zelda::PhantomAdapter::order_call(mem, zelda_out_.call)) zelda_call_wait_ = 0;
+                else if (zelda_call_wait_ > 0) zelda_call_wait_--;
+                // (the D-pad with her key held is hers, until it is let go: no menu opens, and nobody walks by it)
+                zelda_dpad_ = (zelda_dpad_ | (zi.key && zelda_out_.active && !(held & ntr::KeySelect) ? pad_dpad : 0u)) & pad_dpad;
+                if (zelda_dpad_ & ntr::KeyUp) pad_up_down = false;
+                held &= ~zelda_dpad_, pressed &= ~zelda_dpad_, pad_dpad &= ~zelda_dpad_;
+            }
+            zelda_can_stay_ = zi.on && !item && !flute_active && st::zelda::PhantomAdapter::can_stay(mem);
             st::zelda::settle(st::zelda::steer());
             st::freecam::set_shift(st::zelda::steer().view_x, st::zelda::steer().view_z);
             zelda_here_ = zelda_out_.active;
@@ -3286,7 +3311,7 @@ public:
             st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset(), door_.reset();
             prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-            direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+            direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = zelda_can_stay_ = false, zelda_call_wait_ = 0;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
             train_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel();
             cannon_shown_ = false, s_.cannon_active = false;
@@ -3331,7 +3356,7 @@ private:
         if (!direct_on_) return;
         phantom_.reset(), phantom_game_.reset(), phantom_out_ = {}, st::zelda::steer() = {}, zelda_.reset();
         st::hide_zelda_icons(false);
-        direct_on_ = false, direct_drop_ = direct_dpad_ = 0, direct_health_ = direct_state_ = -1;
+        direct_on_ = direct_call_ = false, direct_drop_ = direct_dpad_ = 0, direct_health_ = direct_state_ = -1;
         s_.zelda_mouse = false;
     }
     void zelda_direct(const st::zelda::Mem& mem, const st::zelda::In& zi, const DirectNow& now, uint32_t& held, uint32_t& pressed,
@@ -3351,11 +3376,11 @@ private:
 
         ntr::remaster::PhantomInput in;
         in.lx = zi.sx, in.ly = zi.sy, in.rx = now.live ? vraw_.rx : script_rx_, in.ry = now.live ? vraw_.ry : script_ry_;
-        const bool shift = now.live ? s_.zelda_shift.load() : script_shift_, g = now.live ? s_.zelda_call.load() : script_call_;
+        const bool shift = now.live ? s_.zelda_shift.load() : script_shift_;
         in.swap = zi.key, in.swap_is_shield = now.lt || ntr::pad::zelda_key.load(), in.shield = shift;  // (held LT, or the phone's ZELDA button)
         in.attack = zi.slash, in.action = zi.action, in.eyes = (held & ntr::KeyY) != 0;
-        in.call = (g && !shift) || (zi.key && (pad_dpad & ntr::KeyDown));
-        in.stay = (g && shift) || (zi.key && now.lt && (pad_dpad & ntr::KeyUp));
+        direct_call_ = (zi.icons.call && !zi.icons.on_her) || st::hidden_call();
+        in.call = zi.call, in.stay = zi.stay, in.hold_call = zi.hold_calls && direct_call_;
         in.go = zi.key && (pad_dpad & ntr::KeyRight);
         if (now.live && s_.aim_mouse_valid.load()) {
             in.mouse = true, in.right_button = s_.aim_mouse_r.load();
@@ -3398,7 +3423,7 @@ private:
         direct_state_ = int(o.state);
     }
     // ...and what it shows: who has the stick and her Phantom's kind, and the thing A, a send or the path would use.
-    void draw_direct(const ntr::Rect& bottom, int extra, const std::string& key, const ntr::HudMove* moves, int count) {
+    void draw_direct(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
         using Kind = ntr::remaster::PhantomTargetKind;
         using ntr::remaster::PhantomState;
         const auto& o = phantom_out_;
@@ -3429,35 +3454,55 @@ private:
         const bool hers = o.state != PhantomState::LinkActive;
         const std::string who = hers && o.form == ntr::remaster::PhantomForm::Herself ? std::string("Zelda")
                                 : hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
+        const std::string& key = keys.zelda;
+        const bool call = !hers && direct_call_ && !keys.call_word.empty();  // (she is away: how to call her)
+        const bool stay = !call && !keys.stay_word.empty() && st::zelda::stay_hint_shows(zelda_out_, direct_call_, zelda_can_stay_);
         // Where the DS's icons were, or beside them: at the picture's edge, as they are in widescreen. While they slide in
         // or out, beside their last place.
-        if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 180, who, false, key, &who_badge_);
+        if (s_.single_now.load() && !s_.touch_only.load()) {
+            if (call) draw_label(bottom, extra, left + 6, 166, keys.call_word, false, keys.call, &call_badge_);
+            if (stay) draw_label(bottom, extra, left + 6, 166, keys.stay_word, false, keys.stay, &stay_badge_);
+            return draw_label(bottom, extra, left + 6, 180, who, false, key, &who_badge_);
+        }
         if (zelda_out_.icons.view) {
             direct_icon_ = zelda_out_.icons.view_box;
             const int cx = int(direct_icon_.cx());
             direct_icon_dx_ = ntr::move_hud_x(cx, int(direct_icon_.cy()), moves, count) - cx;
         }
+        if (const auto& i = zelda_out_.icons; call && i.call)
+            draw_label(bottom, extra, i.call_box.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), i.call_box.cy(), keys.call_word, false,
+                       keys.call, &call_badge_);
+        if (stay)
+            draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy() - st::zelda::kStayAbove,
+                       keys.stay_word, false, keys.stay, &stay_badge_);
         draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy(), who, false, key, &who_badge_);
     }
-    void draw_zelda(const ntr::Rect& bottom, int extra, const std::string& key, const ntr::HudMove* moves, int count) {
-        if (direct_on_) return draw_direct(bottom, extra, key, moves, count);
+    void draw_zelda(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
+        if (direct_on_) return draw_direct(bottom, extra, keys, moves, count);
         const st::zelda::Out& z = zelda_out_;
         if (!z.active) return;
         if (z.marker && z.verb) draw_label(bottom, extra, z.mx, z.my, z.verb, true);
+        // (beside the icons where widescreen has them, as draw_direct)
+        const auto beside = [&](const st::zelda::Box& b) {
+            return b.x1 + 2 + float(std::max(ntr::move_hud_x(int(b.cx()), int(b.cy()), moves, count) - int(b.cx()), -extra));
+        };
+        // (on a phone only a controller's: without one the game's Call is tapped)
+        if (z.icons.call && !z.viewed && (z.steering == 0 || z.steering == 2) && !keys.call_word.empty())
+            draw_label(bottom, extra, beside(z.icons.call_box), z.icons.call_box.cy(), keys.call_word, false, keys.call, &call_badge_);
+        if (z.icons.view && !keys.stay_word.empty() && st::zelda::stay_hint_shows(z, z.icons.call, zelda_can_stay_))
+            draw_label(bottom, extra, beside(z.icons.view_box), z.icons.view_box.cy() - st::zelda::kStayAbove, keys.stay_word, false,
+                       keys.stay, &stay_badge_);
 #ifndef __ANDROID__
+        const std::string& key = keys.zelda;
         if (key.empty()) return;
         const char* what = z.steering == 0 ? "Zelda"
                          : z.steering == 1 ? "Link"
-                         : z.steering == 2 ? "+ steer: her path"
-                         : z.steering == 3 ? "let go: she walks"
+                         : z.steering == 2 ? ntr::tr_c("+ steer: her path", "+ mover: su ruta")
+                         : z.steering == 3 ? ntr::tr_c("let go: she walks", "suelta: camina")
                                            : nullptr;
         if (what && z.icons.view)
-            draw_label(bottom, extra, z.icons.view_box.x1 + 2, z.icons.view_box.cy(), what, false, key, &who_badge_);
-        if (z.icons.call && !z.viewed && (z.steering == 0 || z.steering == 2))
-            draw_label(bottom, extra, z.icons.call_box.x1 + 2, z.icons.call_box.cy(), "hold: call", false, key, &call_badge_);
-#else
-        (void)key;  // (the phone's ZELDA button says it on itself)
-#endif
+            draw_label(bottom, extra, beside(z.icons.view_box), z.icons.view_box.cy(), what, false, key, &who_badge_);
+#endif  // (the phone's ZELDA button says it on itself)
     }
 
     void draw_pointer(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys,
@@ -3484,7 +3529,7 @@ private:
     bool draw_marks(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
         if (ring_hint_ && !keys.back.empty())
             draw_label(bottom, extra, ring_x_, std::min(180.0f, ring_y_ + 26.0f), "Let go", true, keys.back, &ring_badge_);  // (at his feet: the minimap's hints are above him in 4:3)
-        draw_zelda(bottom, extra, keys.zelda, moves, count);  // (its boxes are not bent: only moved, draw_label)
+        draw_zelda(bottom, extra, keys, moves, count);  // (its boxes are not bent: only moved, draw_label)
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
         ntr::ChoiceBox b;
         const bool lit = (choice_.active && choice_sel_.highlighted_bubble(b)) || (menu_.active && menu_sel_.highlighted(b));
@@ -5026,10 +5071,15 @@ private:
     bool direct_on_ = false;
     st::zelda::Box direct_icon_{0, 156, 47, 188};  // the DS's view icon, where last seen, and how far widescreen moved it
     int direct_icon_dx_ = 0;
-    ntr::badge::Timer who_badge_, call_badge_;  // what the Zelda key does, for a moment after it changes
+    ntr::badge::Timer who_badge_, call_badge_, stay_badge_;  // what the Zelda key does, for a moment after it changes
     uint32_t direct_drop_ = 0, direct_dpad_ = 0;  // (presses and D-pad ways taken until they are let go)
     int direct_health_ = -1, direct_state_ = -1;
     bool zelda_here_ = false;
+    bool last_zelda_g_ = false, zelda_g_stays_ = false;  // G held, and its press was with Shift (stay)
+    uint32_t zelda_dpad_ = 0;   // the D-pad's directions pressed with her key held, till they are let go
+    bool zelda_can_stay_ = false;  // she follows Link, and would stay if told to (the hint)
+    int zelda_call_wait_ = 0;   // frames left that she is asked to come (Out::call)
+    bool direct_call_ = false;  // Direct: the game offers its Call, shown or hidden
     int last_zelda_steering_ = -1;
     ntr::VehicleInput vehicle_;     // ...blended into one intent a frame
     st::train::Train train_;        // the train's controls (st_train.hpp)
@@ -5716,6 +5766,29 @@ uint32_t key_bit(const ntr::ButtonMap& m, SDL_Scancode sc) { return ntr::key_bit
 
 // Gamepad: by position by default (the DS's A is the right face button, as on a Nintendo pad), else as remapped.
 uint32_t pad_button_bit(const ntr::ButtonMap& m, int button) { return ntr::pad_bits(m, button); }
+
+// A key the player gave no job of their own.
+bool key_unused(const ntr::ButtonMap& m, int sc) {
+    return ntr::key_bits(m, sc) == 0 && m.blow_key != sc && m.lid_key != sc && m.zelda_key != sc && m.cursor_key != sc && m.center_key != sc &&
+           !ntr::has_item_key(m, sc);
+}
+
+// How Zelda is called and told to stay (HintKeys::call, stay and their words; st_zelda_hints.hpp).
+void order_hints(ntr::HintKeys& hk, const ntr::ButtonMap& m, SDL_Gamepad* pad, bool lt_key, bool icons) {
+    st::zelda::HintControls c;
+    c.pad = pad, c.lt = lt_key, c.key = hk.zelda;
+    if (pad) {
+        c.down = pad_button_bit(m, ntr::kPadDown) == ntr::KeyDown, c.up = pad_button_bit(m, ntr::kPadUp) == ntr::KeyUp;
+        if (icons) c.down_icon = ntr::icons::button_icon(pad, ntr::kPadDown), c.up_icon = ntr::icons::button_icon(pad, ntr::kPadUp);
+    } else {
+        c.g = key_unused(m, SDL_SCANCODE_G), c.shift = key_unused(m, SDL_SCANCODE_LSHIFT);
+        c.g_name = key_text_name(SDL_SCANCODE_G, icons);
+        c.shift_name = icons ? ntr::icons::key_icon(SDL_SCANCODE_LSHIFT) : std::string();
+        if (c.shift_name.empty()) c.shift_name = "Shift";
+    }
+    const st::zelda::OrderHint call = st::zelda::call_hint(c), stay = st::zelda::stay_hint(c);
+    hk.call = call.key, hk.call_word = call.word, hk.stay = stay.key, hk.stay_word = stay.word;
+}
 
 // (a controller with sticks: its D-pad is for menus, the left stick walks Link)
 bool has_stick(SDL_Gamepad* pad) { return pad && SDL_GamepadHasAxis(pad, SDL_GAMEPAD_AXIS_LEFTX); }
@@ -8448,7 +8521,8 @@ int main(int argc, char** argv) {
                 // (Direct's badge names a connected controller's Zelda button; the on-screen ZELDA button says its own)
                 shared.touch_only = !pad || settings.pad_mode == 2;
                 if (!shared.touch_only.load())
-                    hk.zelda = pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, settings.button_icons);
+                    hk.zelda = pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, settings.button_icons),
+                    order_hints(hk, settings.buttons, pad, shared.zelda_lt.load() && has_stick(pad), settings.button_icons);
 #else
                 const bool pad_used = pad && settings.pad_mode != 2;
                 const bool icons = settings.button_icons;
@@ -8465,6 +8539,7 @@ int main(int argc, char** argv) {
                 // (Phantom Zelda's key, beside the game's view icon; with a controller in use its LT, or D-pad up: see zelda_lt)
                 hk.zelda = key_text_name(settings.buttons.zelda_key, icons);
                 if (pad) hk.zelda = pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, icons);
+                order_hints(hk, settings.buttons, pad, shared.zelda_lt.load() && has_stick(pad), icons);
 #endif
 #ifdef __ANDROID__
                 const bool pad_names = pad, key_names = false;
@@ -8645,12 +8720,11 @@ int main(int argc, char** argv) {
         // LT, or its D-pad Up if it has no stick or its LT is a DS button (the game thread takes it only while she is there).
         if (const int want = ntr::pad::zelda_move.exchange(-1); want >= 0) settings.zelda_move = std::clamp(want, 0, 2);
         shared.zelda_move = settings.zelda_move;
-        {  // (Direct's own keys, where the player gave them no other job)
-            const auto own = [&](SDL_Scancode k) {
-                return !menu_open && keys[k] && key_bit(settings.buttons, k) == 0 && settings.buttons.blow_key != k &&
-                       settings.buttons.lid_key != k && settings.buttons.zelda_key != k;
-            };
-            shared.zelda_shift = own(SDL_SCANCODE_LSHIFT), shared.zelda_call = own(SDL_SCANCODE_G);
+        {  // (her own keys, where the player gave them no other job; G with a Shift that has one is neither call nor stay)
+            const auto own = [&](SDL_Scancode k) { return !menu_open && keys[k] && key_unused(settings.buttons, k); };
+            const bool shift = own(SDL_SCANCODE_LSHIFT);
+            shared.zelda_shift = shift, shared.zelda_call = own(SDL_SCANCODE_G) && (shift || !keys[SDL_SCANCODE_LSHIFT]);
+            shared.zelda_no_down = pad_button_bit(play, ntr::kPadDown) != ntr::KeyDown;
         }
         shared.zelda_key = !menu_open && ((settings.buttons.zelda_key > 0 && key_or_mouse_down(keys, settings.buttons.zelda_key)) ||
                                           ntr::pad::zelda_key.load());
