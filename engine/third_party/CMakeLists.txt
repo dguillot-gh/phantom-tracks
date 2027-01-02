@@ -78,7 +78,7 @@ ffcc_patch(gpu3d_src GPU3D.cpp "void GPU3D::SubmitPolygon() noexcept\n{\n"
 ffcc_patch(gpu3d_src GPU3D.cpp "#include <algorithm>\n"
   "#include <algorithm>\n#include <cmath>\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "bool FfccGxReplaying = false;\n"
-  "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccTexFilter = 0; // ffcc patch: the texture filter (third_party/texfilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx)\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_replay_added_p = 0, ffcc_replay_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0, ffcc_before_p = 0, ffcc_before_v = 0;\n#define FFCC_UV_GRID 4\n")
+  "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccTexFilter = 0; // ffcc patch: the texture filter (third_party/texfilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx)\nint FfccLinkCostume = 0; // ffcc patch: Link's clothes (0 original, 1 red, 2 blue, 3 purple)\nvoid (*FfccLinkCostumeSwap)(u32*, u32, u32, u32, int) = nullptr; // ffcc patch\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_replay_added_p = 0, ffcc_replay_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0, ffcc_before_p = 0, ffcc_before_v = 0;\n#define FFCC_UV_GRID 4\n")
 # Two-screen 3D shown joined (the frontend sets ffcc_join_screens: Spirit Tracks): the game splits one tall view between
 # the screens, the top one's projection shifted up by 2.19 screen heights (_21 = 8960) for the DS's gap between them.
 # Shown one above the other that gap was a seam; shifted by exactly 2 (8192) the two halves meet.
@@ -395,6 +395,21 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                hud[i][3] = scale;\n"
 # when it now touches something too big to move (the Menu button under a dialogue box).
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                }\n            }\n        }\n        glUniform4fv(glGetUniformLocation(SpriteShader, \"uHud\"), 128, &hud[0][0]);\n"
   "                }\n            }\n            if (FfccHudSides) // ph patch\n            {\n                static int ph_prev_n = 0;\n                static int ph_prev[128][5];  // tile, palette, x, y, offset\n                if (!ph_hud_active) ph_prev_n = 0;\n                else\n                {\n                    for (int i = 0; i < n; i++)\n                    {\n                        if (!ok[i] || hud[i][2] != 0.0f) continue;\n                        const auto& sp = SpriteConfig.uOAM[i];\n                        for (int k = 0; k < ph_prev_n; k++)\n                        {\n                            if (ph_prev[k][0] != (int)sp.TileOffset || ph_prev[k][1] != (int)sp.PalOffset || ph_prev[k][2] != x0[i] || ph_prev[k][3] != y0[i]) continue;\n                            hud[i][0] = 0; hud[i][1] = 0; hud[i][2] = (float)ph_prev[k][4]; hud[i][3] = scale;\n                            if (FfccHudMovedCount < 32)\n                            {\n                                int* m = FfccHudMoved[FfccHudMovedCount++];\n                                m[0] = x0[i]; m[1] = y0[i]; m[2] = x1[i]; m[3] = y1[i]; m[4] = ph_prev[k][4];\n                            }\n                            break;\n                        }\n                    }\n                    ph_prev_n = 0;\n                    for (int i = 0; i < n; i++)\n                    {\n                        if (!ok[i] || hud[i][2] == 0.0f) continue;\n                        const auto& sp = SpriteConfig.uOAM[i];\n                        int* q = ph_prev[ph_prev_n++];\n                        q[0] = (int)sp.TileOffset; q[1] = (int)sp.PalOffset; q[2] = x0[i]; q[3] = y0[i]; q[4] = (int)hud[i][2];\n                    }\n                }\n            }\n        }\n        glUniform4fv(glGetUniformLocation(SpriteShader, \"uHud\"), 128, &hud[0][0]);\n")
+# Spirit Tracks' cargo: the "x 20" stands 3 pixels beside its wagon, not touching it, and starts below the top band, so in
+# widescreen the wagon went to the edge and left it behind. The wagon (one 8x8 sprite and its mirror image side by side)
+# and an "x" (8x8) a little higher at its right are one cluster, digits and all. Nothing else in the game looks like that.
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "            int cx0[128], cy0[128], cx1[128], cy1[128];\n" [=[
+            if (FfccHudSides && FfccHudEdges && (FfccHudProfile & 1)) // ph patch: the wagon's count
+            {
+                auto small = [&](int i) { return ok[i] && x1[i] - x0[i] == 8 && y1[i] - y0[i] == 8; };
+                for (int i = 0; i < n; i++)
+                    for (int j = 0; j < n && small(i) && x0[i] <= 4; j++)
+                        if (small(j) && x0[j] == x0[i] + 8 && y0[j] == y0[i] && SpriteConfig.uOAM[j].TileOffset == SpriteConfig.uOAM[i].TileOffset)
+                            for (int k = 0; k < n; k++)
+                                if (small(k) && x0[k] > x0[j] + 8 && x0[k] <= x0[j] + 24 && y0[k] < y0[i] && y0[k] >= y0[i] - 4) par[find(k)] = find(i);
+            }
+            int cx0[128], cy0[128], cx1[128], cy1[128];
+]=])
 # FfccHudEdgeMid 2 (ntr::set_hud_edge_controls, columns 1): the sprites in the left 48 columns are one HUD group of
 # their own, however tall, hearts or not (Phantom Hourglass's fishing: the strain gauge, "Danger!", the back arrow).
 # 3: those in the right 48 columns too, to the right edge (the gauge in a left-handed save; the back arrow stays left).
@@ -658,6 +673,75 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glDisable(GL_SCISSOR_TEST);\n}\n\n
 
 void GLRenderer2D::DrawSprites(u32 line)
 ]=])
+# HD pictures (FfccHdSprites): the 2D sprites as our own drawings (ffcc_hd_sprites.inc), read by 2DSpriteFS below.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_hd_sprites.inc)
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_hd_sprites.inc ffcc_hd_sprites_body)
+string(REPLACE "\r\n" "\n" ffcc_hd_sprites_body "${ffcc_hd_sprites_body}")
+# (finer maps: the rule the C++ side has too, into the backgrounds' shader)
+set(ffcc_mmpx_rules_file ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/include/ntr/mmpx_rules.inc)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ffcc_mmpx_rules_file})
+file(READ ${ffcc_mmpx_rules_file} ffcc_mmpx_rules)
+string(REPLACE "\r\n" "\n" ffcc_mmpx_rules "${ffcc_mmpx_rules}")
+string(REPLACE "@MMPX_RULES@" "${ffcc_mmpx_rules}" ffcc_hd_sprites_body "${ffcc_hd_sprites_body}")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include \"GPU3D.h\"\n" "#include \"GPU3D.h\"\n#include <algorithm>\n#include <cstdlib>\n#include <vector>\n#include \"xxhash/xxhash.h\"\n#include \"ntr/fine_pixels.hpp\"\n#include \"ntr/hd_art.hpp\"\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "GLRenderer2D::GLRenderer2D(melonDS::GPU2D& gpu2D, GLRenderer& parent)\n"
+  "${ffcc_hd_sprites_body}\nGLRenderer2D::GLRenderer2D(melonDS::GPU2D& gpu2D, GLRenderer& parent)\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "GLRenderer2D::~GLRenderer2D()\n{\n"
+  "GLRenderer2D::~GLRenderer2D()\n{\n    ffcc_hd::forget(true); // ffcc patch: HD pictures\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glBindVertexArray(SpritePreVtxArray);\n    glDrawArrays(GL_TRIANGLES, 0, vtxnum);\n" [=[
+    glBindVertexArray(SpritePreVtxArray);
+    glDrawArrays(GL_TRIANGLES, 0, vtxnum);
+    if (FfccHdSprites) // ffcc patch: HD pictures
+    {
+        u8* vram; u32 mask;
+        GPU2D.GetOBJVRAM(vram, mask);
+        ffcc_hd::look(GPU2D.Num, GPU2D.DispCnt, GPU2D.LayerEnable, GPU2D.BGCnt);
+        ffcc_hd::sprites(GPU2D.Num, SpriteConfig.uOAM, NumSprites, vram, mask, TempPalBuffer,
+                         GPU2D.OBJMosaicSize[0] > 0 || GPU2D.OBJMosaicSize[1] > 0);
+    }
+]=])
+# (finer maps: a background is made again when the DS changed it, before the screen it is on is put together)
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::PrerenderLayer(int layer)\n{\n"
+  "void GLRenderer2D::PrerenderLayer(int layer)\n{\n    ffcc_hd::layer_changed(GPU2D.Num, layer); // ffcc patch: HD pictures\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::RenderScreen(int ystart, int yend)\n{\n" [=[
+void GLRenderer2D::RenderScreen(int ystart, int yend)
+{
+    ffcc_hd::look(GPU2D.Num, DispCnt, LayerEnable, BGCnt); // ffcc patch: HD pictures
+    for (int i = 0; i < 4; i++)
+    {
+        const auto& cfg = LayerConfig.uBGConfig[i];
+        ffcc_hd::fine_layer(GPU2D.Num, i, BGLayerTex[i], cfg.Size[0], cfg.Size[1], cfg.Clamp != 0,
+                            UnitEnabled && !ForcedBlank && cfg.Type < 6 && (LayerEnable & (1<<i)));
+    }
+]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "            glBindTexture(GL_TEXTURE_2D, BGLayerTex[i]);\n"
+  "            glBindTexture(GL_TEXTURE_2D, ffcc_hd::layer_shown(GPU2D.Num, i, BGLayerTex[i])); // ffcc patch: HD pictures\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::VBlank()\n{\n"
+  "void GLRenderer2D::VBlank()\n{\n    if (ffcc_hd::next_frame(GPU2D.Num)) SpriteDirty = true; // ffcc patch: HD pictures\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glUseProgram(SpriteShader);\n    glUniform1i(glGetUniformLocation(SpriteShader, \"uExtra\")"
+  "    glUseProgram(SpriteShader);\n    ffcc_hd::use(SpriteShader, GPU2D.Num); // ffcc patch: HD pictures\n    glUniform1i(glGetUniformLocation(SpriteShader, \"uExtra\")")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glBindVertexArray(SpriteVtxArray);\n    glDrawArrays(GL_TRIANGLES, 0, vtxnum);\n"
+  "    glBindVertexArray(SpriteVtxArray);\n    glDrawArrays(GL_TRIANGLES, 0, vtxnum);\n    if (!window) ffcc_hd::vertices = vtxnum; // ffcc patch: HD pictures\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glColorMaski(1, GL_TRUE, GL_TRUE, GL_FALSE, GL_TRUE);\n\n    RenderSprites(false, ystart, yend);\n\n    glDisable(GL_SCISSOR_TEST);\n"
+  "    glColorMaski(1, GL_TRUE, GL_TRUE, GL_FALSE, GL_TRUE);\n\n    ffcc_hd::vertices = 0; // ffcc patch: HD pictures\n    RenderSprites(false, ystart, yend);\n    ffcc_hd::soft_edges(SpriteShader, GPU2D.Num);\n\n    glDisable(GL_SCISSOR_TEST);\n")
+# Link's clothes on the sprites that show him (ffcc_link_sprites.inc), put in front of the HD pictures, which use it.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_link_sprites.inc)
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_link_sprites.inc ffcc_link_sprites_body)
+string(REPLACE "\r\n" "\n" ffcc_link_sprites_body "${ffcc_link_sprites_body}")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include \"ntr/hd_art.hpp\"\n" "#include \"ntr/hd_art.hpp\"\n#include \"ntr/link_sprites.hpp\"\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "int FfccHdSprites = 0; // ntr::VideoSettings::hd_sprites\n"
+  "${ffcc_link_sprites_body}\nint FfccHdSprites = 0; // ntr::VideoSettings::hd_sprites\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    if (FfccHdSprites) // ffcc patch: HD pictures\n" [=[
+    if (ffcc_link::choice()) // ffcc patch: Link's clothes
+    {
+        u8* vram; u32 mask;
+        GPU2D.GetOBJVRAM(vram, mask);
+        ffcc_link::sprites(SpriteConfig.uOAM, NumSprites, vram, mask, TempPalBuffer, SpriteTex);
+    }
+    if (FfccHdSprites) // ffcc patch: HD pictures
+]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    if (ffcc_hd::next_frame(GPU2D.Num)) SpriteDirty = true; // ffcc patch: HD pictures\n"
+  "    if (ffcc_link::switched(GPU2D.Num)) SpriteDirty = true; // ffcc patch: Link's clothes\n    if (ffcc_hd::next_frame(GPU2D.Num)) SpriteDirty = true; // ffcc patch: HD pictures\n")
 ffcc_write_patched(gpu2d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp)
 
 # NDSCart.cpp: fast cartridge transfers. The game reads the card with the CPU waiting on every word, at the card's
@@ -765,6 +849,7 @@ u32 FfccAudioChannelGainQ16[16] = {
     65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u,
     65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u
 };
+u32 FfccAudioSilenced = 0; // (own music) channels left out of everything, one bit each; they run on
 void* FfccAudioContext = nullptr;
 void (*FfccAudioTickHook)(void*) = nullptr;
 void (*FfccAudioKeyOnHook)(void*, int ch, u32 src_addr) = nullptr;
@@ -822,6 +907,14 @@ ffcc_patch(spu_src SPU.cpp [=[
         s32 ch1 = Channels[1].DoRun(spucycles);
         s32 ch2 = Channels[2].DoRun(spucycles);
         s32 ch3 = Channels[3].DoRun(spucycles);
+        const u32 ffcc_silenced = FfccAudioSilenced;
+        if (ffcc_silenced & 0xF)
+        {
+            if (ffcc_silenced & 1) ch0 = 0;
+            if (ffcc_silenced & 2) ch1 = 0;
+            if (ffcc_silenced & 4) ch2 = 0;
+            if (ffcc_silenced & 8) ch3 = 0;
+        }
         // A channel that plays what the console records has every sound in it; any other has its own volume.
         const auto ffcc_heard = [&](int side, s32 sample)
         {
@@ -861,6 +954,7 @@ ffcc_patch(spu_src SPU.cpp [=[
             SPUChannel* chan = &Channels[i];
 
             s32 channel = chan->DoRun(spucycles);
+            if (ffcc_silenced >> i & 1) continue;
             chan->PanOutput(channel, left, right);
             if (ffcc_per_ch) chan->PanOutput(FfccScaleAudio(channel, FfccAudioChannelGainQ16[i]), ffcc_hleft, ffcc_hright);
         }
@@ -974,6 +1068,18 @@ ffcc_patch(spu_src SPU.cpp "    leftoutput = ((s64)leftoutput * MasterVolume) >>
   "    if (FfccAudioMasterGainQ16 != 65536u) // ffcc patch (audio_gain)\n    {\n        leftoutput = FfccScaleAudio(leftoutput, FfccAudioMasterGainQ16);\n        rightoutput = FfccScaleAudio(rightoutput, FfccAudioMasterGainQ16);\n    }\n    leftoutput = ((s64)leftoutput * MasterVolume) >> 7;\n    rightoutput = ((s64)rightoutput * MasterVolume) >> 7;\n")
 ffcc_patch(spu_src SPU.cpp "    NDS.ScheduleEvent(Event_SPU, true, MixInterval, 0, MixInterval >> 1);\n}\n"
   "    if (!FfccSpuInner) NDS.ScheduleEvent(Event_SPU, true, MixInterval, 0, MixInterval >> 1);\n}\n")
+# Enhanced audio's tap (engine/runtime/src/remaster_tap.cpp): sees every register write before the SPU does, and the
+# channels after each output sample. It changes nothing; with no tap set, both are one test of a null pointer.
+ffcc_patch(spu_src SPU.cpp "int FfccSpuBatch = 1; // ffcc patch (spu_batch)\n"
+  "struct FfccSpuTapHooks // ffcc patch (enhanced audio)\n{\n    void* ctx;\n    void (*write)(void* ctx, u32 addr, u32 val, u32 bytes);\n    void (*sample)(void* ctx, const SPUChannel* channels, u16 cnt, bool mute);\n};\nFfccSpuTapHooks FfccSpuTap = {};\nint FfccSpuBatch = 1; // ffcc patch (spu_batch)\n")
+ffcc_patch(spu_src SPU.cpp "    BlipTimer += spucycles;\n"
+  "    if (FfccSpuTap.sample) FfccSpuTap.sample(FfccSpuTap.ctx, Channels.data(), Cnt, Mute); // ffcc patch (enhanced audio)\n    BlipTimer += spucycles;\n")
+ffcc_patch(spu_src SPU.cpp "void SPU::Write8(u32 addr, u8 val)\n{\n"
+  "void SPU::Write8(u32 addr, u8 val)\n{\n    if (FfccSpuTap.write) FfccSpuTap.write(FfccSpuTap.ctx, addr, val, 1); // ffcc patch (enhanced audio)\n")
+ffcc_patch(spu_src SPU.cpp "void SPU::Write16(u32 addr, u16 val)\n{\n"
+  "void SPU::Write16(u32 addr, u16 val)\n{\n    if (FfccSpuTap.write) FfccSpuTap.write(FfccSpuTap.ctx, addr, val, 2); // ffcc patch (enhanced audio)\n")
+ffcc_patch(spu_src SPU.cpp "void SPU::Write32(u32 addr, u32 val)\n{\n"
+  "void SPU::Write32(u32 addr, u32 val)\n{\n    if (FfccSpuTap.write) FfccSpuTap.write(FfccSpuTap.ctx, addr, val, 4); // ffcc patch (enhanced audio)\n")
 ffcc_write_patched(spu_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/SPU.cpp)
 # SPI.cpp: instant transfers to the touchscreen controller (device 2: touch and the mic). PH runs the SDK's
 # 8 kHz mic auto-sampler all game (~400 SPI bytes a frame, each a 128-cycle Event_SPITransfer the ARM7
@@ -1142,6 +1248,8 @@ file(READ ${MS}/GPU3D_Texcache.h texcache_h)
 string(REPLACE "\r\n" "\n" texcache_h "${texcache_h}")
 ffcc_patch(texcache_h GPU3D_Texcache.h "#include \"xxhash/xxhash.h\"\n"
   "#include <cstdlib>\n#include \"xxhash/xxhash.h\"\n#include \"texfilter.h\" // ffcc patch: texture filters\n")
+ffcc_patch(texcache_h GPU3D_Texcache.h "namespace melonDS\n{\n"
+  "namespace melonDS\n{\nextern void (*FfccLinkCostumeSwap)(u32*, u32, u32, u32, int); // ffcc patch: Link's clothes\n")
 # A change of filter empties the cache (the next frame decodes every texture again) and reports a change, so a still
 # scene (RenderFrameIdentical) is drawn again. The frame count feeds the animated-texture check.
 ffcc_patch(texcache_h GPU3D_Texcache.h "    bool Update(u8& clrBitmapDirty)
@@ -1149,11 +1257,12 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "    bool Update(u8& clrBitmapDirty)
 " "    bool Update(u8& clrBitmapDirty)
     {
         FfccFrame++; // ffcc patch: texture filters
-        const bool ffccChanged = TexLoader.FfccFilter() != FfccLastFilter;
+        const bool ffccChanged = TexLoader.FfccFilter() != FfccLastFilter || TexLoader.FfccCostume() != FfccLastCostume;
         if (ffccChanged)
         {
             Reset();
             FfccLastFilter = TexLoader.FfccFilter();
+            FfccLastCostume = TexLoader.FfccCostume();
         }
 
 ")
@@ -1188,7 +1297,11 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "            helper = &it->second.LastVar
 # never share a GL_TEXTURE_2D_ARRAY; an array holds at least one layer (a 2048 x 2048 one is over the 8 MB budget).
 ffcc_patch(texcache_h GPU3D_Texcache.h "        auto& texArrays = TexArrays[widthLog2][heightLog2];
         auto& freeTextures = FreeTextures[widthLog2][heightLog2];
-" "        // ffcc patch: texture filters
+" "        // ffcc patch: Link's clothes (before texture filter so xBR/HQx upscale costumes too)
+        const int ffccCostume = TexLoader.FfccCostume();
+        if (ffccCostume != 0 && fmt == 5 && FfccLinkCostumeSwap)
+            FfccLinkCostumeSwap(DecodingBuffer, width, height, fmt, ffccCostume);
+        // ffcc patch: texture filters
         u32* ffccData = DecodingBuffer;
         u32 texW = width, texH = height;
         const int ffccMode = TexLoader.FfccFilter();
@@ -1263,6 +1376,7 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "    std::vector<TexArrayEntry> FreeTextu
     std::vector<TexHandleT> TexArrays[4][8][8] {};
     u32 FfccFrame = 0;
     int FfccLastFilter = 0;
+    int FfccLastCostume = 0;
     // Which opposite edges of a decoded picture (RGB6A5) do not go on into each other: 1 left and right, 2 top and bottom.
     // They meet (grass, water, bricks) when they differ hardly more than the texels next to them do.
     static u8 FfccSeams(const u32* t, u32 w, u32 h)
@@ -1302,6 +1416,7 @@ string(REPLACE "\r\n" "\n" texcache_gl_h "${texcache_gl_h}")
 ffcc_patch(texcache_gl_h GPU3D_TexcacheOpenGL.h "    void DeleteTexture(GLuint handle);
 " "    void DeleteTexture(GLuint handle);
     int FfccFilter() const; // ffcc patch: texture filters
+    int FfccCostume() const; // ffcc patch: Link's clothes (OpenGL and Compute)
     u32 FfccMaxSide() const;
 ")
 ffcc_write_patched(texcache_gl_h ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_TexcacheOpenGL.h)
@@ -1309,9 +1424,15 @@ file(READ ${MS}/GPU3D_TexcacheOpenGL.cpp texcache_gl_src)
 string(REPLACE "\r\n" "\n" texcache_gl_src "${texcache_gl_src}")
 ffcc_patch(texcache_gl_src GPU3D_TexcacheOpenGL.cpp "void TexcacheOpenGLLoader::DeleteTexture(GLuint handle)
 " "extern int FfccTexFilter; // ffcc patch: texture filters (OpenGL renderer only)
+extern int FfccLinkCostume; // ffcc patch: Link's clothes (OpenGL and Compute)
 int TexcacheOpenGLLoader::FfccFilter() const
 {
     return IsCompute ? 0 : FfccTexFilter;
+}
+
+int TexcacheOpenGLLoader::FfccCostume() const
+{
+    return FfccLinkCostume;
 }
 
 u32 TexcacheOpenGLLoader::FfccMaxSide() const
@@ -1421,6 +1542,9 @@ target_link_libraries(melonds_core PUBLIC ntr_texfilter)
 # (the seam camera's clip transform and render choice: runtime/include/ntr/seam_camera.h, in GPU3D.cpp and GPU.cpp)
 target_include_directories(melonds_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/include)  # (engine/third_party/texfilter; its header is in the cache's)
 # (PlatformOGL.h's fallback for MELONDS_GL_HEADER is double-quoted, so define it as melonDS's frontend does.)
+if(NTR_GLES_SHADERS)
+  target_compile_definitions(melonds_core PRIVATE NTR_GLES_SHADERS=1)  # (ffcc_hd_sprites.inc has its own shaders)
+endif()
 target_compile_definitions(melonds_core PUBLIC OGLRENDERER_ENABLED MELONDS_GL_HEADER=\"frontend/glad/glad.h\")
 
 # The GL renderers' GLSL sources, embedded as C string headers (as melonDS's own OpenGL_shaders/CMakeLists.txt does).
@@ -1521,6 +1645,11 @@ ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "    return vec4(vec3(col1.
     if (veil.a > 0.0) return vec4(mix(vec3(col1.rgb << 2) / 255.0, veil.rgb, 0.5), 1); // ph patch
     return vec4(vec3(col1.rgb << 2) / 255.0, 1);
 ]=])
+# HD pictures: a drawing's edge (flag 3, ffcc_hd::soft_edges) is a share of its colour over what is behind the sprite.
+ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "            col1 = ivec4(layercol[4] * 255.0) >> ivec4(2,2,2,3);\n            mask1 = (1 << 4);\n            specialcase = (objflags.r != 0);\n"
+  "            col1 = ivec4(layercol[4] * 255.0) >> ivec4(2,2,2,3);\n            if (objflags.r == 3) // ffcc patch: HD pictures\n                col1 = ivec4(min(ivec3(layercol[4].rgb * 63.0 + vec3(col2.rgb) * (1.0 - layercol[4].a) + 0.5), ivec3(63)), 31);\n            mask1 = (1 << 4);\n            specialcase = (objflags.r == 1 || objflags.r == 2);\n")
+ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "        if (mask2 == 8192 && (effect == 1 || effect == 4))\n"
+  "        if (mask1 == 16 && mask2 == 8192 && objflags.r == 3 && layercol[4].a < 1.0) // (a drawing's edge)\n            return vec4(layercol[4].rgb / layercol[4].a, layercol[4].a);\n        if (mask2 == 8192 && (effect == 1 || effect == 4))\n")
 ffcc_write_patched(shader_2DCompositorFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DCompositorFS.glsl)
 file(READ ${MS}/OpenGL_shaders/2DSpriteVS.glsl shader_2DSpriteVS)
 string(REPLACE "\r\n" "\n" shader_2DSpriteVS "${shader_2DSpriteVS}")
@@ -1549,6 +1678,10 @@ ffcc_patch(shader_2DSpriteVS 2DSpriteVS.glsl "    fSpriteIndex = vSpriteIndex;\n
     fRotscale = ivec4(256, 0, 0, 256);
     if (rot != -1) fRotscale = uRotscale[rot];
 ]=])
+# HD pictures (ffcc_hd_sprites.inc): each sprite's place in the atlas, 0 where the DS's pixels are drawn.
+ffcc_patch(shader_2DSpriteVS 2DSpriteVS.glsl "flat out ivec4 fRotscale;\n" "flat out ivec4 fRotscale;\nflat out int fHdAt;\nuniform ivec4 uHdAt[32];\n")
+ffcc_patch(shader_2DSpriteVS 2DSpriteVS.glsl "    if (rot != -1) fRotscale = uRotscale[rot];\n"
+  "    if (rot != -1) fRotscale = uRotscale[rot];\n    fHdAt = uHdAt[vSpriteIndex >> 2][vSpriteIndex & 3];\n")
 ffcc_write_patched(shader_2DSpriteVS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DSpriteVS.glsl)
 file(READ ${MS}/OpenGL_shaders/2DSpriteFS.glsl shader_2DSpriteFS)
 string(REPLACE "\r\n" "\n" shader_2DSpriteFS "${shader_2DSpriteFS}")
@@ -1563,6 +1696,54 @@ foreach(field "Size|fSprite0.xy" "OBJMode|fSprite0.z" "Type|fSprite0.w" "PalOffs
   list(GET field 1 to)
   ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "uOAM[fSpriteIndex].${from}" "${to}")
 endforeach()
+# HD pictures (ffcc_hd_sprites.inc): the enlarged picture, premultiplied, read between its texels.
+ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "void main()\n{\n    vec4 col, flags = vec4(0);\n" [=[
+flat in int fHdAt;
+uniform sampler2D HdTex, HdArtTex, HdFineTex;
+uniform float uHdArtUp;
+uniform bool uHdSoft; // (the pictures' edges, over what the sprites behind them left: soft_edges())
+
+vec4 HdSpritePixel(vec2 coord)
+{
+    if (fHdAt >= 0x40000000) // (a map's picture with twice the pixels, each one whole)
+    {
+        ivec2 from = ivec2(fHdAt & 0xFFFF, (fHdAt >> 16) & 0x3FFF);
+        return texelFetch(HdFineTex, from + clamp(ivec2(floor(coord * 2.0)), ivec2(0), fSprite0.xy * 2 - 1), 0);
+    }
+    int n = abs(fHdAt) - 1;
+    vec2 at = vec2(float(n & 0xFFFF), float(n >> 16));
+    if (fHdAt < 0) // (our own drawings: the pieces lie on their sheet as they do on the screen)
+    {
+        vec4 a = texture(HdArtTex, (at + coord * uHdArtUp) / vec2(textureSize(HdArtTex, 0)));
+        return a.a == 0.0 ? vec4(0.0) : vec4(a.rgb / a.a, a.a);
+    }
+    vec2 p = clamp(coord * 4.0, vec2(0.5), vec2(fSprite0.xy) * 4.0 - 0.5);
+    vec4 c = texture(HdTex, (at + p) / vec2(4096.0, 2048.0));
+    return c.a == 0.0 ? vec4(0.0) : vec4(c.rgb / c.a, c.a);
+}
+
+void main()
+{
+    vec4 col, flags = vec4(0);
+    if (uHdSoft && (fHdAt == 0 || fSprite0.z != 0)) discard;
+]=])
+ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "        col = GetSpritePixel(fSpriteIndex, coord);\n"
+  "        col = fHdAt != 0 ? HdSpritePixel(coord) : GetSpritePixel(fSpriteIndex, coord);\n")
+ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "    if (col.a == 0) discard;\n" [=[
+    if (fHdAt != 0)
+    {
+        if (uHdSoft)
+        {
+            if (col.a < 0.02 || col.a >= 0.98) discard;
+            oColor = col;
+            oFlags = vec4(3.0 / 255.0, fSprite2.y != 0 ? 1.0 : 0.0, 0.0, float(fSprite2.x) / 255.0);
+            return;
+        }
+        // (a see-through sprite or a window's shape has a hard edge)
+        col.a = col.a >= (fSprite0.z == 0 ? 0.98 : 0.5) ? 1.0 : 0.0;
+    }
+    if (col.a == 0) discard;
+]=])
 ffcc_write_patched(shader_2DSpriteFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DSpriteFS.glsl)
 file(READ ${MS}/OpenGL_shaders/FinalPassFS.glsl shader_FinalPassFS)
 string(REPLACE "\r\n" "\n" shader_FinalPassFS "${shader_FinalPassFS}")

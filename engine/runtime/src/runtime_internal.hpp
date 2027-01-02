@@ -113,6 +113,7 @@ void log(const char* fmt, ...);
 
 class RuntimeImpl;
 class Arm7Core;
+class RemasterTap;
 
 // Services common to the ARM9 runtime and the recompiled ARM7 core (ntr_* C entry points dispatch through here).
 class GuestCore {
@@ -153,7 +154,7 @@ public:
     VideoSettings video() const override { return video_; }
     void set_fast_cart(bool on) override;
     void set_cpu_speed(int multiplier) override { pending_cpu_speed_ = multiplier; }
-    void set_clock(int hour) override { pending_clock_ = hour; }
+    void set_clock(int hour, int days) override { pending_clock_ = int64_t(days) * 256 + (hour - kClockLeft); }
     void set_cinema(int bars, int depth_of_field) override;
     void set_lighting(bool on) override;
     void set_lighting_indoors(bool indoors) override;
@@ -165,6 +166,8 @@ public:
     }
     void sound_starts(int channel);  // (a note, on one of the sound chip's channels)
     void sort_playing_sounds();      // after a state was loaded: those that play already
+    void set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) override;
+    MusicProgress music_progress() const override;
     unsigned render_between(double x) override;
     unsigned render_dual(double t) override;
     unsigned render_shown() override;
@@ -179,6 +182,7 @@ public:
     uint16_t video16(uint32_t address) const override;
     bool poke32(uint32_t address, uint32_t value) override;
     bool engine_a_on_top() const override;
+    void camera_by_hand() override;
     bool screen_swap() const override;
 
     // ---- save states (savestate.cpp) ----
@@ -323,10 +327,10 @@ private:
     bool video_applied_ = false;
     int pending_cpu_speed_ = 0;  // requested by set_cpu_speed() (0 = no change)
     void apply_cpu_speed(int multiplier);
-    static constexpr int kNoClock = -3;
-    std::atomic<int> pending_clock_{kNoClock};
-    int clock_ = kClockLeft;
-    void apply_clock(int hour);
+    static constexpr int64_t kNoClock = -1;
+    std::atomic<int64_t> pending_clock_{kNoClock};  // (the hour and the days in one: set_clock)
+    int clock_ = kClockLeft, clock_days_ = 0;
+    void apply_clock(int hour, int days);
 
     uint32_t buttons_ = 0, presses_ = 0;  // held, and gone down since the last frame (from set_buttons)
     InputLatch latch_;                     // so that the game's 30 Hz reads see every press and release
@@ -338,6 +342,8 @@ private:
     std::unique_ptr<SoundGroups> sound_groups_;
     bool sound_trace_ = false;  // NTR_SOUND_TRACE=1
     std::array<SoundGroups::Sound, 16> sound_traced_{};
+    std::unique_ptr<RemasterTap> remaster_;
+    std::unique_ptr<class MusicSwap> music_;
     uint64_t frames_ = 0;
     uint64_t interp_calls_ = 0, interp_steps_ = 0;
     struct InterpStat { u64 calls = 0, steps = 0; };

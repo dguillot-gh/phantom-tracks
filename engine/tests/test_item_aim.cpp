@@ -10,6 +10,7 @@
 
 #include "item_aim.hpp"
 #include "layout.hpp"
+#include "single_screen.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -345,6 +346,34 @@ void test_radial_whirlwind_turns_first() {
         }
         CHECK(first == std::min(turned, r.tune.turn_frames) && blows == r.tune.blow_frames);
     }
+}
+
+// The player's own blow, still going on as the button is let go: where the game turned the camera, the gust's comes some time
+// after it and not joined to it, also if Link faces the aim at once; the longest wait is as ever. Elsewhere as without it.
+void test_radial_whirlwind_after_own_blow() {
+    for (const int way : {0, 1, 2, 3})
+        for (const int own : {0, 5, 100}) {
+            const bool faces = way & 1, turned = way & 2;
+            Rig r;
+            r.ctx = radial_ctx();
+            r.ctx.needs_mic = true, r.ctx.camera_turned = turned;
+            r.ctx.facing_x = faces ? 1.0f : 0.0f, r.ctx.facing_y = faces ? 0.0f : -1.0f;
+            AimRaw raw;
+            raw.rx = 1, raw.rt = 1.0f;
+            r.ctx.blowing = own > 0;
+            r.run(raw, 30);
+            raw.rt = 0.0f;
+            int first = -1, blows = 0;
+            for (int i = 0; i < 120; i++) {
+                if (i == 3) r.ctx.facing_x = 1, r.ctx.facing_y = 0;
+                r.ctx.blowing = i < own;
+                const AimOut o = r.run(raw, 1).back();
+                if (o.blow && first < 0) first = i;
+                blows += o.blow;
+            }
+            const int want = !turned || own == 0 ? (faces ? 0 : 3) : std::min(own - 1 + r.tune.blow_gap, r.tune.turn_frames);
+            CHECK(first == want && blows == r.tune.blow_frames);
+        }
 }
 
 // The blow's pen used to stay down for thirty frames past the release, parked on the aim point: the guest's
@@ -958,10 +987,40 @@ void test_item_hold_toggle() {
     // (a press while he cannot move latches nothing)
     h.step(true, false, kItem, held = kL, pressed = kL);
     CHECK(!h.latched());
+    // thrown (a boomerang at its targets): kept until the game has thrown it, then let go; a press meanwhile keeps it ready
+    h.step(true, true, kItem, held = kL, pressed = kL);
+    h.let_go();
+    for (int i = 1; i < ntr::ItemHold::kThrown; i++) h.step(true, true, kItem, held = 0, pressed = 0);
+    CHECK(h.latched() && held == kL);
+    h.step(true, true, kItem, held = 0, pressed = 0);
+    CHECK(!h.latched() && held == 0);
+    h.step(true, true, kItem, held = kL, pressed = kL);
+    h.let_go();
+    h.step(true, true, kItem, held = kL, pressed = kL);
+    for (int i = 0; i < 40; i++) h.step(true, true, kItem, held = 0, pressed = 0);
+    CHECK(h.latched() && held == kL);
     // the setting back to Hold: let go at once
     h.step(true, true, kItem, held = kL, pressed = kL);
     h.step(false, true, kItem, held = 0, pressed = 0);
     CHECK(!h.latched() && held == 0);
+}
+
+// A path through targets that walk (AimCtx::route): it goes on to the next and ends, however they move.
+void test_route_walking() {
+    for (const float speed : {0.0f, 0.7f, 1.5f, 2.5f, 4.0f}) {
+        Rig r;
+        r.ctx = path_ctx();
+        r.run(AimRaw{}, 8);
+        r.ctx.route = 3;
+        bool down = false, up = false;
+        for (int f = 0; f < 60 && !up; f++) {
+            for (int i = 0; i < 3; i++) r.ctx.route_x[i] = 60.0f + 50.0f * float(i) + speed * float(f % 40), r.ctx.route_y[i] = 40.0f;
+            const AimOut o = r.run(AimRaw{});
+            if (down && !o.touch.on) up = true;
+            down = down || o.touch.on;
+        }
+        CHECK(down && up);
+    }
 }
 
 // The keyboard's direction keys aim every kind of item, the pen up or down, and do not walk Link while they do.
@@ -1029,6 +1088,15 @@ void test_keys_or_mouse() {
     CHECK(k.x() == 0);  // (a new hold, the mouse used a moment ago: still its)
     k.step(true, 1, 0, false, 50 + ntr::KeyAim::kMouseRestMs);
     CHECK(k.x() == 1);  // (at rest long enough)
+
+    // The item button on a mouse's middle or side button (SDL's masks 2, 8, 16), held all the while: the keys still aim.
+    for (const uint32_t b : {2u, 8u, 16u}) {
+        ntr::KeyAim m;
+        for (uint64_t t = 0; t < 100; t += 16) m.step(true, t >= 48 ? -1 : 0, 0, ntr::KeyAim::mouse_aims(b, 0.0f), t);
+        CHECK(m.x() == -1);
+    }
+    CHECK(ntr::KeyAim::mouse_aims(1, 0) && ntr::KeyAim::mouse_aims(4, 0) && ntr::KeyAim::mouse_aims(8 | 1, 0));
+    CHECK(ntr::KeyAim::mouse_aims(0, 2.0f) && ntr::KeyAim::mouse_aims(16, 2.0f) && !ntr::KeyAim::mouse_aims(0, 0));
 }
 
 // Locked on to something: every item starts aimed there, and is the player's as soon as they aim.
@@ -1097,6 +1165,86 @@ void test_locked_on() {
     }
 }
 
+void test_stretch_fit_dual_and_touch() {
+    constexpr struct { float w, h; } kWins[] = {
+        {1920, 1080}, {1240, 1080}, {1080, 2280}, {2560, 1080},
+    };
+    auto rect_eq = [](const ntr::Rect& a, const ntr::Rect& b) {
+        return std::abs(a.x - b.x) < 0.01f && std::abs(a.y - b.y) < 0.01f &&
+               std::abs(a.w - b.w) < 0.01f && std::abs(a.h - b.h) < 0.01f;
+    };
+    // Fit: default (false) matches explicit Fit across functions, with and without widescreen.
+    for (const auto& win : kWins) {
+        for (const int extra : {0, 42, 96}) {
+            const ntr::Views def_b = ntr::compute_views(win.w, win.h, ntr::Layout::Bottom, false, extra, 1);
+            const ntr::Views fit_b = ntr::compute_views(win.w, win.h, ntr::Layout::Bottom);
+            if (extra == 0) CHECK(rect_eq(def_b.bottom, fit_b.bottom));
+            const ntr::Views def_f = ntr::compute_flute_views(win.w, win.h, false, extra, 1);
+            CHECK(def_f.bottom_shown && def_f.bottom.w <= win.w + 0.01f && def_f.bottom.h <= win.h + 0.01f);
+            const ntr::SingleViews def_s = ntr::compute_single_views(win.w, win.h, ntr::SingleScene::Field, extra, 1);
+            CHECK(rect_eq(def_s.views.bottom, def_b.bottom));
+            // Auto BigSmall stays Fit even when stretch=true.
+            const ntr::AutoView bs{ntr::AutoView::BigSmall, 1};
+            const ntr::Views bs_fit = ntr::auto_views(win.w, win.h, bs, false, extra, 1);
+            const ntr::Views bs_str = ntr::auto_views(win.w, win.h, bs, true, extra, 1);
+            CHECK(rect_eq(bs_fit.bottom, bs_str.bottom) && rect_eq(bs_fit.top, bs_str.top));
+        }
+    }
+    // Stretch: fills whole window and touch maps corners & center accurately with and without widescreen.
+    for (const auto& win : kWins) {
+        for (const int extra : {0, 42, 96}) {
+            const ntr::Rect full{0, 0, win.w, win.h};
+            const ntr::Views vb = ntr::compute_views(win.w, win.h, ntr::Layout::Bottom, true, extra, 1);
+            CHECK(vb.bottom_shown && rect_eq(vb.bottom, full));
+            const ntr::Views vt = ntr::compute_views(win.w, win.h, ntr::Layout::Top, true, extra, 0);
+            CHECK(vt.top_shown && rect_eq(vt.top, full));
+            const ntr::Views vboth = ntr::compute_views(win.w, win.h, ntr::Layout::Both, true, extra, 1);
+            CHECK(vboth.top_shown && vboth.bottom_shown);
+            CHECK(rect_eq(vboth.top, ntr::Rect{0, 0, win.w, win.h / 2}));
+            CHECK(rect_eq(vboth.bottom, ntr::Rect{0, win.h / 2, win.w, win.h / 2}));
+            const ntr::Views vf = ntr::compute_flute_views(win.w, win.h, true, extra, 1);
+            CHECK(vf.top_shown && vf.bottom_shown &&
+                  std::abs(vf.top.x) < 0.01f && std::abs(vf.top.y) < 0.01f && std::abs(vf.top.w - win.w) < 0.01f &&
+                  std::abs(vf.bottom.x) < 0.01f && std::abs(vf.bottom.w - win.w) < 0.01f &&
+                  std::abs(vf.top.h + vf.bottom.h - win.h) < 0.01f);
+            // Single: Field and Peek stretch; multi-picture scenes stay Fit.
+            const ntr::SingleViews sf = ntr::compute_single_views(win.w, win.h, ntr::SingleScene::Field, extra, 1, true, false, false, true);
+            CHECK(rect_eq(sf.views.bottom, full));
+            const ntr::SingleViews sp = ntr::compute_single_views(win.w, win.h, ntr::SingleScene::Peek, extra, 1, true, false, false, true);
+            CHECK(rect_eq(sp.views.bottom, full));
+            const ntr::SingleViews st_fit = ntr::compute_single_views(win.w, win.h, ntr::SingleScene::Stitched, extra, 2, true, false, false, false);
+            const ntr::SingleViews st_str = ntr::compute_single_views(win.w, win.h, ntr::SingleScene::Stitched, extra, 2, true, false, false, true);
+            CHECK(rect_eq(st_fit.views.bottom, st_str.views.bottom) && rect_eq(st_fit.views.top, st_str.views.top));
+            // Touch corners and center on stretched bottom screen.
+            const float total = 256.0f + 2.0f * float(extra);
+            const float x0 = (float(extra) + 0.5f) / total * win.w;
+            const float x1 = (float(extra) + 255.5f) / total * win.w;
+            const float xm = 0.5f * win.w;
+            const float y0 = 0.5f / 192.0f * win.h, y1 = 191.5f / 192.0f * win.h, ym = 0.5f * win.h;
+            int dx = -1, dy = -1;
+            ntr::to_ds(vb.bottom, extra, x0, y0, dx, dy); CHECK(dx == 0 && dy == 0);
+            ntr::to_ds(vb.bottom, extra, x1, y0, dx, dy); CHECK(dx == 255 && dy == 0);
+            ntr::to_ds(vb.bottom, extra, x0, y1, dx, dy); CHECK(dx == 0 && dy == 191);
+            ntr::to_ds(vb.bottom, extra, x1, y1, dx, dy); CHECK(dx == 255 && dy == 191);
+            ntr::to_ds(vb.bottom, extra, xm, ym, dx, dy); CHECK(dx == 128 && dy == 96);
+        }
+    }
+    // Two displays (e.g. AYN Thor: 1920x1080 main + 1240x1080 second): both filled and second display touch maps.
+    for (const int extra : {0, 42}) {
+        const ntr::DualViews d = ntr::compute_views_dual(1920, 1080, 1240, 1080, 1, true, extra, 1);
+        CHECK(d.views.top_shown && rect_eq(d.views.top, ntr::Rect{0, 0, 1920, 1080}));
+        CHECK(d.second_layer == 1 && rect_eq(d.second, ntr::Rect{0, 0, 1240, 1080}));
+        const float total = 256.0f + 2.0f * float(extra);
+        int dx = -1, dy = -1;
+        ntr::to_ds(d.second, extra, (float(extra) + 0.5f) / total * 1240.0f, 0.5f / 192.0f * 1080.0f, dx, dy);
+        CHECK(dx == 0 && dy == 0);
+        ntr::to_ds(d.second, extra, (float(extra) + 255.5f) / total * 1240.0f, 191.5f / 192.0f * 1080.0f, dx, dy);
+        CHECK(dx == 255 && dy == 191);
+        ntr::to_ds(d.second, extra, 620.0f, 540.0f, dx, dy);
+        CHECK(dx == 128 && dy == 96);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -1113,6 +1261,7 @@ int main() {
     test_radial_distance_follows_push();
     test_radial_whirlwind_blows();
     test_radial_whirlwind_turns_first();
+    test_radial_whirlwind_after_own_blow();
     test_radial_whirlwind_lifts_after_the_blow();
     test_radial_whirlwind_steers_during_the_blow();
     test_radial_bombs_throw_and_drop();
@@ -1136,8 +1285,10 @@ int main() {
     test_brush_paints_and_lifts();
     test_brush_self_lift_and_b();
     test_item_hold_toggle();
+    test_route_walking();
     test_keys_aim();
     test_keys_or_mouse();
+    test_stretch_fit_dual_and_touch();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

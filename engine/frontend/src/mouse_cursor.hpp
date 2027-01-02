@@ -18,6 +18,16 @@ inline bool cursor_not_needed(InputMode mode, bool aiming, bool points) {
     return !points && (mode == InputMode::Field || mode == InputMode::Vehicle || mode == InputMode::Cutscene);
 }
 
+// Where the "Recenter mouse" button puts the pointer: the middle of the touch screen's picture where it is shown (Single:
+// the whole scene), else the window's.
+struct MousePoint {
+    float x = 0, y = 0;
+};
+inline MousePoint mouse_middle(bool shown, float x, float y, float w, float h, float win_w, float win_h) {
+    if (shown && w > 0 && h > 0) return {x + w * 0.5f, y + h * 0.5f};
+    return {win_w * 0.5f, win_h * 0.5f};
+}
+
 class MouseCursor {
 public:
     static constexpr uint64_t kPressMs = 3000;  // a press of the stylus brings it back for this long after it is let go

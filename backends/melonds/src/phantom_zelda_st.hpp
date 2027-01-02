@@ -10,11 +10,12 @@
 //               point of the path each is at (s16 from +0x24, +0x2C end): always as many of the one as of the other
 //               +0x104 flags: 0x20 the view is on her, 0x10 she is in a Phantom
 //               +0x328 her actor (+0 her place, +0x30 the way she faces, 0 to +z, +0x80 1 in a Phantom, +0x84 which:
-//               0x70 plain, 0x80 Torch, 0x90 Warp, 0xA0 Wrecker, +0xE8 1: she follows Link, and the swirl under her
+//               0x70 plain, 0x80 Torch, 0x90 Warp, 0xA0 Wrecker; as herself see herself(), +0xE8 1: she follows Link, and the swirl under her
 //               is green)
 //   data_027e0d8c +0x04 -> her states: +0x20 the state, +0x24 the state to take when her update ends (0x60: none; she
 //               takes it with her own setter, func_ov093_02171004), +0x30 -> the state's own data
 // Her states come in groups (the table at ov093 02177d1c). The ones used here:
+//   56 / 57 standing and walking as herself in the last battle
 //   00-05 standing (00 and 01 where she follows Link, else 02-05), 06 / 07 walking her path (07: it ends on a target), 09 coming to Link ("Call")
 //   0C not in a Phantom; 0D-11 swings (0E ends by itself after 42 frames); 12-1E hit, stunned, falling
 //   1F behind her shield, for as long as its data's +0x50 counts down from (the game puts 30 there at every hit)
@@ -52,6 +53,13 @@ public:
     void end();  // after the controller's step: carries out what has to wait or be kept up
     const char* toast() const { return toast_; }  // (something to tell the player, once)
     void reset() { *this = PhantomAdapter{}; }
+    // The stay of Drawn path and Free move, which run without the controller: stop(), unless no order can reach her now.
+    static void order_stay(const Mem& m);
+    // Whether that would change anything: she follows Link, and an order can reach her (not in the last battle, where she
+    // follows nobody).
+    static bool can_stay(const Mem& m);
+    // ...and their call where the game shows none. `first`: its first frame; true when there is nothing more to ask.
+    static bool order_call(const Mem& m, bool first);
 
     Context context() override;
     void targets(const Context& c, std::vector<Target>& out) override;
@@ -60,6 +68,7 @@ public:
     void steer(float dx, float dz, float tilt) override;
     void stop() override;
     void draw_path(const std::vector<Vec3>& points) override;
+    void follow_pen(Vec3& pen, bool start) override;
     void walk_path(const std::vector<Vec3>& points) override;
     void act_on(const Target& t) override;
     void attack() override;
@@ -85,6 +94,8 @@ private:
     Mem m_;
     Frame f_;
     ntr::TouchSeq* seq_ = nullptr;
+    bool pen_ = false;       // (a path is drawn: ground_at is at its pen's height)
+    float pen_y_ = 0;
     bool steered_ = false, rolling_ = false, shield_ = false;
     bool was_rolling_ = false;  // (the player's roll, not the game's own)
     int want_ = 0, want_wait_ = 0;

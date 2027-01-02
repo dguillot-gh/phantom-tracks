@@ -84,6 +84,7 @@ struct PageNav {
     void options() {
         if (page == 5) return;
         if (page == 0 || page == 4) options_from = page;
+        else if (page == 6) options_from = 0;  // (Boss Rush, opened from Home)
         else if (page == 3 && (map_return == 0 || map_return == 4)) options_from = map_return;
         else if (!(page == 3 && map_return == 5) && (return_page == 0 || return_page == 4))
             options_from = return_page;
@@ -94,6 +95,7 @@ struct PageNav {
     }
     void side(int target) {  // Settings or About
         if (page == 0 || page == 4 || page == 5) return_page = page;
+        else if (page == 6) return_page = 0;
         else if (page == 3 && (map_return == 0 || map_return == 4 || map_return == 5)) return_page = map_return;
         // Settings, About and a map opened from Settings keep the return page
         // they were first reached from, so hopping in the sidebar adds no step.
@@ -108,7 +110,7 @@ struct PageNav {
         if (page == 3) page = map_return;
         else if (page == 1 || page == 2) page = (return_page == 4 || return_page == 5) ? return_page : 0;
         else if (page == 5) page = options_from == 4 ? 4 : 0;
-        else if (page == 4) page = 0;
+        else if (page == 4 || page == 6) page = 0;
     }
 };
 
@@ -345,9 +347,10 @@ inline long long launch_head_start_ms(long long jingle_ms) {
 
 // ---- Home layout: Original / Side by side -----------------------------------
 // The same row, key and default as Android: "Home layout", launcher_layout,
-// 0 Original (the PC library, the default), 1 Side by side. Side by side is
+// 0 Original (the PC library), 1 Side by side (the default). Side by side is
 // the two-game suite only; a one-game or standalone launcher stays Original
 // whatever a stale key says.
+inline constexpr int kDefaultLayout = 1;
 inline int clamp_layout(int v) { return v == 1 ? 1 : 0; }
 inline bool side_by_side(int layout, bool suite, int games) {
     return clamp_layout(layout) == 1 && suite && games == 2;
@@ -383,6 +386,10 @@ inline double picker_light(double on, bool continue_picture) {
 struct HomeActions { bool play, resume, details; };
 inline HomeActions home_actions(bool installed, bool has_resume) {
     return {true, installed && has_resume, true};
+}
+// The main button's words: with an old build it says that the game is updated before it starts.
+inline const char* play_label(bool installed, bool old_build) {
+    return !installed ? "Choose ROM" : old_build ? "Update & Play" : "Play";
 }
 // Side by side chrome. The seam never crosses a control or a line of text:
 // navigation lives in one opaque rail above the scenes (the seam starts
@@ -443,10 +450,10 @@ inline PickerRail picker_rail(double canvas_w, bool music) {
     return {r[0], r[1], r[2], r[3], r[4]};
 }
 // Launcher options sections, in row order: both games first (the launcher
-// itself), then this game's music and continue picture, then updates. The
-// last four rows are always those two pairs, with or without a layout row.
+// itself), then this game's music, continue picture and background, then
+// updates. The last five rows are always those, with or without a layout row.
 inline int launcher_section_row(int rows, int section) {
-    return section == 0 ? 0 : section == 1 ? rows - 4 : rows - 2;
+    return section == 0 ? 0 : section == 1 ? rows - 5 : rows - 2;
 }
 // ---- One press, one action, however many controllers report it --------------
 // Windows often shows one PlayStation controller twice (Steam or DS4Windows adds

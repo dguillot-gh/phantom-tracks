@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -20,6 +21,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#include "boss_rush_launcher.hpp"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -42,6 +45,7 @@
 #include "ntr/game_registry.hpp"
 #include "ntr/rom.hpp"
 #include "pc_launcher.hpp"
+#include "launcher_background.hpp"
 #include "launcher_ux_logic.hpp"
 #include "launcher_tracks.hpp"
 #include "pc_launcher_music.hpp"
@@ -91,6 +95,7 @@ namespace fs = std::filesystem;
 namespace ntr {
 std::string win_pick_rom(std::string& error);
 std::string win_pick_zip(std::string& error);
+std::string win_pick_picture(std::string& error);
 std::string win_exe_path();
 }  // namespace ntr
 #endif
@@ -283,6 +288,22 @@ std::string pick_save_pack_dialog(std::string& error) {
     std::string out;
     if (fgets(buf, sizeof(buf), pipe)) out = buf;
     pclose(pipe);
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+    return out;
+#endif
+}
+
+// The player's own launcher background (launcher_background.hpp): a .png or .jpg; "" when cancelled.
+std::string pick_picture_dialog(std::string& error) {
+#ifdef _WIN32
+    return ntr::win_pick_picture(error);
+#else
+    FILE* pipe = popen("zenity --file-selection --title=\"Choose a picture for the launcher background\" --file-filter=\"Pictures (*.png, *.jpg) | *.png *.jpg *.jpeg *.PNG *.JPG *.JPEG\" 2>/dev/null", "r");
+    char buf[4096] = {};
+    std::string out;
+    if (pipe && fgets(buf, sizeof(buf), pipe)) out = buf;
+    const int status = pipe ? pclose(pipe) : -1;
+    if (status == -1 || (WIFEXITED(status) && WEXITSTATUS(status) == 127)) error = "No file picker available (install zenity).";
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
     return out;
 #endif
@@ -728,6 +749,17 @@ bool copy_legacy_install(const fs::path& src, const fs::path& dst) {
 
 bool is_on(const std::string& v) { return v == "1" || v == "on"; }
 
+int resolve_link_clothes(const std::map<std::string, std::string>& cfg, bool allow_purple) {
+    if (auto it = cfg.find("link_clothes"); it != cfg.end() && !it->second.empty()) {
+        std::string v = it->second;
+        for (char& c : v) c = char(std::tolower(static_cast<unsigned char>(c)));
+        if (v == "red" || v == "1") return 1;
+        if (v == "blue" || v == "2") return 2;
+        if (v == "purple" || v == "3") return allow_purple ? 3 : 0;
+    }
+    return 0;
+}
+
 int resolve_tex_filter(const std::map<std::string, std::string>& cfg) {
     if (auto it = cfg.find("tex_filter"); it != cfg.end() && !it->second.empty()) {
         const std::string& v = it->second;
@@ -808,6 +840,8 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     const int scale_idx = scale == "2" ? 0 : scale == "6" ? 2 : scale == "8" ? 3 : 1;
 
     const int tex_idx = resolve_tex_filter(cfg);
+    const bool clothes_purple = game_id != "ph";
+    const int clothes_idx = resolve_link_clothes(cfg, clothes_purple);
     const int fr_idx = resolve_frame_rate(cfg);
 
     const std::string wide = get("wide", "");
@@ -835,6 +869,23 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     const int slot_idx = std::clamp(std::atoi(get("slot", "1").c_str()) - 1, 0, 11);
     const int screen_filter_idx = std::clamp(std::atoi(get("screen_filter", "0").c_str()), 0, 10);
     const int filter_strength_idx = std::clamp((std::atoi(get("filter_strength", "100").c_str()) + 5) / 10, 0, 10);
+    static constexpr const char* kAudioLayouts[] = {"classic", "stereo", "hrtf", "5.1", "7.1"};
+    int audio_mode_idx = 0;  // Off, else audio_layout
+    if (get("audio_enhanced", "0") == "1") {
+        const std::string layout = get("audio_layout", "stereo");
+        audio_mode_idx = layout == "classic" ? 0 : 1;
+        for (int i = 1; i < 5; i++)
+            if (layout == kAudioLayouts[i]) audio_mode_idx = i;
+    }
+    const int audio_rate_idx = std::atoi(get("audio_sample_rate", "48000").c_str()) >= 96000 ? 1 : 0;
+    const std::string upscaler_val = get("upscaler", "off");
+    const int upscaler_idx =
+        (upscaler_val == "gsr" || upscaler_val == "GSR" || upscaler_val == "gsr1" || upscaler_val == "2") ? 2
+        : (upscaler_val == "fsr" || upscaler_val == "FSR" || upscaler_val == "fsr1" || upscaler_val == "1") ? 1
+                                                                                                             : 0;
+    const int upscaler_sharpness_idx = std::clamp((std::atoi(get("upscaler_sharpness", "50").c_str()) + 5) / 10, 0, 10);
+    const std::string outfit_val = get("link_outfit", "story");
+    const int link_outfit_idx = (outfit_val == "green" || outfit_val == "1") ? 1 : (outfit_val == "uniform" || outfit_val == "2") ? 2 : 0;
     static const std::vector<std::string> kPercentSteps = {"0%",  "10%", "20%", "30%", "40%", "50%",
                                                            "60%", "70%", "80%", "90%", "100%"};
     std::vector<std::string> slots;
@@ -846,6 +897,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         // Display
         {"Screen layout", {"Touch", "Top", "Both", "Single", "Auto"}, layout_idx, {true, true, true, true, true}, Kind::Stepper, int(Category::Display), "", "layout"},
         {"Fullscreen", {"Off", "On"}, is_on(get("fullscreen", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fullscreen"},
+        {"Picture size", {"Fit", "Stretch"}, is_on(get("stretch", "0")) ? 1 : 0, {}, Kind::Stepper, int(Category::Display), "Fill the whole window without black bars", "stretch"},
         {"FPS counter", {"Off", "On"}, is_on(get("fps", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fps"},
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
 
@@ -858,6 +910,12 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                       : std::vector<std::string>{"Off", "Smooth"},
          ren_idx == 1 ? tex_idx : 0, ren_idx == 1 ? std::vector<bool>(8, true) : std::vector<bool>{true, false},
          Kind::Stepper, int(Category::Graphics), ren_idx == 1 ? "OpenGL renderer" : "OpenGL renderer only", "tex_filter"},
+        {"Link's clothes",
+         clothes_purple ? std::vector<std::string>{"Original", "Red", "Blue", "Purple"}
+                        : std::vector<std::string>{"Original", "Red", "Blue"},
+         gpu ? clothes_idx : 0,
+         clothes_purple ? std::vector<bool>{true, gpu, gpu, gpu} : std::vector<bool>{true, gpu, gpu},
+         Kind::Stepper, int(Category::Graphics), gpu ? "Multiplayer costume colour" : "OpenGL or Compute renderer only", "link_clothes"},
         {"Picture scaling", {"Sharp pixels", "Smooth"}, is_on(get("smooth", "0")) ? 1 : 0, {}, Kind::Stepper, int(Category::Graphics), "", "smooth"},
         {"Screen filter",
          {"None", "Sharp pixels", "Smooth edges", "CRT", "Scanlines", "LCD Grid", "Handheld Color",
@@ -865,6 +923,12 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
          screen_filter_idx, {}, Kind::Stepper, int(Category::Graphics), "Post-process shader on the DS picture", "screen_filter"},
         {"Filter strength", kPercentSteps, filter_strength_idx, {}, Kind::Stepper, int(Category::Graphics),
          "Screen filter effect intensity", "filter_strength"},
+        {"Upscaler", {"Off", "FSR", "GSR"}, upscaler_idx, {}, Kind::Stepper, int(Category::Graphics),
+         screen_filter_idx != 0 ? "Paused while a Screen filter is active"
+                                : "Smooths the jagged edges of a low Resolution. FSR is the one for a PC",
+         "upscaler"},
+        {"Sharpness", kPercentSteps, upscaler_sharpness_idx, {}, Kind::Stepper, int(Category::Graphics),
+         "Upscaler sharpening strength (default 50%)", "upscaler_sharpness"},
         {"3D fixes", {"Off", "Fewer seams", "Stable textures", "Both"}, fixes, {}, Kind::Stepper, int(Category::Graphics), "Reduce polygon seams or texture warp", "fixes"},
         {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide_idx, {true, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "", "wide"},
         {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, fr_idx, {}, Kind::Stepper, int(Category::Graphics), "Interpolate 3D motion", "frame_rate"},
@@ -904,10 +968,16 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         opts.push_back({"Train: choose switch ahead", {"Off", "On"}, get("queued_switches", "1") == "0" ? 0 : 1, {},
                         Kind::Toggle, int(Category::Controls), "The switch key picks the next fork's way ahead", "queued_switches"});
     }
-    if (game_id.empty() || game_id == "st")
+    if (game_id.empty() || game_id == "st") {
+        opts.push_back({"Link's outfit", {"As in the story", "Green clothes", "Engineer's uniform"},
+                        link_outfit_idx, {}, Kind::Stepper, int(Category::Graphics),
+                        "Choose what Link wears without changing your save", "link_outfit"});
         opts.push_back({"Phantom Zelda", {"Drawn path (DS)", "Free move", "Direct"},
                         std::clamp(std::atoi(get("zelda_move", "0").c_str()), 0, 2), {}, Kind::Stepper,
                         int(Category::Game), "Draw her path, walk her, or Direct: every order on buttons (USA release)", "zelda_move"});
+        opts.push_back({"Train speed", {"Normal", "1.5x", "2x"}, std::clamp(std::atoi(get("train_speed", "0").c_str()), 0, 2),
+                        {}, Kind::Stepper, int(Category::Game), "Train speed multiplier while driving (ST)", "train_speed"});
+    }
     if (game_id.empty() || game_id == "ph") {
         opts.push_back({"Ship controls", {"Off", "On"}, get("ship_controls", "1") == "0" ? 0 : 1, {}, Kind::Toggle,
                         int(Category::Controls), "Go, stop, jump, cannon and view on the controller and keys", "ship_controls"});
@@ -937,6 +1007,13 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     volume("Low health beep volume", "beep_volume", "The beep while you have few hearts left");
     opts.push_back({"Mute in the background", {"Off", "On"}, is_on(get("mute_background", "0")) ? 1 : 0, {}, Kind::Toggle,
                     int(Category::Audio), "No sound while you use another program", "mute_background"});
+    opts.push_back({"Sound output", {"Standard", "Stereo", "Headphones", "5.1", "7.1"}, audio_mode_idx, {}, Kind::Stepper,
+                    int(Category::Audio), "Cleaner mixing of the game's own sound; pick what you listen on", "audio_mode"});
+    opts.back().section = "MUSIC";
+    opts.push_back({"Audio quality", {"48 kHz", "96 kHz"}, audio_rate_idx, {}, Kind::Stepper,
+                    int(Category::Audio), "Not with the Standard sound output", "audio_sample_rate"});
+    opts.push_back({"Music", {"Original", "Enhanced", "My files"}, std::clamp(std::atoi(get("audio_music", "0").c_str()), 0, 2), {}, Kind::Stepper,
+                    int(Category::Audio), "Enhanced: richer songs, made here from your own game while you play. My files: yours, from the my-music folder", "audio_music"});
     // Accessibility: the in-game tab's rows and order.
     if (game_id.empty() || game_id == "ph") {
         opts.push_back({"Auto Puzzle Solve", {"Off", "On"}, is_on(get("auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0")) ? 1 : 0,
@@ -952,7 +1029,8 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         opts.push_back({"Spirit Flute Auto Duet", {"Off", "On"}, is_on(get("auto_duet", "0")) ? 1 : 0, {}, Kind::Toggle,
                         int(Category::Accessibility), "Plays your part of the Lokomo duets", "auto_duet"});
     }
-    opts.push_back({"HD text", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Render dialogue in the RocknRoll One font", "hd_text"});
+    opts.push_back({"HD text and menus", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Dialogue in the RocknRoll One font; with OpenGL, also hearts, icons and menus", "hd_text"});
+    opts.back().badge = "BETA";
     opts.push_back({"Subtitles", {"Off", "On"}, is_on(get("subtitles", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Mirror top-screen dialogue on touch screen", "subtitles"});
     opts.push_back({"Ship and train hints", {"Off", "On"}, is_on(get("vehicle_hints", "1")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Your buttons beside the ship's and the train's controls", "vehicle_hints"});
     opts.push_back({"Button names in text", {"Off", "On"}, is_on(get("button_text", "0")) ? 1 : 0, {}, Kind::Toggle,
@@ -993,20 +1071,26 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
     using ntr::launcher::Category;
     switch (static_cast<Category>(category)) {
         case Category::Display:
-            return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"}, {"fps_corner", "1"}};
-        case Category::Graphics:
-            return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"smooth", "0"},
-                    {"screen_filter", "0"}, {"filter_strength", "100"},
-                    {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"}};
+            return {{"layout", "bottom"}, {"fullscreen", "0"}, {"stretch", "0"}, {"fps", "0"}, {"fps_corner", "1"}};
+        case Category::Graphics: {
+            std::vector<std::pair<std::string, std::string>> defs = {
+                {"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"link_clothes", "original"}, {"smooth", "0"},
+                {"screen_filter", "0"}, {"filter_strength", "100"}, {"upscaler", "off"}, {"upscaler_sharpness", "50"},
+                {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"},
+            };
+            if (game_id.empty() || game_id == "st") defs.push_back({"link_outfit", "story"});
+            return defs;
+        }
         case Category::Audio:
             return {{"master_volume", "100"}, {"music_volume", "100"}, {"sfx_volume", "100"}, {"beep_volume", "100"},
-                    {"mute_background", "0"}};
+                    {"mute_background", "0"}, {"audio_enhanced", "0"}, {"audio_layout", "stereo"},
+                    {"audio_sample_rate", "48000"}, {"audio_music", "0"}};
         case Category::Controls:
             return {{"pad_mode", "0"}, {"pad_play", "1"}, {"stick", "0"}, {"pointer_speed", "1"}, {"virtual_stylus", "1"}, {"choice_select", "1"}, {"mouse_cursor", "0"},
                     {"train_controls", "1"}, {"reverse_detent", "1"}, {"queued_switches", "1"}, {"ship_controls", "1"},
                     {"pad_map", ntr::pad_map_string(ntr::default_button_map())},
                     {"key_map", ntr::key_map_string(ntr::default_button_map())},
-                    {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"cursor_pad", "none"}, {"save_pad", "none"}, {"load_pad", "none"}, {"lid_pad", "none"}, {"shout_pad", "none"}};
+                    {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"center_key", "0"}, {"item_keys", ntr::item_keys_string(ntr::default_button_map())}, {"cursor_pad", "none"}, {"save_pad", "none"}, {"load_pad", "none"}, {"lid_pad", "none"}, {"shout_pad", "none"}, {"center_pad", "none"}};
         case Category::Accessibility: {
             std::vector<std::pair<std::string, std::string>> defs = {
                 {"hd_text", "0"}, {"subtitles", "0"}, {"vehicle_hints", "1"}, {"button_text", "0"}, {"button_icons", "1"}, {"action_prompt", "0"},
@@ -1029,7 +1113,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                 {"join_screens", "0"},  // (a test without a row: this turns it off where it was left on)
                 {"adventure_menu", "1"}, {"free_cam", "0"},
             };
-            if (game_id.empty() || game_id == "st") defs.push_back({"zelda_move", "0"});
+            if (game_id.empty() || game_id == "st") defs.push_back({"zelda_move", "0"}), defs.push_back({"train_speed", "0"});
             if (game_id.empty() || game_id == "ph") {
                 defs.push_back({"sail_speed", "0"});
                 defs.push_back({"sea_cam_invert", "0"});
@@ -1077,6 +1161,12 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
         args.push_back("--textures");
         args.push_back(kTexArgs[tf]);
     }
+    if (cfg.count("link_clothes")) {
+        static constexpr const char* kClothesArgs[] = {"original", "red", "blue", "purple"};
+        const int lc = std::clamp(resolve_link_clothes(cfg, true), 0, 3);
+        args.push_back("--link-clothes");
+        args.push_back(kClothesArgs[lc]);
+    }
     if (auto sf = cfg.find("screen_filter"); sf != cfg.end() && !sf->second.empty()) {
         args.push_back("--screen-filter");
         args.push_back(sf->second);
@@ -1084,6 +1174,23 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
     if (auto fs = cfg.find("filter_strength"); fs != cfg.end() && !fs->second.empty()) {
         args.push_back("--filter-strength");
         args.push_back(fs->second);
+    }
+    if (auto up = cfg.find("upscaler"); up != cfg.end() && !up->second.empty()) {
+        args.push_back("--upscaler");
+        const std::string& uv = up->second;
+        args.push_back((uv == "2" || uv == "gsr" || uv == "GSR" || uv == "gsr1") ? "gsr"
+                       : (uv == "1" || uv == "fsr" || uv == "FSR" || uv == "fsr1") ? "fsr"
+                                                                                   : "off");
+    }
+    if (auto us = cfg.find("upscaler_sharpness"); us != cfg.end() && !us->second.empty()) {
+        args.push_back("--upscaler-sharpness");
+        args.push_back(us->second);
+    }
+    if (std::strcmp(g.id, "st") == 0) {
+        if (auto lo = cfg.find("link_outfit"); lo != cfg.end() && !lo->second.empty()) {
+            args.push_back("--link-outfit");
+            args.push_back(lo->second);
+        }
     }
     if (auto mv = cfg.find("master_volume"); mv != cfg.end() && !mv->second.empty()) {
         args.push_back("--volume");
@@ -1093,6 +1200,20 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
                                    std::pair{"beep_volume", "--beep-volume"},
                                    std::pair{"mute_background", "--mute-background"}})
         if (auto v = cfg.find(key); v != cfg.end() && !v->second.empty()) args.push_back(arg), args.push_back(v->second);
+    if (auto on = cfg.find("audio_enhanced"); on != cfg.end()) {
+        const auto layout = cfg.find("audio_layout");
+        const std::string l = layout == cfg.end() ? "stereo" : layout->second;
+        args.push_back("--audio-mode");
+        args.push_back(on->second != "1" || l == "classic" ? "0" : l == "hrtf" ? "2" : l == "5.1" ? "3" : l == "7.1" ? "4" : "1");
+    }
+    if (auto music = cfg.find("audio_music"); music != cfg.end()) {
+        args.push_back("--music");
+        args.push_back(music->second);
+    }
+    if (auto rate = cfg.find("audio_sample_rate"); rate != cfg.end() && !rate->second.empty()) {
+        args.push_back("--audio-rate");
+        args.push_back(rate->second);
+    }
     it = cfg.find("fixes");
     if (it != cfg.end() && !it->second.empty()) {
         args.push_back("--fixes");
@@ -1108,6 +1229,10 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
         return f != cfg.end() && is_on(f->second);
     };
     if (get_on("fullscreen")) args.push_back("--fullscreen");
+    if (cfg.count("stretch")) {
+        args.push_back("--stretch");
+        args.push_back(get_on("stretch") ? "1" : "0");
+    }
     if (get_on("hd_text")) args.push_back("--hd-text");
     if (cfg.count("frame_rate") || cfg.count("interpolate")) {
         static constexpr const char* kFrArgs[] = {"off", "60", "120", "144", "165", "240"};
@@ -1145,12 +1270,12 @@ std::string cfg_get(const std::map<std::string, std::string>& m, const std::stri
     return it != m.end() && !it->second.empty() ? it->second : d;
 }
 // Category 99: drawn by the launcher options screen, never by Settings.
-// Music and the continue picture are this game's own; volume and mute shared.
+// Music, the continue picture and the background are this game's own; volume and mute shared.
 void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
                           const std::map<std::string, std::string>& shared,
                           const std::map<std::string, std::string>& cfg, const std::string& game,
                           const std::vector<std::string>& files, const std::string& music_help,
-                          const std::string& update_status = "", bool two_games = true) {
+                          const std::string& update_status = "", bool two_games = true, bool background = false) {
     using Kind = ntr::launcher::Option::Kind;
     namespace ux = ntr::launcher_ux;
     (void)cfg;
@@ -1174,7 +1299,7 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
     // the per-game Settings categories.
     if (two_games)  // the same row, key and default as Android; one game stays Original
         row("Home layout", {"Original", "Side by side"},
-            ux::clamp_layout(std::atoi(cfg_get(shared, "launcher_layout", "0").c_str())), Kind::Stepper,
+            ux::clamp_layout(std::atoi(cfg_get(shared, "launcher_layout", std::to_string(ux::kDefaultLayout)).c_str())), Kind::Stepper,
             "Original is the library. Side by side is the two games split by a slanted seam.",
             "launcher_layout");
     row("Volume", volumes, std::clamp(std::atoi(cfg_get(shared, "volume", "8").c_str()), 0, 10), Kind::Stepper,
@@ -1192,15 +1317,32 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
         "Plays every time the launcher opens. Any button skips it.", "splash_fade");
     row("Replay intro", {"Play it"}, 0, Kind::Action,
         "The opening intro again. The music does not restart.", "replay_intro");
-    // This game only: its music and continue picture.
+    // This game only: its music, continue picture and background.
     row("Music", music, ux::music_row_index(choice, tracks, files), Kind::Stepper, music_help, "ov_music");
     row("Continue picture", {"Scene", "Picture"}, picture != "0" ? 1 : 0, Kind::Stepper,
         "For this game: where you left off, or its scene. Anyone who opens this can see it.",
         "ov_continue_picture");
+    row("Background", {"Original scene", "Your picture"}, background ? 1 : 0, Kind::Stepper,
+        "For this game: a PNG or JPG of your own, shown before the scene and the continue picture. Original scene removes it.",
+        "ov_background");
     // Updates.
     row("Check automatically", {"Off", "On"}, cfg_get(shared, "update_auto", "1") != "0" ? 1 : 0, Kind::Toggle,
         "Check GitHub releases every 6 hours.", "update_auto");
     row("Check for updates", {"Check now"}, 0, Kind::Action, update_status, "check_updates");
+}
+
+// The colour in the middle of the home panel of one screenshot.
+std::array<int, 3> centre_of(const fs::path& png) {
+    std::array<int, 3> px{-1, -1, -1};
+    if (SDL_Surface* raw = SDL_LoadPNG(u8(png).c_str())) {
+        if (SDL_Surface* surf = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32)) {
+            auto* q = (uint8_t*)surf->pixels + 330 * surf->pitch + 578 * 4;
+            px = {q[0], q[1], q[2]};
+            SDL_DestroySurface(surf);
+        }
+        SDL_DestroySurface(raw);
+    }
+    return px;
 }
 
 // Headless screenshots of synthetic states: no data root, updater, music or
@@ -1290,6 +1432,13 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
              open ? int(v.options.size()) - 1 : -1);
     }
     shot(make(0), 2, "about.png");
+    {
+        auto v = make(0);
+        ntr::launcher::BossRushLauncherModel br;
+        br.refresh(dir / "_br_shot_empty", dir / "_br_shot_empty", true, true, true, true);
+        v.boss_rush = &br;
+        shot(v, 6, "boss-rush.png");
+    }
     // The Kenney controller map: both presets on their own pad, a custom map on the pad it is closest to
     // (a letter on the dpad, L unbound and showing its physical fallback), and the two vehicle pages.
     { auto v = make(0); v.buttons = ntr::xbox_button_map(); v.vehicle_pages = true;
@@ -1304,6 +1453,8 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     { auto v = make(1); v.vehicle_pages = true; shot(v, 3, "controller-train.png", -1, false, -1, 1); }
     { auto v = make(0); v.vehicle_pages = true; shot(v, 3, "controller-boat.png", -1, false, -1, 2); }
     { auto v = make(0); v.vehicle_pages = true; shot(v, 3, "controller-salvage.png", -1, false, -1, 3); }
+    { auto v = make(0); v.vehicle_pages = true; v.item_keys[0] = {30, 31, 32, 0, 0, 0, 0}; v.item_keys[1][3] = 30;
+      shot(v, 3, "controller-items.png", -1, false, -1, 4); }
     { auto v = make(0); v.vehicle_pages = true;  // (the arm with its own buttons; the swap and the blow moved)
       v.vehicle_binds[2] = ntr::salvage_binds(v.vehicle_binds[2], v.buttons);
       ntr::bind_vehicle_pad(v.vehicle_binds[2], ntr::VehicleSet::Salvage, 2, ntr::kPadLeftStick);
@@ -1317,6 +1468,8 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     { auto v = make(1, false); v.launcher_layout = 1; shot(v, 0, "side-by-side-one-rom.png"); }
     { auto v = make(0); v.launcher_layout = 1; v.update_available = true; v.update_banner = "Update available";
       shot(v, 0, "side-by-side-update.png"); }
+    { auto v = make(1); v.games[1].old_build = true; shot(v, 0, "home-old-build.png"); }
+    { auto v = make(0); v.launcher_layout = 1; v.games[0].old_build = true; shot(v, 0, "side-by-side-old-build.png"); }
     { auto v = make(0); v.launcher_layout = 1; shot(v, 0, "side-by-side-splash.png", 2.7); }
     { auto v = make(1); v.launcher_layout = 1; v.games[1].resume_time = "2026-12-13 21:41";
       shot(v, 0, "side-by-side-st-resume.png"); }
@@ -1348,18 +1501,7 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
             fs::last_write_time(fixture, fs::file_time_type::clock::now() + std::chrono::seconds(stamp_s), e);
             return saved;
         };
-        auto centre = [&](const char* name) {
-            std::array<int, 3> px{-1, -1, -1};
-            if (SDL_Surface* raw = SDL_LoadPNG(u8(dir / name).c_str())) {
-                if (SDL_Surface* surf = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32)) {
-                    auto* q = (uint8_t*)surf->pixels + 330 * surf->pitch + 578 * 4;
-                    px = {q[0], q[1], q[2]};
-                    SDL_DestroySurface(surf);
-                }
-                SDL_DestroySurface(raw);
-            }
-            return px;
-        };
+        auto centre = [&](const char* name) { return centre_of(dir / name); };
         auto with_picture = [&] {
             auto v = make(0);
             v.games[0].continue_picture = true;
@@ -1379,6 +1521,38 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
         proof = a && b && p0[0] > p0[2] + 80 && p1[2] > p1[0] + 80 && !(p2[2] > p2[0] + 80);
         std::fprintf(stderr, "continue picture proof: before %d,%d,%d after %d,%d,%d corrupt %d,%d,%d -> %s\n",
                      p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], proof ? "PASS" : "FAIL");
+    }
+    {   // The player's own background: chosen and removed again, in every place that shows a game's picture.
+        const fs::path from = dir / "background-source.png", own = dir / "background-game";
+        SDL_Surface* surf = SDL_CreateSurface(1920, 1080, SDL_PIXELFORMAT_RGBA32);
+        bool made = surf != nullptr;
+        for (int x = 0; surf && x < 1920; x += 120) {
+            const SDL_Rect band{x, 0, 120, 1080};
+            SDL_FillSurfaceRect(surf, &band, SDL_MapSurfaceRGB(surf, 30, Uint8(110 + x / 16), 60));
+        }
+        made = made && SDL_SavePNG(surf, u8(from).c_str());
+        SDL_DestroySurface(surf);
+        made = made && ntr::launcher_background::import_picture(from, own).empty();
+        auto with_background = [&](int sel, int layout) {
+            auto v = make(sel);
+            v.launcher_layout = layout;
+            v.games[0].background = u8(ntr::launcher_background::file(own));
+            for (auto& o : v.options) if (o.key == "ov_background" && sel == 0) o.chosen = 1;
+            return v;
+        };
+        shot(with_background(0, 0), 0, "background-home.png");
+        shot(with_background(1, 0), 0, "background-other-card.png");
+        shot(with_background(0, 0), 4, "background-game.png");
+        shot(with_background(0, 0), 5, "background-options.png");
+        shot(with_background(0, 1), 0, "background-side-by-side.png");
+        const auto on = centre_of(dir / "background-home.png");
+        made = made && ntr::launcher_background::remove(own);
+        shot(with_background(0, 0), 0, "background-gone.png");  // the file is missing: the scene again
+        const auto gone = centre_of(dir / "background-gone.png");
+        const bool good = made && on[1] > on[0] + 50 && on[1] > on[2] + 50 && gone != on;
+        std::fprintf(stderr, "background proof: own %d,%d,%d gone %d,%d,%d -> %s\n", on[0], on[1], on[2], gone[0], gone[1],
+                     gone[2], good ? "PASS" : "FAIL");
+        proof = proof && good;
     }
     std::fprintf(stderr, "screenshots %d/%d\n", ok, n);
     return ok == n && proof ? 0 : 1;
@@ -1650,6 +1824,8 @@ int main(int argc, char* argv[]) {
     bool replay_intro = false;
     bool splash_shown = false;
 
+    ntr::launcher::BossRushLauncherModel boss_rush_model;
+    const fs::path br_exe_dir = SDL_GetBasePath() ? fs::path(SDL_GetBasePath()) : fs::current_path();
     for (;;) {
         std::error_code ec;
         const auto shared_cfg = ntr::suite_cfg::load_ini(shared_ini_path);
@@ -1727,7 +1903,7 @@ int main(int argc, char* argv[]) {
             }
             if (ge.can_play) {
                 const uintmax_t msz = fs::file_size(mod, ec) / (1024 * 1024);
-                ge.game_line = ge.old_build ? "Old build: Play rebuilds it" : "Built (" + std::to_string(msz) + " MB)";
+                ge.game_line = ge.old_build ? "Old build: updated before you play" : "Built (" + std::to_string(msz) + " MB)";
             } else {
                 ge.game_line = ge.installed ? "Ready to build from ROM" : "Not installed";
             }
@@ -1753,6 +1929,7 @@ int main(int argc, char* argv[]) {
                     ge.resume_bottom_half = true;
                 }
             }
+            if (fs::is_regular_file(ntr::launcher_background::file(gdir), ec)) ge.background = u8(ntr::launcher_background::file(gdir));
             ge.rom_path = u8(ge.installed ? rom : gdir / "rom" / g.rom_filename);
             ge.saves_path = u8(gdir / "saves") + (u8(gdir).find('\\') != std::string::npos ? "\\" : "/");
             ge.continue_picture = cfg_get(shared_cfg, ntr::launcher_ux::continue_picture_key(g.id),
@@ -1762,6 +1939,14 @@ int main(int argc, char* argv[]) {
             ge.can_import_legacy = has_legacy;
             if (has_legacy) ge.legacy_import_line = u8(legacy);
             view.games.push_back(std::move(ge));
+        }
+        {
+            const bool ph_inst = view.games.size() > 0 && view.games[0].installed;
+            const bool ph_play = view.games.size() > 0 && view.games[0].can_play;
+            const bool st_inst = view.games.size() > 1 && view.games[1].installed;
+            const bool st_play = view.games.size() > 1 && view.games[1].can_play;
+            boss_rush_model.refresh(data_root / "games", br_exe_dir, ph_inst, ph_play, st_inst, st_play);
+            view.boss_rush = &boss_rush_model;
         }
 
         const auto& active_desc = games[size_t(selected)];
@@ -1821,16 +2006,23 @@ int main(int argc, char* argv[]) {
             if (sc >= 0 && sc < 512) view.buttons.zelda_key = sc;
         }
         if (auto it = foot_cfg.find("cursor_key"); it != foot_cfg.end()) ntr::parse_cursor_key(it->second, view.buttons);
+        if (auto it = foot_cfg.find("center_key"); it != foot_cfg.end()) ntr::parse_center_key(it->second, view.buttons);
         for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++)
             if (auto it = foot_cfg.find(ntr::optional_pad_id(slot)); it != foot_cfg.end()) ntr::parse_optional_pad(slot, it->second, view.buttons);
 
         // The Controller Mapping page's Train / Boat / Salvage: Spirit Tracks's and Phantom Hourglass's own settings.ini.
         view.vehicle_pages = false;
+        view.item_keys = {};
         for (size_t gi = 0; gi < games.size(); gi++) {
             const auto sets = vehicle_sets(games[gi].id);
             if (sets.empty()) continue;
             view.vehicle_pages = true;
             const auto gcfg = ntr::suite_cfg::load_ini(game_inis[gi]);
+            if (auto it = gcfg.find("item_keys"); it != gcfg.end()) {  // (the Items page; one a button has is not taken, as in the game)
+                ntr::ButtonMap m = view.buttons;
+                ntr::parse_item_keys(it->second, m);
+                view.item_keys[std::string(games[gi].id) == "st"] = m.item_key;
+            }
             for (const ntr::VehicleSet vs : sets) {
                 view.vehicle_binds[size_t(vs)] = ntr::default_vehicle_binds(vs);
                 if (auto it = gcfg.find(ntr::vehicle_set_key(vs)); it != gcfg.end() && !it->second.empty())
@@ -1883,12 +2075,13 @@ int main(int argc, char* argv[]) {
                 else if (active_rom.empty()) help = "No ROM to take it from. Your own .wav files in the music folder play too.";
                 else if (music.status() == ntr::launcher::Music::Status::Failed) help = "This one could not be made from your ROM.";
             }
-            append_launcher_rows(view.options, shared_cfg, active_merged, active_desc.id, music_files, help, view.launcher_update_status, games.size() == 2);
+            append_launcher_rows(view.options, shared_cfg, active_merged, active_desc.id, music_files, help, view.launcher_update_status, games.size() == 2,
+                                 !active_ge.background.empty());
         }
         {
             view.splash_fade = cfg_get(shared_cfg, "splash_fade", "0") != "0";
             view.launcher_layout = ntr::launcher_ux::clamp_layout(
-                std::atoi(cfg_get(shared_cfg, "launcher_layout", "0").c_str()));
+                std::atoi(cfg_get(shared_cfg, "launcher_layout", std::to_string(ntr::launcher_ux::kDefaultLayout)).c_str()));
             // Every time the launcher is opened, not first launch only: the
             // old splash_seen key is retired and never read for gating (the
             // value is passed only so the tested rule says so). Skip, reduced
@@ -2031,6 +2224,16 @@ int main(int argc, char* argv[]) {
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
                 sh[ntr::launcher_ux::continue_picture_key(active_desc.id)] = std::to_string(chosen);
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
+            } else if (key == "ov_background") {
+                // Your picture asks for the file each time (a cancel changes nothing), Original scene removes the copy.
+                const fs::path dir = data_root / "games" / active_desc.id;
+                std::string err;
+                if (chosen == 0) {
+                    if (!ntr::launcher_background::remove(dir)) err = "Could not remove the background.";
+                } else if (const std::string picked = pick_picture_dialog(err); !picked.empty()) {
+                    err = ntr::launcher_background::import_picture(fs::u8path(picked), dir);
+                }
+                if (!err.empty()) toast_msg = err;
             } else if (key.rfind("ov_", 0) == 0) {  // this game's own settings.ini, whatever Settings' scope
                 const int scope = selected + 1;
                 auto write = [&](const std::string& k, const std::string& v) {
@@ -2082,6 +2285,10 @@ int main(int argc, char* argv[]) {
                     ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "wide_mode", "1");
                 else if (chosen == 3)
                     ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "wide_mode", "2");
+            } else if (key == "link_clothes") {
+                static constexpr const char* kClothes[] = {"original", "red", "blue", "purple"};
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "link_clothes",
+                                                 kClothes[std::clamp(chosen, 0, 3)]);
             } else if (key == "language") {
                 static constexpr const char* kLangs[] = {"auto", "ja", "en", "fr", "de", "it", "es"};
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "language",
@@ -2089,7 +2296,25 @@ int main(int argc, char* argv[]) {
             } else if (key == "slot") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "slot",
                                                  std::to_string(std::clamp(chosen + 1, 1, 12)));
-            } else if (key == "filter_strength" || key.ends_with("_volume")) {
+            } else if (key == "audio_mode") {
+                static constexpr const char* kLayouts[] = {"stereo", "stereo", "hrtf", "5.1", "7.1"};
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "audio_enhanced",
+                                                 chosen > 0 ? "1" : "0");
+                if (chosen > 0)
+                    ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "audio_layout",
+                                                     kLayouts[std::clamp(chosen, 0, 4)]);
+            } else if (key == "audio_sample_rate") {
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
+                                                 chosen == 1 ? "96000" : "48000");
+            } else if (key == "upscaler") {
+                static constexpr const char* kUpscalers[] = {"off", "fsr", "gsr"};
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "upscaler",
+                                                 kUpscalers[std::clamp(chosen, 0, 2)]);
+            } else if (key == "link_outfit") {
+                static constexpr const char* kOutfits[] = {"story", "green", "uniform"};
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "link_outfit",
+                                                 kOutfits[std::clamp(chosen, 0, 2)]);
+            } else if (key == "filter_strength" || key == "upscaler_sharpness" || key.ends_with("_volume")) {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
                                                  std::to_string(std::clamp(chosen, 0, 10) * 10));
             } else if (!key.empty()) {
@@ -2118,11 +2343,13 @@ int main(int argc, char* argv[]) {
                     {"lid_key", std::to_string(view.buttons.lid_key)},
                     {"zelda_key", std::to_string(view.buttons.zelda_key)},
                     {"cursor_key", std::to_string(view.buttons.cursor_key)},
+                    {"center_key", std::to_string(view.buttons.center_key)},
                     {"cursor_pad", ntr::pad_id(view.buttons.cursor_pad)},
                     {"save_pad", ntr::pad_id(view.buttons.save_pad)},
                     {"load_pad", ntr::pad_id(view.buttons.load_pad)},
                     {"lid_pad", ntr::pad_id(view.buttons.lid_pad)},
-                    {"shout_pad", ntr::pad_id(view.buttons.shout_pad)}};
+                    {"shout_pad", ntr::pad_id(view.buttons.shout_pad)},
+                    {"center_pad", ntr::pad_id(view.buttons.center_pad)}};
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
                 for (const auto& [k, v] : foot) sh[k] = v;
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
@@ -2131,6 +2358,18 @@ int main(int argc, char* argv[]) {
                     for (const auto& [k, v] : foot) gc[k] = v;
                     ntr::suite_cfg::save_ini(gp, gc);
                 }
+            }
+            for (size_t gi = 0; gi < games.size(); gi++) {  // (the item keys: each game's own, without one a button took)
+                const std::string id = games[gi].id;
+                if (id != "ph" && id != "st") continue;
+                ntr::ButtonMap want = view.buttons, m = view.buttons;
+                want.item_key = view.item_keys[id == "st"];
+                ntr::parse_item_keys(ntr::item_keys_string(want), m);
+                auto gcfg = ntr::suite_cfg::load_ini(game_inis[gi]);
+                const std::string keys = ntr::item_keys_string(m);
+                if (gcfg["item_keys"] == keys) continue;
+                gcfg["item_keys"] = keys;
+                ntr::suite_cfg::save_ini(game_inis[gi], gcfg);
             }
             continue;
         }
@@ -2310,6 +2549,49 @@ int main(int argc, char* argv[]) {
                     toast_msg = "Rebuilt " + std::string(active_desc.title);
                 }
             }
+            continue;
+        }
+        if (act == ntr::launcher::Action::LaunchBossRush) {
+            const auto req = boss_rush_model.build_launch_request();
+            if (!req.ok) {
+                toast_msg = req.error;
+                continue;
+            }
+            const int gi = (req.game_id == "st") ? 1 : 0;
+            if (gi >= int(games.size())) continue;
+            const auto& br_desc = games[size_t(gi)];
+            const fs::path br_dir = data_root / "games" / br_desc.id;
+            const fs::path rom = kept_rom(br_dir, br_desc);
+            const fs::path mod = br_dir / "game" / module_filename(br_desc);
+            const fs::path exe = find_runtime_exe(br_desc);
+            if (exe.empty() || rom.empty()) {
+                toast_msg = std::string(br_desc.title) + " is not ready to launch";
+                continue;
+            }
+            if (!ntr::game_is_current(mod, exe_id)) {
+                if (!build_game_with_progress(win, view, br_desc, br_dir, rom, mod, exe_id)) continue;
+            }
+            const auto br_cfg = ntr::suite_cfg::load_ini(br_dir / "settings.ini");
+            std::vector<std::string> args = {
+                u8(rom),
+                "--no-launcher",
+                "--data-dir", u8(br_dir),
+                "--module", u8(mod),
+            };
+            build_launch_args(args, br_cfg, br_desc, unpaced_run, false, "");
+            args.insert(args.end(), req.cli_args.begin(), req.cli_args.end());
+            music.stop();
+            win.hide();
+            const std::string launch_options = cfg_get(shared_cfg, ntr::launch_options::key(br_desc.id));
+            spawn_game(exe, args, launch_options);
+            music.stop();
+            win.show();
+            win.reopen_pads();
+            const bool ph_inst = view.games.size() > 0 && view.games[0].installed;
+            const bool ph_play = view.games.size() > 0 && view.games[0].can_play;
+            const bool st_inst = view.games.size() > 1 && view.games[1].installed;
+            const bool st_play = view.games.size() > 1 && view.games[1].can_play;
+            boss_rush_model.refresh(data_root / "games", br_exe_dir, ph_inst, ph_play, st_inst, st_play);
             continue;
         }
         if (act == ntr::launcher::Action::Play || act == ntr::launcher::Action::Continue ||

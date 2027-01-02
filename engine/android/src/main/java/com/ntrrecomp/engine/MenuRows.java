@@ -58,7 +58,7 @@ final class MenuRows {
         final String help;      // what it does, on the phone
         final boolean phoneOnly;
         final int game;
-        final String badge;     // "RESTART", "TEST", "SESSION", "PHONE" ("": none)
+        final String badge;     // "RESTART", "TEST", "SESSION", "BETA", "PHONE" ("": none)
 
         Row(String key, int tab, String page, String section, String label, String kind, String help, boolean phoneOnly,
             int game, String badge) {
@@ -105,8 +105,12 @@ final class MenuRows {
                 "Keeps a state by itself after this much play. The last three are in States, apart from your slots and "
                         + "the game's own saves.", false, BOTH_GAMES, "");
         add("game.clock", GAME, MAIN, "", "DS clock", STEPPER,
-                "The DS's clock (used by time-of-day events): Real follows your phone's clock, or Left and Right "
-                        + "choose an hour (00:00-23:00).", false, BOTH_GAMES, "");
+                "The DS's clock: Real follows your phone's clock, or Left and Right choose an hour, past 23:00 into the "
+                        + "next day. Time goes on from there. Going back to Real is safe: shops and prices count it as "
+                        + "a new day.", false, BOTH_GAMES, "");
+        add("game.clock_next", GAME, MAIN, "", "Next day", ACTION,
+                "The DS's clock goes on to the next day, at the hour shown above. Shops have new goods and prices the "
+                        + "next time you go in; letters that take a day come.", false, BOTH_GAMES, "");
         add("game.menu_pause", GAME, MAIN, "", "Pause in this menu", TOGGLE,
                 "The game waits while this menu is open. Off: it keeps running behind the menu, so a change shows "
                         + "live (the game still gets no buttons).", false, BOTH_GAMES, "");
@@ -116,6 +120,9 @@ final class MenuRows {
         add("game.dizziness", GAME, MAIN, "", "Dizziness", TOGGLE,
                 "As on the DS: many rolls or spin attacks in a row leave Link dazed. Off: he never gets dizzy.", false,
                 BOTH_GAMES, "");
+        add("game.hero_mode", GAME, MAIN, "", "Hero Mode", TOGGLE,
+                "Double damage to Link and no recovery hearts dropped in the world. Off: normal difficulty.", false,
+                PH, "");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the left stick moves the crosshair, the "
@@ -139,6 +146,9 @@ final class MenuRows {
                         + "rail switch, pull the whistle, fire the cannon and open the rail map; the triggers change gear "
                         + "too, the left stick moves the crosshair, the right stick looks around.",
                 false, ST, "");
+        add("train.speed", GAME, MAIN, "", "Train speed", CHOICE,
+                "How fast the train goes: 1.5 or 2 times its own speed. 1st gear keeps to the speed limit signs. Holding L or R "
+                        + "still boosts it, with Button actions on.", false, ST, "");
         add("train.detent", GAME, MAIN, "", "Stop before reverse", TOGGLE,
                 "Pulling the lever back stops the train at Stop first; one more press a moment later goes into "
                         + "reverse, so braking never slips into it.", false, ST, "");
@@ -150,8 +160,8 @@ final class MenuRows {
                 "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda controls", CHOICE,
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "
-                        + "her the stick with a tap. In Drawn path a tap turns the view; held, it calls her. Direct swaps to her with "
-                        + "a tap, with every order on buttons, keys or the mouse.", false, ST, "");
+                        + "her the stick with a tap. In Drawn path a tap turns the view. LT + D-pad Down or G calls her, LT + D-pad "
+                        + "Up or Shift + G has her stay. Direct swaps to her with a tap, with every order on buttons, keys or the mouse.", false, ST, "");
 
         // ---- DISPLAY
         add("display.screen", DISPLAY, "SCREENS", "Screen", CHOICE,
@@ -172,6 +182,12 @@ final class MenuRows {
         add("display.second_shows", DISPLAY, MAIN, "", "Second display shows", CHOICE,
                 "AYN Thor: Touch screen (its lower screen is Android's second display; touching it works). Devices "
                         + "whose lower screen is the main one, or a TV: Top screen.", true, BOTH_GAMES, "PHONE");
+        add("display.dual_boss", DISPLAY, MAIN, "", "Boss fights on two displays", CHOICE,
+                "One picture puts both halves of a boss fight or another two-screen scene together on the main display.",
+                true, BOTH_GAMES, "PHONE");
+        add("display.stretch", DISPLAY, "", "Picture size", CHOICE,
+                "Fit keeps the picture's shape, with black bars if needed. Stretch fills the whole screen, so things "
+                        + "look wider or taller. Auto's big-and-small view and multi-picture Single scenes stay Fit.");
         add("display.picture", DISPLAY, "PICTURE", "Pixel scaling", CHOICE,
                 "Sharp keeps the DS's pixels square; Smooth blends them as they are scaled up.");
         add("display.minimap", DISPLAY, "MINIMAP", "Minimap", TOGGLE,
@@ -179,6 +195,9 @@ final class MenuRows {
                         + "screens.");
         add("display.fps", DISPLAY, "COUNTER", "FPS counter", TOGGLE,
                 "The game's frames a second. Drag it anywhere on the screen.");
+        add("display.trophy_popups", DISPLAY, MAIN, "TROPHIES", "Achievement pop-ups", TOGGLE,
+                "The banner at the top as you unlock an achievement. Off: no banner; it is unlocked all the same, on the "
+                        + "Trophies tab.", false, PH, "");
 
         // ---- GRAPHICS
         add("graphics.renderer", GRAPHICS, "RENDERER", "Renderer", CHOICE,
@@ -190,6 +209,9 @@ final class MenuRows {
         add("graphics.textures", GRAPHICS, "", "Texture filter", CHOICE,
                 "How the 3D's textures are drawn larger (the OpenGL renderer): Smooth blends their texels; xBR and HQ "
                         + "redraw the pixel art 2 to 4 times larger, and are more work.");
+        add("graphics.link_clothes", GRAPHICS, "", "Link's clothes", CHOICE,
+                "Wear Link's multiplayer costume colour during normal play (GPU renderers). Changes at once without "
+                        + "a restart, also on the maps.");
         add("graphics.fixes", GRAPHICS, "3D", "3D fixes", CHOICE,
                 "Seams: fewer gaps between the 3D's polygons (GPU renderers). Warp: steadier textures on surfaces the "
                         + "camera looks along.");
@@ -211,19 +233,27 @@ final class MenuRows {
                 false, BOTH_GAMES, "");
         add("graphics.rt_light", GRAPHICS, MAIN, "LIGHTING", "Real-time lighting", TOGGLE,
                 "Sun shadows and light from flames and magic on the 3D scene, leaving dialogue text and the HUD untouched.",
-                false, BOTH_GAMES, "");
+                false, BOTH_GAMES, "BETA");
         add("graphics.contact_shadows", GRAPHICS, MAIN, "", "Contact shadows", CHOICE,
                 "Soft darkening in corners and under characters, pots and bushes on the 3D scene.",
-                false, BOTH_GAMES, "");
+                false, BOTH_GAMES, "BETA");
         add("graphics.glow", GRAPHICS, MAIN, "", "Glow", CHOICE,
                 "Soft bloom around flames, lava, lamps, warp pads, bright windows and the sun on the sea.",
-                false, BOTH_GAMES, "");
+                false, BOTH_GAMES, "BETA");
         add("graphics.screen_filter", GRAPHICS, MAIN, "SCREEN FILTER", "Screen filter", CHOICE,
                 "Post-processing screen shader on the DS picture: None (default, uses Picture's Sharp/Smooth), "
                         + "Sharp, Smooth, CRT, Scanlines, LCD Grid, Handheld Color, LCD + Handheld, CRT Plus, "
                         + "Edge Smoothing, or DS Colour.", false, BOTH_GAMES, "");
         add("graphics.filter_strength", GRAPHICS, MAIN, "", "Filter strength", CHOICE,
                 "How strong the screen filter effect is (0% turns the effect off).", false, BOTH_GAMES, "");
+        add("graphics.upscaler", GRAPHICS, MAIN, "UPSCALER", "Upscaler", CHOICE,
+                "Smooths the jagged edges of a low Resolution without blurring the picture. On a phone try GSR. "
+                        + "Paused while a Screen filter is active.", false, BOTH_GAMES, "");
+        add("graphics.upscaler_sharpness", GRAPHICS, MAIN, "", "Sharpness", CHOICE,
+                "How strong upscaler sharpening is (0% is minimum; default 50%).", false, BOTH_GAMES, "");
+        add("graphics.link_outfit", GRAPHICS, MAIN, "OUTFIT", "Link's outfit", CHOICE,
+                "Choose what Link wears without changing your save. On the train and in dungeons, it shows in the next area.",
+                false, ST, "");
 
         // ---- AUDIO
         add("game.master_volume", AUDIO, "VOLUME", "Master volume", SLIDER,
@@ -235,6 +265,16 @@ final class MenuRows {
                         + "and sea, and the short tunes when you find or solve something.");
         add("game.beep_volume", AUDIO, "", "Low health beep volume", SLIDER,
                 "The beep while you have few hearts left. Sound effects volume does not change it.");
+        add("game.audio_mode", AUDIO, "MUSIC", "Sound output", CHOICE,
+                "The game's own music and sounds, mixed cleaner than the DS could. Pick what you listen on; 5.1 and "
+                        + "7.1 need that many speakers, else stereo plays. Standard is the DS's own sound.");
+        add("game.audio_quality", AUDIO, "", "Audio quality", CHOICE,
+                "How finely that sound is mixed. 96 kHz takes more processor time and battery, and most people "
+                        + "hear no difference.");
+        add("game.music", AUDIO, "", "Music", CHOICE,
+                "Enhanced plays the game's songs with more instruments and a larger hall. They are made on this device "
+                        + "from your own game, in some minutes while you play. My files plays yours from the my-music "
+                        + "folder of this app (Android/data), each named after its song's number.");
         add("game.audio_reset", AUDIO, "", "Restore audio defaults", ACTION, "The four volumes back to 100%.");
 
         // ---- CONTROLS
@@ -243,9 +283,9 @@ final class MenuRows {
                         + "touch brings them back. Controller always shows the pointer. Touch turns off the pointer, "
                         + "item aiming, and playing choices, shops, menu bars and blocks with buttons.");
         add("controls.pad_play", CONTROLS, "", "Button actions", TOGGLE, "");
-        add("controls.lock_on", CONTROLS, MAIN, "", "Lock-on", TOGGLE,
+        add("controls.lock_on", CONTROLS, "", "Lock-on", TOGGLE,
                 "LT held: Link faces the nearest enemy and walks round it. LT again: the next one. For a controller, "
-                        + "with Button actions on. LT set as a DS button stays that button.", false, PH, "");
+                        + "with Button actions on. While Zelda is with him LT stays her key.");
         add("controls.stick", CONTROLS, "", "Left stick", CHOICE,
                 "Analog: Link walks the way you push it, running at the rim (the on-screen pad too, like the 3DS's "
                         + "circle pad). D-pad: the stick is the D-pad.");
@@ -269,9 +309,18 @@ final class MenuRows {
                 false, PH, "");
         add("controls.aim_mode", CONTROLS, "ITEMS", "Item aiming", CHOICE,
                 "Item-aware: an item held ready (L or R) is aimed its own way: the right stick aims, RT or A uses it, "
-                        + "LT is its quick action, B cancels. Classic pointer: the pointer, as on the game's screens.");
+                        + "LT is its quick action, B cancels. Classic pointer: the pointer, as on the game's screens. "
+                        + "Targets: highlights valid targets in reach; flick to switch, hold to free aim. "
+                        + "One button: L or R alone. A tap uses the item at the target in front; held, a stick picks the target, "
+                        + "letting go uses it, B goes back.");
         add("controls.aim_speed", CONTROLS, "", "Aim speed", CHOICE,
                 "How fast the stick draws a path or moves the reticle while aiming an item.");
+        add("controls.item_ready", CONTROLS, "", "Item ready (L / R)", CHOICE,
+                "Toggle: a press of L or R readies the item and the next puts it away, so nothing is held while you aim. "
+                        + "Also under Accessibility.");
+        add("controls.bombchu_mode", CONTROLS, MAIN, "", "Bombchu", CHOICE,
+                "Draw a route: its map comes up, as in the original. Drive it: with L or R held, RT or A sends it off, the "
+                        + "left stick steers it, and RT or A explodes it. With One button, L or R does both.", false, PH, "");
         add("controls.cannon_assist", CONTROLS, "", "Cannon aim assist", TOGGLE,
                 "On the train or at sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the "
                         + "shot goes to it. (At sea: USA release.)");
@@ -371,8 +420,9 @@ final class MenuRows {
                 "Each pipe has its own button, shown on the pipes.", false, ST, "");
         add("controls.item_hold", ACCESSIBILITY, "", "Item ready (L / R)", CHOICE,
                 "Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.");
-        add("display.hd_text", ACCESSIBILITY, "TEXT AND HINTS", "HD text", TOGGLE,
-                "The game's dialogue drawn as sharp, smooth text at your screen's resolution.");
+        add("display.hd_text", ACCESSIBILITY, MAIN, "TEXT AND HINTS", "HD text and menus", TOGGLE,
+                "The game's dialogue as sharp, smooth text. With the OpenGL renderer, also hearts, icons, the menu bar "
+                        + "and title cards.", false, BOTH_GAMES, "BETA");
         add("display.subtitles", ACCESSIBILITY, "", "Subtitles (top screen text)", TOGGLE,
                 "While the top screen is hidden, its dialogue is shown on the touch screen as subtitles.");
         add("display.minimap_hints", ACCESSIBILITY, "", "Minimap hints", TOGGLE,
@@ -380,7 +430,7 @@ final class MenuRows {
                         + "still works.");
         add("display.vehicle_hints", ACCESSIBILITY, "", "Ship and train hints", TOGGLE,
                 "With a controller, your buttons beside the ship's and the train's own controls: the lever, Jump or the "
-                        + "whistle, Route and Menu.");
+                        + "whistle, Route and Menu. On foot, a line while a boomerang is aimed at targets.");
         add("controls.button_text", ACCESSIBILITY, "", "Button names in text", TOGGLE,
                 "With Button actions, the game's instructions for the stylus name the buttons that do it instead.");
         add("controls.button_icons", ACCESSIBILITY, "", "Button icons", TOGGLE,
@@ -458,6 +508,8 @@ final class MenuRows {
             {"controls.wheel_cycle", "PC only: a phone has a touchscreen, not a mouse wheel"},
             {"bind.pad.cursor", "PC only: as the Mouse cursor row"},
             {"bind.cursor", "PC only: as the Mouse cursor row"},
+            {"bind.pad.center", "PC only: as the Mouse cursor row"},
+            {"bind.center", "PC only: as the Mouse cursor row"},
             {"bind.item.", "PC only: keyboard item keys; a phone has no keyboard"},
             {"bind.pad.save", "PC only: the phone saves a state from its menu"},
             {"bind.pad.load", "PC only: the phone loads a state from its menu"},

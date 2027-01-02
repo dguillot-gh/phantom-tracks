@@ -9,10 +9,13 @@ static int fails = 0;
 using namespace ntr;
 
 int main() {
+    CHECK(vehicle_hints_lit(1.0f) && vehicle_hints_lit(0.8f) && !vehicle_hints_lit(0.5f) && !vehicle_hints_lit(0.0f));  // (a picture going dark)
     const std::string y = "Y", none;
     VehicleHintSpots s;
     s.add(y, 240, 183, 205, -1), s.add(none, 28, 183, 58, 1), s.add(y, 28, 183, 58, 1);
     CHECK(s.count == 2);  // (a control nothing is bound to has no name)
+
+    CHECK(!s.at[0].word && !s.at[1].word);  // (a name alone, where the game's own control says what it does)
 
     const Rect screen{0, 0, 1024, 768};  // 4 window pixels a DS pixel
     Rect r = vehicle_hint_rect(s.at[0], 60, screen, 0, nullptr, 0);

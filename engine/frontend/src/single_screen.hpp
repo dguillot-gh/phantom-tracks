@@ -274,6 +274,7 @@ struct SingleViews {
     Rect mini;            // Field: the minimap's place (the top screen's map), when mini_shown
     Rect mini_home;       // ...and the scene's own place for it, also when the player put it elsewhere
     bool mini_shown = false;
+    bool mini_under_item = false;  // ...it is under the equipped item (UnderItem): its key hints may go beside the item
     bool framed = false;  // the panes are framed (Map, Panels): the presenter draws a border round each
     bool touch_unseen = false;  // views.bottom is where touches go but is not drawn (Title: under the top screen)
     bool title_words = false;   // the title's prompt and copyright are lettered (Title only), at `words_y`
@@ -290,7 +291,8 @@ struct SingleViews {
 // the top-right corner is free and the minimap goes up. `map_left`: Spirit Tracks' train, whose gear lever and whistle
 // own the right edge: the minimap sits on the left, under the hearts.
 inline SingleViews compute_single_views(float win_w, float win_h, SingleScene scene, int wide_extra, int wide_layer,
-                                        bool map_allowed = true, bool at_sea = false, bool map_left = false) {
+                                        bool map_allowed = true, bool at_sea = false, bool map_left = false,
+                                        bool stretch = false) {
     SingleViews s;
     s.scene = scene;
     const float top_w = 256.0f + (wide_layer != 1 ? 2.0f * float(wide_extra) : 0.0f);
@@ -303,7 +305,7 @@ inline SingleViews compute_single_views(float win_w, float win_h, SingleScene sc
             s.picture = s.views.bottom;
             break;
         case SingleScene::Field: {
-            s.views = compute_views(win_w, win_h, Layout::Bottom, false, wide_extra, wide_layer);
+            s.views = compute_views(win_w, win_h, Layout::Bottom, stretch, wide_extra, wide_layer);
             s.picture = s.views.bottom;
             if (s.picture.h > 0) {  // (its place even when it is not shown: the key hints go beside it)
                 const Rect& p = s.picture;
@@ -377,7 +379,7 @@ inline SingleViews compute_single_views(float win_w, float win_h, SingleScene sc
         case SingleScene::Peek: {
             // (his big map, single.c minimap(big): 80% of the height, in the middle, over the darkened scene, which
             // goes on under it)
-            s.views = compute_views(win_w, win_h, Layout::Bottom, false, wide_extra, wide_layer);
+            s.views = compute_views(win_w, win_h, Layout::Bottom, stretch, wide_extra, wide_layer);
             s.picture = s.views.bottom;
             const float h = std::max(0.0f, std::min(win_h * 0.80f, win_w * 0.94f / kSingleMapAspect));
             const float w = h * kSingleMapAspect;
@@ -485,8 +487,12 @@ public:
     enum Over { Clear, Under, Aside };
     static constexpr float kFull = 235.0f / 256.0f, kUnder = 0.18f, kEase = 0.18f;
     float frame(Over over) {
+        const float k = frame(over == Aside ? 0.0f : over == Under ? kUnder : 1.0f);
         aside_ = over == Aside;
-        const float want = over == Aside ? 0.0f : over == Under ? kUnder : 1.0f;
+        return k;
+    }
+    float frame(float want) {  // (0..1: as strongly as this; a faint map is still the map's to press)
+        aside_ = false;
         now_ += (want - now_) * kEase;
         if (std::abs(want - now_) < 0.01f) now_ = want;
         return now_ * kFull;
@@ -628,6 +634,61 @@ private:
     int count_ = 0;
 };
 
+// Spirit Tracks: the minimap's own place in the field is moved down just under the equipped item's picture, its count and
+// "Put Away" (`item`, from CornerItem; empty: the place stays), and slides there as the item is taken out or put away.
+// `pads`: the phone's own buttons as shown (window pixels). Where they would be on it down there it goes to the left of the
+// item instead, clear of them, if there is room. Not for a minimap the player put elsewhere.
+class UnderItem {
+public:
+    static constexpr float kEase = 0.35f;  // (of the way, a game frame)
+    void reset() { *this = {}; }
+    void place(SingleViews& s, const Rect& item, const std::vector<Rect>& pads, bool game_frame) {
+        const Rect& p = s.picture;
+        if (s.scene != SingleScene::Field || s.mini.w <= 0 || p.h <= 0) return reset();
+        bool under = false;
+        const Rect to = target(s, item, pads, under);
+        const float dx = (to.x - s.mini.x) / p.h, dy = (to.y - s.mini.y) / p.h;
+        if (!s.mini_shown || !seen_) dx_ = dx, dy_ = dy;  // (not seen to slide when it comes back)
+        else if (game_frame) dx_ = ease(dx_, dx), dy_ = ease(dy_, dy);
+        seen_ = s.mini_shown;
+        s.mini.x += dx_ * p.h, s.mini.y += dy_ * p.h;
+        s.mini_under_item = under;
+    }
+
+private:
+    static float ease(float from, float to) { return std::abs(to - from) < 0.002f ? to : from + (to - from) * kEase; }
+    static bool meet(const Rect& a, const Rect& b) {
+        return a.w > 0 && b.w > 0 && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    }
+    static Rect target(const SingleViews& s, const Rect& item, const std::vector<Rect>& pads, bool& under) {
+        const Rect &own = s.mini, &p = s.picture;
+        const float gap = p.h * 0.015f;
+        if (item.w <= 0 || !meet(own, {item.x, item.y, item.w, item.h + gap})) return own;
+        Rect down = own;
+        down.y = std::min(item.y + item.h + gap, p.y + p.h - own.h - gap);
+        const auto on_pad = [&](const Rect& r) -> const Rect* {
+            for (const Rect& b : pads)
+                if (meet(r, b)) return &b;
+            return nullptr;
+        };
+        if (on_pad(down)) {
+            Rect beside = own;
+            beside.x = item.x - gap - own.w;
+            for (size_t i = 0; i <= pads.size(); i++) {
+                const Rect* const b = on_pad(beside);
+                if (!b && beside.x + beside.w / 2 > p.x + p.w / 2) return beside;
+                if (!b) break;
+                beside.x = b->x - gap - own.w;
+            }
+        }
+        under = true;
+        return down;
+    }
+
+    float dx_ = 0, dy_ = 0;
+    bool seen_ = false;
+};
+
 inline MiniHintRects place_mini_hints(const SingleViews& s, bool mini_on, float w_map, float w_hide, float h,
                                       const Rect& item = {}) {
     MiniHintRects r;
@@ -639,9 +700,14 @@ inline MiniHintRects place_mini_hints(const SingleViews& s, bool mini_on, float 
     float x;  // (the column's left edge, wmax wide)
     if (left) x = mini_on ? m.x + m.w + gap : p.x + corner;
     else x = mini_on ? m.x - gap - wmax : p.x + p.w - corner - wmax;
+    // (Moved down under the item: over the minimap, beside the item, once there is room; before that left of it, as high as
+    // without an item. Lower they are on Link in a 4:3 window.)
+    float y = mini_on && !left && s.mini_under_item ? s.mini_home.y : m.y;
+    const float over = m.y - 2 * (h + gap);
+    const bool beside_item = mini_on && !left && s.mini_under_item && item.w > 0 && over >= s.mini_home.y;
+    if (beside_item) x = item.x - gap - wmax, y = over;
     const float a = left ? x : x + wmax - w_map, b = left ? x : x + wmax - w_hide;
-    float y = m.y;
-    if (item.w > 0 && item.h > 0) {
+    if (!beside_item && item.w > 0 && item.h > 0) {
         const bool on_it = x < item.x + item.w && item.x < x + wmax && y < item.y + item.h && item.y < y + 2 * h + gap;
         if (on_it || (!mini_on && !left)) y = item.y + item.h + gap;
     }
@@ -882,6 +948,18 @@ private:
 inline bool one_camera_on(bool setting, bool boss_fight, bool dual_3d, bool gpu, bool both, bool two_displays,
                           bool halves, bool wide = true) {
     return setting && boss_fight && dual_3d && gpu && !both && !two_displays && !halves && wide;
+}
+// Two displays, 'Boss fights on two displays' = One picture: when a qualifying two-screen 3D scene is in play,
+// the main display shows both halves joined and wide (SingleScene::Stitched, unchanged halves — never enabling
+// ffcc_seam_k, which skips the other screen's 3D and would lose the touch screen's own picture on the second display)
+// while the second display is natively overridden to the touch screen (layer 1).
+inline bool dual_boss_on(bool setting, bool scene_in_play, bool dual_3d, bool gpu, bool two_displays) {
+    return setting && scene_in_play && dual_3d && gpu && two_displays;
+}
+// Which DS screen (0 top, 1 touch) the second display shows: `setting_layer` normally, overridden to touch (1)
+// during a dual-boss scene without modifying the player's second_shows preference.
+inline int dual_second_layer(int setting_layer, bool dual_boss_active) {
+    return dual_boss_active ? 1 : (setting_layer == 0 ? 0 : 1);
 }
 // Phantom Hourglass's two-screen scenes in play that are one camera's in the Single layout: all but the ones with a view
 // of their own (LinkFarore's single.c: Crayk's lair, whose top screen is Crayk's own eyes; fishing; the salvage arm)

@@ -95,6 +95,8 @@ std::vector<ntr::ObjRect> g_obj_visible[2];  // the sprites shown, by screen lay
 uint32_t g_obj_seq[2] = {0, 0};              // ... and their snapshot's number
 TextBox g_top_bubble{0, 0, 0, 0};            // the top screen's speech bubble, empty when none (top_speech_bubble)
 std::atomic<bool> g_leave_out{false};        // set_message_left_out
+std::atomic<bool> g_timer_off{false};        // set_map_timer_off
+sand_timer::Timer g_timer;                   // map_timer
 bool g_left_out_pending[2] = {};             // a message not drawn this frame, by 2D engine ...
 bool g_left_out = false;                     // ... and on the top screen as shown (message_left_out)
 
@@ -280,6 +282,11 @@ bool is_whitespace(uint16_t cp) {
     return cp == 0x0020u || cp == 0x00A0u || cp == 0x3000u;
 }
 
+// A title card ("Temple of the Ocean King", an island), by its size in characters, not the size of a speech or menu box.
+bool hd_card(NtrCpu* c, uint32_t canvas) {
+    return g_enabled.load(std::memory_order_relaxed) && ntr_rd32(c, canvas + 4u) == 32u && ntr_rd32(c, canvas + 8u) == 2u;
+}
+
 }  // namespace
 
 void set_text_release(bool europe) { g_oam_mgr = europe ? kOamMgrEurope : kOamMgrUsa; }
@@ -292,6 +299,7 @@ void set_hd_text_enabled(bool enabled, bool subtitles) {
 bool subtitles_recorded() {
     return g_subtitles.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed);
 }
+
 
 bool hd_text_enabled() {
     return g_enabled.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed);
@@ -414,7 +422,15 @@ void set_touch_objs(bool on) {
     if (g_objs_on.exchange(on) == on || on) return;
     std::lock_guard<std::mutex> lock(g_mutex);  // (off: nothing kept that a later look could take as now)
     g_obj_visible[0].clear(), g_obj_visible[1].clear();
+    g_timer = {};
 }
+
+sand_timer::Timer map_timer() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_timer;
+}
+
+void set_map_timer_off(bool off) { g_timer_off.store(off, std::memory_order_relaxed); }
 
 void touch_objs(int layer, std::vector<ntr::ObjRect>& out, uint32_t& seq) {
     out.clear();
@@ -508,13 +524,12 @@ extern "C" void ph_text_clear_area(NtrCpu* c) {
 // remain bit-identical to the original game).
 extern "C" int ph_text_draw_char(NtrCpu* c) {
     // (HD text off: the glyph is still recorded, for text_lines, and the DS draws it as ever)
-    const bool hd = ph::hd_text_enabled();
-
     const uint32_t pCC = c->r[0];
     const uint32_t pFont = c->r[1];
     const int32_t x = static_cast<int32_t>(c->r[2]);
     const int32_t y = static_cast<int32_t>(c->r[3]);
     const uint32_t cl = ntr_rd32(c, c->r[13] + 0u);
+    const bool hd = ph::hd_text_enabled() || ph::hd_card(c, pCC);
     const uint16_t ccode = ntr_rd16(c, c->r[13] + 4u);
     const uint32_t this_obj = pCC - 0x10u;
 
@@ -638,7 +653,8 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
             if (!found) lines.push_back({x0, y0, x1, y1});
         }
     }
-    const bool hd = ph::hd_text_enabled();  // (off: the DS drew the letters, not the icons)
+    const bool card = ph::hd_card(c, this_obj + 0x10u);
+    const bool hd = ph::hd_text_enabled() || card;  // (off: the DS drew the letters, not the icons)
     const bool subtitles = ph::subtitles_recorded();
 
     auto& dst = ph::g_pending[engine];
@@ -649,7 +665,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
         if (ds && !subtitles) continue;
         if (!hd && !ds && !ntr::icons::is_icon(g.codepoint)) continue;
         ph::PendingEntry e;
-        e.glyph.codepoint = g.codepoint;
+        e.glyph.codepoint = ds ? g.codepoint : ntr::hd_letter(g.codepoint);
         e.glyph.ds_x = float(screen_x + int32_t(g.x));
         e.glyph.ds_y = float(screen_y + int32_t(g.y));
         e.glyph.cell_h = float(g.cell_h);
@@ -663,6 +679,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
         e.glyph.box_x1 = float(screen_x + std::clamp(box_w, 0, 512));
         e.glyph.box_y1 = float(screen_y + std::clamp(box_h, 0, 384));
         e.glyph.ds_drawn = ds;
+        e.glyph.bold = card;
         e.pal_idx = pal_idx;
         // 2bpp NFTR: v=1..3 maps to palette cl + v - 1; solid fill (v=3) is (cl + 2) & 0xF.
         e.solid_color_idx = static_cast<uint8_t>((g.bpp >= 2 ? (g.color_idx + 2u) : g.color_idx) & 0xFu);
@@ -744,6 +761,28 @@ extern "C" void ph_text_oam_flush(NtrCpu* c) {
         else
             objs.clear();
         ph::g_obj_seq[layer]++;
+        if (layer == 0) {
+            static thread_local std::vector<ntr::ObjRect> objs0;
+            objs0.clear();
+            if (obj_on && !(bright_mode != 0 && bright_factor >= 16))
+                ntr::read_oam([c](uint32_t a) { const uint16_t v = ntr_rd16(c, a); return (a & 7u) ? v : ph::sand_timer::put_back(v); },
+                              engine == 0 ? 0x07000000u : 0x07000400u, objs0);
+            ph::g_timer = ph::sand_timer::read(objs0);
+        }
+    }
+    // The temple's timer taken off the map screen (set_map_timer_off): its sprites, in the manager's list for this flush.
+    if (!unshown && layer == 0 && ph::g_timer_off.load(std::memory_order_relaxed) && ph::g_timer.shown) {
+        static thread_local std::vector<ntr::ObjRect> objs0;
+        static thread_local std::vector<uint32_t> at;
+        static thread_local std::vector<size_t> parts;
+        objs0.clear(), at.clear();
+        for (uint32_t p = c->r[0]; p + 8 <= c->r[0] + ph::kOamMgrStep; p += 4) {
+            ntr::ObjRect o;
+            const uint16_t a0 = ntr_rd16(c, p);
+            if (ntr::obj_rect(a0, ntr_rd16(c, p + 2), ntr_rd16(c, p + 4), o)) objs0.push_back(o), at.push_back(p);
+        }
+        if (ph::sand_timer::read(objs0, &parts).shown)
+            for (const size_t i : parts) ntr_wr16(c, at[i], ph::sand_timer::take_off(objs0[i].a0));
     }
     // The top screen's speech bubble, from the same sprites: on the screen before its text box is known.
     if (!unshown && layer == 0) {

@@ -56,14 +56,21 @@ struct MenuState {
     int glow = 0;              // Glow / bloom (OpenGL renderer): 0 Off, 1 Soft, 2 Strong
     int screen_filter = 0;     // Post-processing screen filter (ScreenFilter, screen_filter.hpp): 0 None..10 DsColour
     int filter_strength = 100; // Screen filter strength percent: 0..100 (default 100)
+    int upscaler = 0;          // Spatial upscaler (Upscaler, upscaler.hpp): 0 Off, 1 FSR, 2 GSR
+    int upscaler_sharpness = 50; // Upscaler sharpness percent: 0..100 (default 50)
     int master_volume = 100;   // Master audio volume percent: 0..100 (default 100)
     int music_volume = 100, sfx_volume = 100, beep_volume = 100;  // the same for songs, effects, the low health beep
     bool mute_background = false;  // no sound while another program has the keyboard
+    int audio_mode = 0;        // Enhanced audio: 0 Off, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1
+    int audio_quality = 0;     // ...its rate: 0 48 kHz, 1 96 kHz
+    int music = 0;             // 0 the game's, 1 enhanced, 2 the player's own files
+    int music_made = 0, music_all = 0;  // the enhanced songs: how many are there
     bool compute = false;      // with gpu: the compute-shader renderer (texture filtering is unavailable)
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
-    int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
+    int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 at that hour
+    int clock_days = 0;        // that many days after today (with an hour only; Real: 0)
     bool europe = false;       // a Europe ROM (AZEP, BKIP): also carries German and Italian
-    bool hd_text = false;      // HD vector dialogue text (RocknRoll One TrueType font)
+    bool hd_text = false;      // the dialogue in a vector font; GPU renderers: hearts, icons, menu bars and title cards as our own drawings
     int mouse = 0;             // where the mouse may go during play (MouseFrame): 0 free, 1 while drawing, 2 on screen
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     int autosave = kAutosaveDefault;  // minutes of play between autosaves (kAutosaveMinutes; 0: off)
@@ -76,6 +83,7 @@ struct MenuState {
     bool minimap = true;       // the screen not shown, small in a corner (minimap.hpp); its row also opens its edit mode
     bool minimap_hints = true; // the hints beside it in Single ("Map", "Hide")
     bool vehicle_hints = true; // the buttons' names beside the ship's or the train's controls
+    bool trophy_popups = true; // the banner as an achievement is unlocked (Phantom Hourglass)
     bool vehicle_reset = false;  // "Reset all buttons and keys" chosen: the train's or the ship's own (vehicle_binds.hpp) too
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (Controls: Gamepad buttons, Keyboard keys)
     // The controller in use: its face buttons' own letters (bottom, right, left, top; SDL_GamepadButtonLabel: 1 A, 2 B,
@@ -96,6 +104,7 @@ struct MenuState {
     bool auto_duet = false;    // Spirit Tracks: the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
     bool auto_blow = true;     // Spirit Tracks: holding the flute's pipes blows by itself (st_hooks.hpp; no microphone)
     int flute_song = 0;        // Spirit Tracks: the song the "Play a song" row plays (FluteSong: while the flute is out)
+    int train_speed = 0;       // Spirit Tracks: Train speed, 0 Normal, 1 1.5x, 2 2x (st_train.hpp)
     int boat = 1;              // Phantom Hourglass: the ship's controls (ph_boat.hpp), bits: 1 on
     // Phantom Hourglass's options (all Off / Normal at first; the USA release's addresses for sailing speed, the free
     // camera and the action prompt: ph_assist.hpp, ph_freecam.hpp, ph_prompt.hpp):
@@ -122,10 +131,11 @@ struct MenuState {
     // (phantom_control.hpp); zelda_ok: the USA release (else the row is greyed and stays on Drawn path).
     int zelda_move = 0;
     bool zelda_ok = false;
-    int aim_mode = 0;  // Item aiming: 0 Item-aware (item_aim.hpp), 1 the Classic pointer for items too
+    int aim_mode = 0;  // Item aiming: 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp), 3 One button (one_button.hpp)
     int aim_speed = 2;  // Aim speed: 0..4 (the stick drawing a path or moving the reticle; item_aim.hpp)
     int item_hold = 0;  // Item hold: 0 Hold (L / R held), 1 Toggle (a press holds the item ready until the next)
-    bool lock_on = false;     // Phantom Hourglass: LT held keeps Link facing an enemy (ph_lock.hpp)
+    int bombchu_mode = 0;  // Bombchu (Phantom Hourglass): 0 Draw a route, 1 Drive it
+    bool lock_on = false;     // LT held keeps Link facing an enemy (ph_lock.hpp, st_lock.hpp)
     bool quick_cycle = true;  // D-pad Left/Right quick-cycle through unlocked items on foot (quick_wheel.hpp)
     int wheel_cycle = 0;      // Mouse wheel picks items on foot: 0 Off, 1 On, 2 Reversed (quick_wheel.hpp)
     bool rom_patched = false;  // a patched ROM whose own code plays Link (Button actions off; not one they take over from)
@@ -138,10 +148,18 @@ struct MenuState {
     std::string build;         // the build's label ("v0.4.2 (abc1234)"; "" unknown)
     std::string rom_name;      // the ROM in use ("USA (AZEE)")
     int latest_slot = 0;       // States: the slot saved last, by its file (1-12, 0: none; slot_time has no year)
+    int link_clothes = 0;      // Link's clothes (OpenGL and Compute): 0 Original, 1 Red, 2 Blue, 3 Purple (ST only)
+    bool link_clothes_ok = true;  // the ROM had the costume textures (false: row greyed out)
+    // Spirit Tracks: Link's outfit (st_outfit.hpp): 0 As in the story, 1 Green clothes, 2 Engineer's uniform.
+    // link_outfit_ok: release has verified HasRecruitUniform() addresses (else greyed out).
+    int link_outfit = 0;
+    bool link_outfit_ok = false;
+    bool stretch = false;      // stretch the picture to fill the whole window instead of keeping its shape
     bool flute_buttons = false;    // Per-pipe flute buttons & prompts (Off by default)
     bool flute_buttons_ok = true;  // False on releases without flute hooks (greys out the row)
     int text_speed = 0;        // Text speed: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
     bool dizziness = true;     // Dizziness: rolls or spins in a row leave Link dazed, as on the DS
+    bool hero_mode = false;    // Hero Mode (PH): double damage to Link, no recovery-heart world drops
     bool cannon_assist = false;  // Cannon aim assist (cannon_aim.hpp)
 };
 
@@ -200,11 +218,11 @@ enum class Kept { Settings, Session, Nothing, OwnFile };
 
 // The stable ids of the rows (never an index: rows come and go with the game and the device).
 enum MenuRowId {
-    kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
+    kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowClockNext, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
     kRowAutoDuet, kRowAutoBlow, kRowFluteButtons, kRowFluteSong, kRowLid,
-    kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapHints, kRowVehicleHints, kRowMinimapEdit, kRowFps,
+    kRowScreen, kRowFullscreen, kRowStretch, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapHints, kRowVehicleHints, kRowMinimapEdit, kRowFps, kRowTrophyPopups,
     kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof, kRowRtLight, kRowContactShadows, kRowGlow,
-    kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowVirtualStylus, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowItemHold, kRowCannonAssist,
+    kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowVirtualStylus, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowBombchuMode, kRowItemHold, kRowItemReady, kRowCannonAssist,
     kRowPadLayout, kRowPadPage, kRowKeyLayout, kRowKeyPage, kRowBindReset,
     kRowPadBind0, kRowPadBindLast = kRowPadBind0 + kPadSlots - 1, kRowPadReset,
     kRowKeyBind0, kRowKeyBindLast = kRowKeyBind0 + kDsButtons - 1, kRowKeyBlow, kRowKeyLid, kRowKeyReset,
@@ -213,17 +231,21 @@ enum MenuRowId {
     kRowSailSpeed, kRowSeaCam, kRowFreeSailing, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowVsync, kRowAutosave,
-    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset, kRowTextSpeed, kRowDizziness, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
+    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowUpscaler, kRowUpscalerSharpness, kRowLinkOutfit, kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset, kRowTextSpeed, kRowDizziness, kRowHeroMode, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
     kRowSailingCalls,
-    kRowMouseCursor, kRowKeyCursor,
+    kRowMouseCursor, kRowKeyCursor, kRowKeyCenter,
     kRowWheelCycle,
     kRowKeyItem0, kRowKeyItemLast = kRowKeyItem0 + kMaxItemKeys - 1,
+    kRowAudioMode, kRowAudioQuality, kRowMusic,
+    kRowLinkClothes,
+    kRowTrainSpeed,
     kMenuRowCount
 };
 
 // A gamepad binding row's capture number (menu_detail.hpp's capture_of): the DS button, or kCapturePort on for the
 // screen swap and the blow (button_map.hpp's PadSlot; the numbers between are keys of the keyboard page).
-constexpr int kCapturePort = kDsButtons + 4 + kMaxItemKeys;
+constexpr int kCaptureCenter = kDsButtons + 4 + kMaxItemKeys;  // (the keyboard page's Recenter mouse)
+constexpr int kCapturePort = kCaptureCenter + 1;
 constexpr int pad_capture(int slot) { return slot < kDsButtons ? slot : slot - kDsButtons + kCapturePort; }
 
 struct MenuRow {
@@ -239,7 +261,7 @@ struct MenuRow {
     std::vector<bool> enabled;  // per choice
     std::string value;          // Info: the read-out; Capture: what it is bound to; Stepper: the pick
     std::string verb;           // Action / Stepper / Page: what A does ("Resume", "Load", "Open")
-    std::string badge;          // "RESTART", "TEST", "SESSION", "PC" ("" : none)
+    std::string badge;          // "RESTART", "TEST", "SESSION", "BETA", "PC" ("" : none)
     Applies applies = Applies::AtOnce;
     Kept kept = Kept::Settings;
     bool danger = false;        // drawn in red (and it has a question, below)

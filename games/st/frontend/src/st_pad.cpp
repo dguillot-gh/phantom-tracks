@@ -33,6 +33,8 @@
 #include <utility>
 
 #include "act_commit.hpp"
+#include "st_outfit.hpp"
+#include "st_train.hpp"
 #include "corner_hop.hpp"
 #include "st_prompt.hpp"
 #include "ntr/runtime.hpp"
@@ -65,6 +67,17 @@ float g_act_look = 0;      // ... and the way it was pushed, in the world (radia
 float g_act_way_x = 0, g_act_way_y = 0;  // ... and on the screen, for a throw
 bool g_act_press = false;  // ... and A is still down from it
 uint32_t g_act_drop = 0;   // ... or what he carries: the button that throws it (A) or puts it down (B); 0: neither
+
+// Lock-on: the way to the enemy (a world angle), how far, whether he looks there; and the way he walks meanwhile (-1: none).
+bool g_locked = false, g_lock_face = false;
+uint32_t g_lock_angle = 0;
+float g_lock_far = 0;
+int g_walk_angle = -1;
+uint32_t g_touch = 0;                    // the touch movement's object, whose angles a stroke goes by
+constexpr float kLockThrow = 7.0f;       // units: what he carries is thrown at it from this near
+constexpr uint64_t kLockStroke = 12;     // frames of a stroke that go at it
+constexpr uint64_t kLockTurn = 4;        // and that he is turned to it (the field may update every second frame)
+constexpr uint32_t kLockPace = 0x70000;  // the jog (112 pixels, st_stick.cpp)
 
 ntr::CornerHop g_corner;  // the direction keys at the corner of a ledge
 
@@ -124,10 +137,11 @@ uint32_t camera_yaw(NtrCpu* c, uint32_t camera) {
 }
 
 bool g_carrying = false;  // Link carries something (A and B are then a_tap's)
-// A heading in the world as the screen shows it, as the patch's offsets read it (the camera's yaw added); the free
-// camera's turn, which that yaw has in it (st_freecam_angle), comes off instead.
+// A heading in the world as the screen shows it: less the camera's yaw, which has the free camera's turn in it
+// (st_freecam_angle); st_pad_move below goes the other way. (The patch's offsets add the yaw: wrong wherever the game turns
+// the camera itself, as in Stagnox's room.)
 uint32_t screen_heading(NtrCpu* c, uint32_t camera, uint32_t heading) {
-    return camera_yaw(c, camera) - 2 * st::freecam::turn_of(camera) + heading;
+    return heading - camera_yaw(c, camera);
 }
 
 // The microphone `mic` (byte +4: marked running; +0x1C: it loops) sampled again, as the game itself starts it: the function
@@ -152,6 +166,7 @@ thread_local bool inside = false;
 
 std::atomic<bool> g_active{true};  // Button actions on (st::set_pad_active)
 std::atomic<bool> g_play{true};    // the Button actions setting itself (st::set_pad_play; the pointer aside)
+std::atomic<int> g_train_speed{0};  // the Train speed setting: 0 Normal, 1 1.5x, 2 2x (-1: hands off)
 std::atomic<bool> g_patched{false};  // the game was built from a D-pad patched ROM (st::set_pad_patched)
 // Button actions take over from the patch's code at its places (a patched build, the setting on): the clean code runs.
 bool take_over() { return g_patched && g_play; }
@@ -163,7 +178,18 @@ bool g_debug = std::getenv("ST_PAD_DEBUG") != nullptr;  // (the pad's debug log)
 namespace st {
 void set_pad_active(bool on) { g_active = on; }
 void set_pad_play(bool on) { g_play = on; }
+void set_train_speed(int setting) { g_train_speed = setting; }
 void set_pad_patched(bool on) { g_patched = on; }
+void set_lock(const Locked* to) {
+    g_locked = to != nullptr;
+    if (!to) return;
+    g_lock_angle = uint32_t(int32_t(std::lround(to->angle * (65536.0 / 6.283185307179586)))) & 0xFFFFu;
+    g_lock_far = to->distance, g_lock_face = to->face;
+}
+uint32_t lock_pace(uint32_t distance, uint32_t angle) {
+    if (!g_locked || !g_active) return distance;
+    return std::abs(int(int16_t(uint16_t(angle - g_lock_angle)))) > 0x1800 ? std::min(distance, kLockPace) : distance;
+}
 void set_buttons(uint32_t held, uint32_t pressed) {
     g_frame++;
     g_held = held | stick_held();  // (the stick pushed is a direction held, as the D-pad's nearest of eight ways)
@@ -199,13 +225,65 @@ bool link_free_frame() {
     if (v > 0) g_free = v - 1;
     return v > 0;
 }
+uint32_t lock_way(uint32_t angle) {
+    return g_locked && g_active && g_slash_frame && g_frame - g_slash_frame <= kLockStroke ? g_lock_angle : angle;
+}
 }  // namespace st
 
 // Overlay 17 func_ov017_020be44c (UnkStruct_027e0ce0_40_Base_14: the touch movement; r2 = whether the player controls
 // Link now), `before`. func_ov017_020bcde8 calls it every field update, with false while a conversation, an event or a
 // pause holds Link; it is not called at all on the game's other screens. A few frames' grace: the field may update
 // every second frame.
-extern "C" void st_pad_field(NtrCpu* c) { g_free = (c->r[2] & 0xFF) != 0 ? 3 : 0; }
+extern "C" void st_pad_field(NtrCpu* c) {
+    g_free = (c->r[2] & 0xFF) != 0 ? 3 : 0;
+    if (g_free) st::outfit::update(c);  // (a new outfit goes on here)
+}
+
+// Overlay 17 func_ov017_020bd788 (PlayerLinkActor: Link's own update), before and after it. Locked on, he looks at the enemy
+// once it is done; the way he walks is kept, and his again for the next one, where the game turns him from it. Only in the
+// state he stands and walks in: a roll, a stroke, a blow or a talk has its own way.
+namespace {
+uint32_t link_angle_at(NtrCpu* c) {  // (his world angle, as st_prompt.cpp's link_world finds it; 0: no Link, or a scene has him)
+    const auto ram = [](uint32_t a) { return (a >= 0x02000000 && a < 0x02400000) || (a >= 0x027E0000 && a < 0x027E4000); };
+    const uint32_t m = ntr_rd32(c, 0x027E0CE0);
+    if (!ram(m) || ram(ntr_rd32(c, m + 0x3C))) return 0;
+    const uint32_t l = ntr_rd32(c, m + 0x40), p = ram(l) ? ntr_rd32(c, l + 0x32C) : 0;
+    return ram(p) ? p + 0x30 : 0;
+}
+bool link_walks(NtrCpu* c) {
+    const auto ram = [](uint32_t a) { return (a >= 0x02000000 && a < 0x02400000) || (a >= 0x027E0000 && a < 0x027E4000); };
+    const uint32_t holder = ntr_rd32(c, st::kPlayerLink), a0 = ram(holder) ? ntr_rd32(c, holder + 4) : 0;
+    const uint32_t state = ram(a0) ? ntr_rd32(c, a0 + 0x80) : 0;
+    return ram(state) && ntr_rd32(c, state) == st::addresses().link_walk_state;
+}
+}  // namespace
+extern "C" void st_pad_face_pre(NtrCpu* c) {
+    if (g_walk_angle >= 0 && (g_held & kDirs) && link_walks(c))
+        if (const uint32_t at = link_angle_at(c)) ntr_wr16(c, at, uint32_t(g_walk_angle));
+    g_walk_angle = -1;
+}
+extern "C" void st_pad_face_post(NtrCpu* c, const uint32_t*) {
+    if (!g_active || !g_locked || !g_lock_face || g_act.on() || g_free <= 0) return;
+    const uint32_t at = link_angle_at(c);
+    if (!at) return;
+    if (g_slash_frame && g_frame - g_slash_frame <= kLockTurn) {  // (a stroke to the side turns him 30 degrees past its way: at the enemy)
+        ntr_wr16(c, at, g_lock_angle);
+        return;
+    }
+    if (!link_walks(c)) return;
+    g_walk_angle = int(ntr_rd16(c, at));
+    ntr_wr16(c, at, g_lock_angle);
+}
+
+namespace {
+// The camera for the action prompt and Zelda's path. While she has a path on the floor none is left in NNS_G3dGlb in the
+// castle's halls and much of the Tower: then the view is the one of `view`, the game's camera object.
+void note_camera(NtrCpu* c, uint32_t view) {
+    const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
+    st::prompt::Matrices drawn;
+    st::prompt::camera().note(peek, st::prompt::read_glb(peek, drawn) ? 0 : view);
+}
+}  // namespace
 
 // Overlay 0 0x02096AD4 (UnkStruct_027e0ce0_40_Base_14::func_ov000_02096af4: Link stops), `instead`. Called by the
 // touch movement (func_ov017_020be44c) when no stylus is down, where the patch calls its 0x02044B28 instead: the stick
@@ -213,8 +291,9 @@ extern "C" void st_pad_field(NtrCpu* c) { g_free = (c->r[2] & 0xFF) != 0 ? 3 : 0
 extern "C" int st_pad_move(NtrCpu* c) {
     if (c->r[14] != st::addresses().pad_move_ret) return 0;
     // (Link's control runs: the camera it sees is the game's own, for the action prompt - st_prompt.hpp. Only looks.)
-    st::prompt::camera().note([c](uint32_t a) { return ntr_rd32(c, a); });
+    note_camera(c, c->r[8]);
     st::freecam::note_play_camera(c->r[8]);  // (the camera Link's movement goes by: the free camera turns this one)
+    g_touch = c->r[4];
     if (st_stick_move(c)) return g_corner.stop(), g_act.walked(g_frame), 1;
     if (!g_active) return g_corner.stop(), 0;
     const uint32_t h = g_held;
@@ -232,8 +311,8 @@ extern "C" int st_pad_move(NtrCpu* c) {
     if (h & kY) g_corner.stop();
     else angle = uint32_t(g_corner.run(g_frame, int(angle), int32_t(ntr_rd32(c, c->r[5])), int32_t(ntr_rd32(c, c->r[5] + 8))));
     const uint32_t obj = c->r[4];  // (= r0)
-    ntr_wr32(c, obj + 0x3C, (h & kY) ? 0x60000u : 0x5F0000u);  // the stylus's distance: 96 (walk) or 1520 pixels
-    const uint32_t a = (camera_yaw(c, c->r[8]) + angle) & 0xFFFFu;
+    const uint32_t a = st::lock_way((camera_yaw(c, c->r[8]) + angle) & 0xFFFFu);
+    ntr_wr32(c, obj + 0x3C, st::lock_pace((h & kY) ? 0x60000u : 0x5F0000u, a));  // the stylus's distance: 96 (walk) or 1520 pixels
     ntr_wr16(c, obj + 0x44, a);
     ntr_wr16(c, obj + 0x40, 0);
     ntr_wr16(c, obj + 0x5C, 0);
@@ -264,7 +343,15 @@ extern "C" int st_pad_action(NtrCpu* c) {
         if (t > 0 && t <= u && u < t + 15) r = 1;
     }
     const bool early = g_kept_b && g_kept_b == g_pressed_at[1] && g_slash_frame && g_frame - g_slash_frame < kChain;
-    if (!g_carrying && !early && take(kSlash, kB)) c->r[4] = (g_held & kDirs) ? 3 : 2, g_slash_frame = g_frame, g_kept_b = 0;
+    if (!g_carrying && !early && take(kSlash, kB)) {
+        c->r[4] = (g_held & kDirs) ? 3 : 2, g_slash_frame = g_frame, g_kept_b = 0;
+        if (g_locked)  // (at it)
+            if (const uint32_t at = link_angle_at(c)) {
+                ntr_wr16(c, at, g_lock_angle), g_walk_angle = -1;
+                ntr_wr16(c, c->r[6], g_lock_angle);  // (func_ov000_02088910's own answer: the stroke's angle)
+                if ((g_held & kDirs) && g_touch) ntr_wr16(c, g_touch + 0x42, g_lock_angle), ntr_wr16(c, g_touch + 0x44, g_lock_angle), ntr_wr16(c, g_touch + 0x46, g_lock_angle);
+            }
+    }
     c->r[0] = r;
     return 1;
 }
@@ -293,6 +380,7 @@ extern "C" int st_pad_a_hold(NtrCpu* c) {
 namespace {
 int g_link_x = -1, g_link_y = -1;
 int g_facing = -1;  // the way he faces there (0 down the screen, 0x4000 right); -1 not known
+bool g_turned = false;  // the game itself has the camera turned (the free camera's turn not counted)
 
 // A: whom it is for - the nearest actor whose edge is this close to Link, this near the way he faces (as Phantom
 // Hourglass: 5 units, Link walks over to them as after a stylus tap, and within 60 degrees of his facing).
@@ -388,6 +476,7 @@ bool link_facing(float& x, float& y) {
     x = float(std::sin(r)), y = float(std::cos(r));
     return true;
 }
+bool camera_turned() { return g_turned; }
 }  // namespace st
 
 // Overlay 17 0x020BE4E4 in func_ov017_020be44c (the touch movement; r0 = r8 = the camera, r4 = Link's touch control,
@@ -422,9 +511,12 @@ bool project_point(NtrCpu* c, uint32_t camera, const uint32_t (&saved)[16], uint
 }
 
 int a_tap(NtrCpu* c) {
-    if (!g_play) return 0;
-    const uint32_t p = kA;  // (the pressed buttons, as the patch passes them on)
     const uint32_t camera = c->r[0], touch = c->r[4];
+    st::prompt::aim_camera().note([c](uint32_t a) { return ntr_rd32(c, a); }, camera);
+    st::prompt::Matrices drawn;  // (...and the other one, where Link's walk may rest: every field update, if none was left)
+    if (!st::prompt::read_glb([c](uint32_t a) { return ntr_rd32(c, a); }, drawn)) note_camera(c, camera);
+    if (!g_play) return 0;  // (the cameras: with Button actions off too)
+    const uint32_t p = kA;  // (the pressed buttons, as the patch passes them on)
     uint32_t saved[16];
     std::memcpy(saved, c->r, sizeof saved);
     // Link on the touch screen, every field update (where an item's pointer starts, st::link_on_screen): the game's
@@ -438,6 +530,7 @@ int a_tap(NtrCpu* c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) g_link_x = x, g_link_y = y;
     // (his heading as the screen shows it, as the patch's offsets below read it: the item-aware aiming's default aim)
     g_facing = int(screen_heading(c, camera, ntr_rd16(c, touch + 0x44)) & 0xFFFFu);
+    g_turned = std::abs(int(int16_t(ntr_rd16(c, touch + 0x44) - uint32_t(g_facing) - st::freecam::turn_of(camera)))) > 0x400;  // (about 6 degrees)
     if (!g_active) return 0;
     const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
     const auto world = [&](uint32_t at) { return float(int32_t(ntr_rd32(c, saved[5] + at))) / 4096.0f; };
@@ -464,7 +557,12 @@ int a_tap(NtrCpu* c) {
         const bool pushed = pad_way(g_held, wx, wy);
         if (!drop) return 0;
         take(drop == kA ? kTap : kSlash, drop);
-        if (!pushed) {
+        // (locked on: at the enemy, whichever way he walks; the Boss Key goes where he points)
+        const uint32_t profile = ntr_rd32(c, held + kActorProfile), kind = guest(profile) ? ntr_rd32(c, profile + 0x20) : 0;
+        if (g_locked && drop == kA && g_lock_far <= kLockThrow && kind != 0x4B455942) {  // ('KEYB')
+            const float a = float(int32_t(screen_heading(c, camera, g_lock_angle))) / kTurn;
+            wx = std::sin(a), wy = std::cos(a);
+        } else if (!pushed) {
             const auto [sx, sy] = facing_way();
             wx = sx, wy = sy;
         }
@@ -616,21 +714,12 @@ extern "C" int st_pad_by(NtrCpu* c) {
 }
 
 // Overlay 26 func_ov026_02102924 (r0 = a TrainSpeedPreset index; returns the preset: zeldaret/st
-// src/026_Train/code_02102924.cpp), `instead`. d0k3's QoL patch's train overdrive, done here: the Default preset's
-// speeds (each a target speed and its acceleration) as the buttons have them when the game asks for it - 2nd gear and
-// reverse 1.5 times the game's, L or R held a boost (1st and 2nd gear 4 times the game's 2nd, reverse 4 times its
-// reverse), and L + R together while boosting 8 times, until both are let go. After a boost the train coasts back
-// to its speed (the patch brakes it hard). With Button actions off the game's own values are put back.
+// src/026_Train/code_02102924.cpp), `instead`. d0k3's QoL patch's train overdrive, done here, and the "Train speed"
+// setting: the Default preset's speeds as the buttons and the setting have them when the game asks for it
+// (st::train::speeds). After a boost the train coasts back to its speed (the patch brakes it hard). With Button actions
+// off and the setting at Normal they are the game's own.
 namespace {
 constexpr uint32_t kL = 0x200, kR = 0x100;
-struct TrainSpeeds {
-    int32_t reverse, reverse_acc, slow, slow_acc, fast, fast_acc, decel;  // (+0x00 +0x04 +0x10 +0x14 +0x18 +0x1C +0x24)
-};
-constexpr TrainSpeeds kGame = {-143, 50, 115, 50, 193, 20, 12};     // the game's Default preset
-constexpr TrainSpeeds kTuned = {-215, 72, 115, 50, 289, 30, 18};    // without a boost
-constexpr TrainSpeeds kBoost = {-572, 100, 772, 80, 772, 80, 18};   // L or R held
-constexpr TrainSpeeds kBoost8 = {-572, 100, 772, 80, 1544, 160, 18};  // L + R, then either held
-bool g_train_set = false;   // the preset holds our values
 bool g_train_8 = false;     // the 8x boost is on
 }  // namespace
 
@@ -642,15 +731,13 @@ extern "C" int st_train_speed(NtrCpu* c) {
     inside = false;
     const uint32_t p = c->r[0];
     if (index != 0 || p - 0x02000000u >= 0x400000u) return 1;  // (the Default preset only, as the patch)
-    if (!g_play) {
-        if (!g_train_set) return 1;
-        g_train_set = false, g_train_8 = false;
-    }
+    const int setting = g_train_speed;
+    if (setting < 0) return 1;  // (a patched ROM: the patch's own)
     const uint32_t h = g_play ? g_held : 0;
-    const bool boost = (h & (kL | kR)) != 0;
     if ((h & (kL | kR)) == (kL | kR)) g_train_8 = true;
-    if (!boost) g_train_8 = false;
-    const TrainSpeeds& v = !g_play ? kGame : !boost ? kTuned : g_train_8 ? kBoost8 : kBoost;
+    if (!(h & (kL | kR))) g_train_8 = false;
+    using st::train::Boost;
+    const st::train::Speeds v = st::train::speeds(g_play, !(h & (kL | kR)) ? Boost::None : g_train_8 ? Boost::Both : Boost::One, setting);
     ntr_wr32(c, p + 0x00, uint32_t(v.reverse));
     ntr_wr32(c, p + 0x04, uint32_t(v.reverse_acc));
     ntr_wr32(c, p + 0x10, uint32_t(v.slow));
@@ -658,7 +745,7 @@ extern "C" int st_train_speed(NtrCpu* c) {
     ntr_wr32(c, p + 0x18, uint32_t(v.fast));
     ntr_wr32(c, p + 0x1C, uint32_t(v.fast_acc));
     ntr_wr32(c, p + 0x24, uint32_t(v.decel));
-    if (g_play) g_train_set = true;
+    ntr_wr32(c, p + 0x2C, uint32_t(v.emergency));
     return 1;
 }
 
@@ -712,16 +799,62 @@ extern "C" int st_pad_keys_left(NtrCpu* c) { return keys_test(c, 0x21, false, 0x
 // path is drawn (and her facing put back after).
 namespace {
 st::zelda::StepHold g_zelda_hold;
+
+// The floor under the pen of her path (Steer::floor), asked the way the DS's line asks for it (func_ov093_0216a184, which
+// draws it: BKIE addresses). Not below -2.4: 0 there, as it does.
+void zelda_floor(NtrCpu* c, st::zelda::Steer& s) {
+    auto& f = s.floor;
+    if (!s.on || !s.drawing || !f.ask) return;
+    constexpr uint32_t kRoom = 0x027E0C90, kInRoom = 0x01FFD118, kGround = 0x027E0CD8, kQuery = 0x021787AC;
+    const uint32_t g = ntr_rd32(c, kGround), map = g ? ntr_rd32(c, g + 0xC) : 0;
+    if (!map) return;
+    uint32_t saved[16];
+    std::memcpy(saved, c->r, sizeof saved);
+    c->r[13] -= 32;  // (the spot, a VecFx32, at sp; the question at sp + 16)
+    const uint32_t at = c->r[13], ask = at + 16;
+    const auto fx = [](float v) { return uint32_t(int32_t(std::lround(v * 4096.0f))); };
+    ntr_wr32(c, at, fx(f.x)), ntr_wr32(c, at + 4, fx(f.y)), ntr_wr32(c, at + 8, fx(f.z));
+    c->r[0] = kRoom, c->r[1] = at;
+    ntr_call(c, kInRoom);
+    f.inside = c->r[0] != 0;
+    if (f.inside) {
+        ntr_wr32(c, ask, kQuery), ntr_wr32(c, ask + 4, 1);
+        c->r[0] = map, c->r[1] = at, c->r[2] = 1, c->r[3] = ask;
+        ntr_call(c, ntr_rd32(c, ntr_rd32(c, map) + 0x28));
+        const int32_t h = int32_t(c->r[0]);
+        f.at = h < -0x2666 ? 0.0f : float(h) / 4096.0f;
+    } else {
+        f.at = f.y;
+    }
+    std::memcpy(c->r, saved, sizeof saved);
+    f.ask = false, f.got = true;
+}
 }
 extern "C" void st_zelda_step_pre(NtrCpu* c) {
     uint32_t r3 = c->r[3];
     g_zelda_hold = st::zelda::step_pre(guest_mem(c), st::zelda::steer(), c->r[1], c->r[2], r3);
+    zelda_floor(c, st::zelda::steer());
     c->r[3] = r3;
 }
 extern "C" void st_zelda_step_post(NtrCpu* c, const uint32_t*) {
     st::zelda::step_post(guest_mem(c), g_zelda_hold);
     g_zelda_hold = {};
 }
+// What her path sends her into from standing (BKIE ov093 0x02170520: 6 walking, 0x20 a Warp Phantom's eye, 0x24 a Wrecker
+// rolling up), `instead`. A Wrecker rolls on through the walk's hold above, so she stays standing till the path is drawn: what
+// the game itself answers while the stylus draws (+0x100).
+extern "C" int st_zelda_path_state(NtrCpu* c) {
+    st::zelda::Steer& s = st::zelda::steer();
+    if (!s.on || !s.drawing || st::zelda::kind(guest_mem(c)) != st::zelda::fcc('P', 'M', 'T', 'D')) return 0;
+    zelda_floor(c, s);  // (no step of hers to ask in)
+    const uint32_t her = ntr_rd32(c, c->r[0] + 0x20);
+    // Standing anew empties her path, unless she does not follow him (+0xE8 0) and +0xED, a count of frames she waits for, runs:
+    // 1 is over by her next step, so this is asked every frame.
+    ntr_wr8(c, her + 0xE8, 0), ntr_wr16(c, her + 0xEA, 0), ntr_wr8(c, her + 0xED, 1);
+    c->r[0] = 2;
+    return 1;
+}
+
 // func_ov093_0216b60c (the DS's path line on the floor) and func_ov093_021691e0 (its end marker), `instead`: not
 // drawn while the stick has her (the port fills her path itself).
 extern "C" int st_zelda_pathdraw(NtrCpu*) { return st::zelda::skip_path_line(st::zelda::steer()) ? 1 : 0; }

@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include "layout.hpp"
+
 namespace ntr::pad {
 
 extern std::atomic<uint32_t> held;  // DS buttons held on the pad (ntr::Key bits)
@@ -17,10 +19,19 @@ extern std::atomic<bool> blow_sample; // the Blow button: the microphone hears t
 extern std::atomic<bool> lid;       // the Lid button: the DS is closed
 extern std::atomic<int> show;       // a screen layout asked for (0 touch screen, 1 top screen, 2 both); -1: none
 extern std::atomic<int> smooth;     // the picture filter asked for (0 sharp pixels, 1 smooth); -1: none
+extern std::atomic<int> stretch;    // picture size asked for (0 Fit, 1 Stretch); -1: none
 extern std::atomic<int> screen_filter;    // post-processing ScreenFilter (0 None..10 DsColour); -1: none
 extern std::atomic<int> filter_strength;  // filter strength 0..100%; -1: none
+extern std::atomic<int> upscaler;         // spatial Upscaler (0 Off, 1 FSR, 2 GSR); -1: none
+extern std::atomic<int> upscaler_sharpness; // upscaler sharpness 0..100%; -1: none
+extern std::atomic<int> link_outfit;      // Spirit Tracks: Link's outfit (0 story, 1 green, 2 uniform); -1: no change
+extern std::atomic<bool> link_outfit_ok;  // Spirit Tracks: release has verified HasRecruitUniform() addresses
 extern std::atomic<int> mix_volumes;      // music, effects << 8, low health beep << 16, each 0..100%; -1: none
 extern std::atomic<int> master_volume;    // master volume 0..100%; -1: none
+extern std::atomic<int> audio_mode;       // enhanced audio: 0 Off, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1; -1: none
+extern std::atomic<int> audio_quality;    // ...its rate: 0 48 kHz, 1 96 kHz; -1: none
+extern std::atomic<int> music;            // 0 the game's, 1 enhanced, 2 the player's files; -1: none
+extern std::atomic<int> music_made, music_all;  // how many of the enhanced songs are there
 extern std::atomic<bool> fps;       // the FPS counter is shown
 extern std::atomic<int> fps_corner; // where, on the picture: 0 top left, 1 top right, 2 bottom left, 3 bottom right
 extern std::atomic<int> game_fps10; // the game's frames per second over the last second, x10 (for the menu)
@@ -36,6 +47,8 @@ extern std::atomic<bool> resume_done;     // the resume state asked for is writt
 extern std::atomic<int> stick_x, stick_y;  // the on-screen analog stick, -1000..1000 (y down); 0, 0 at rest
 extern std::atomic<int> stick_mode;        // the analog stick moves Link (1) or the D-pad does (0); -1: no change
 extern std::atomic<int> textures;          // 3D texture filter (0 off, 1 smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x); -1: no change
+extern std::atomic<int> link_clothes;      // Link's clothes (0 original, 1 red, 2 blue, 3 purple); -1: no change
+extern std::atomic<bool> link_clothes_ok;  // the ROM had the costume textures (published at startup for Android menu)
 extern std::atomic<int> compute;           // the compute renderer asked for (1) or the OpenGL one (0); -1: no change
 extern std::atomic<bool> compute_failed;   // the compute renderer cannot run on this phone (the OpenGL one does)
 extern std::atomic<int> interpolate;       // the 3D at 60 fps asked for (1 on, 0 off); -1: no change
@@ -55,29 +68,34 @@ extern std::atomic<int> minimap;           // the phone's Minimap switch, for th
 extern std::atomic<int> minimap_told;      // ...and back: switched in the picture ("Hide"), for the phone's menu; -1: nothing new
 extern std::atomic<int> minimap_hints;     // the hints beside the Single minimap (0 off, 1 on); -1: no change
 extern std::atomic<int> vehicle_hints;     // the buttons' names on the ship and the train (0 off, 1 on); -1: no change
+extern std::atomic<int> trophy_popups;     // the banner as an achievement is unlocked (0 off, 1 on); -1: no change
 extern std::atomic<int> one_camera;        // boss fights over both screens (0 two halves, 1 one camera); -1: no change
 extern std::atomic<int> single_one_camera; // ...every such scene in the Single layout
+extern std::atomic<int> dual_boss;         // two displays: boss fights / two-screen scenes (0 Separate, 1 One picture); -1: no change
 extern std::atomic<int> pad_mode;          // the controls (0 Auto, 1 Controller, 2 Touch); -1: no change
 extern std::atomic<int> train_opts;        // Spirit Tracks' Train controls (bits: 1 on, 2 reverse detent, 4 queued switches), or Phantom Hourglass's Ship controls (bit 1 on); -1: no change
 extern std::atomic<int> pad_play;          // Button actions (0 off, 1 on); -1: no change
 // The vehicle controls on the touch screen (touch_zones.hpp). The game sets the mode (ntr::VehicleMode, 0 none) every
 // frame; DsPad.java asks for it (nativeVehicleMode) and steps aside while it is set, so every finger is the game's.
 extern std::atomic<int> vehicle_mode;
-extern std::atomic<bool> ship_left;       // Phantom Hourglass's lever is at the left edge (its Hand Setting: Left-handed)
+extern std::atomic<bool> ship_left;       // Phantom Hourglass's lever is at the left edge (its Hand Setting: Left-handed); Spirit Tracks' too
 extern std::atomic<int> vehicle_scale;    // the drawn controls' size, percent (100 normal)
 extern std::atomic<int> vehicle_opacity;  // and how solid, percent
 extern std::atomic<int> vehicle_flags;    // bits: 1 the touch zones on, 2 classic stylus, 4 the throttle on the left (3: no drawn train controls)
 extern std::atomic<bool> vehicle_zones_on;  // the zones are actually up (DsPad follows this, not mode alone)
-extern std::atomic<int> aim_mode;  // Item aiming (0 Item-aware, 1 Classic pointer); -1: no change
+extern std::atomic<int> aim_mode;  // Item aiming (0 Item-aware, 1 Classic pointer, 2 Targets, 3 One button); -1: no change
 extern std::atomic<int> aim_speed;  // Aim speed (0..4); -1: no change
 extern std::atomic<int> item_hold;  // Item hold (0 Hold, 1 Toggle); -1: no change
+extern std::atomic<int> bombchu_mode;  // Bombchu (Phantom Hourglass: 0 Draw a route, 1 Drive it); -1: no change
 extern std::atomic<int> text_speed;  // Text speed (0 as on the DS, 1 Fast, 2 Faster); -1: no change
 extern std::atomic<int> dizziness;   // Dizziness (0 off, 1 as on the DS); -1: no change
+extern std::atomic<int> hero_mode;   // Hero Mode (0 off, 1 on); -1: no change
 extern std::atomic<int> cannon_assist;  // Cannon aim assist (0 / 1); -1: no change
-extern std::atomic<int> lock_on;      // Lock-on (Phantom Hourglass; 0 off, 1 on); -1: no change
+extern std::atomic<int> lock_on;      // Lock-on (0 off, 1 on); -1: no change
 extern std::atomic<int> quick_cycle;  // D-pad quick-cycle (0 off, 1 on); -1: no change
 // Phantom Hourglass Phase 0 enhancement settings (-1: no change):
 extern std::atomic<int> sail_speed;      // 0 Normal, 1 1.5x, 2 2x
+extern std::atomic<int> train_speed;     // ...and Spirit Tracks' train
 extern std::atomic<int> sea_cam_invert;  // 0 off, 1 on
 extern std::atomic<int> fishing_assist;  // 0 off, 1 on
 extern std::atomic<int> auto_hourglass;  // 0 off, 1 on
@@ -104,6 +122,7 @@ extern std::atomic<int> start_hold;     // Hold Start for menu (0 off, 1 on); -1
 extern std::atomic<bool> menu_chord;     // Android's menu took Select + Start: neither is the game's (menu_chord.hpp)
 extern std::atomic<bool> start_menu_request;  // StartHold (start_hold.hpp) asked Android to open the menu
 extern std::atomic<int> clock_hour;     // DS clock (-1 Real, 0..23 hour); -3: no change
+extern std::atomic<int> clock_days;     // and its days after today, set before the hour
 // The game waits between frames while this is set: the menu is open with Pause in this menu on (the phone's menu sets
 // it through android_bridge.cpp; the PC's, the game's main thread).
 extern std::atomic<bool> menu_hold;
@@ -132,6 +151,9 @@ extern std::atomic<int> top_clear;   // ...and those of the row along the top, a
 extern std::atomic<int> map_dy;      // the minimap is drawn this far up from its place (pixels): a text box is under it
 // The game's own file list as drawn in the Single layout (window pixels; w 0: not up): DsPad's buttons over it step aside.
 extern std::atomic<int> list_x, list_y, list_w, list_h;
+// The phone's own buttons as shown over the picture (DsPad; window pixels): the Single minimap keeps off them.
+void set_shown_boxes(std::vector<Rect> boxes);
+std::vector<Rect> shown_boxes();
 extern std::atomic<bool> map_hidden;  // the game shows no HUD now (a cutscene): the minimap is not drawn
 extern std::atomic<bool> stylus_screen;  // a menu, a map or a conversation: the stylus does everything there (DsPad, Hide in menus)
 extern std::atomic<bool> walking;    // Link walks (no scene, conversation, map, vehicle, or item held ready): the phone's

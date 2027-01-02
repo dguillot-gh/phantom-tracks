@@ -29,17 +29,17 @@ constexpr Addresses kUsa = {0x027E0198, 0x01FFBDC8, 0x0204AEFC, 0x0204C38C, 0x02
                          {0x021855E8, 0x02185610, 0x02185638, 0x02185660},  // (player_demo: read in the ROM's ov113)
                          {0x021864E8, 0x02186510},                           // (and ov112)
                          0x02070FE0, 0x020D8678, 0x021162FC, 0x020DEA58, 0x02138ED4, 0x02077570,
-                         0x020B6288};
+                         0x020B6288, 0x020B2F4C};
 constexpr Addresses kEur = {0x027E0198, 0x01FFBDC8, 0x0204AF1C, 0x0204C3AC, 0x0204AEFC, 0x02078698, 0x020764C0,
                          0x020BE574, 0x02088984, 0x020BCF80, 0x0218323C, 0x02070148, 0x01FFD43C, 0x02014230,
                          0x02043E50, 0x02102924, 0x020D86B0, 0x02070A9C,
                          {0x02185608, 0x02185630, 0x02185658, 0x02185680}, {0x02186508, 0x02186530}, 0x02071000,
-                         0x020D8698, 0x0211631C, 0, 0, 0, 0x020B62A8};
+                         0x020D8698, 0x0211631C, 0, 0, 0, 0x020B62A8, 0x020B2F64};
 constexpr Addresses kEur1 = {0x027E0198, 0x01FFBDC8, 0x0204AF1C, 0x0204C3AC, 0x0204AEFC, 0x020786CC, 0x020764F4,
                           0x020BE5B4, 0x020889D0, 0x020BCFC0, 0x0218343C, 0x0207017C, 0x01FFD43C, 0x02014230,
                           0x02043E50, 0x02102A44, 0x020D87D0, 0x02070AD0,
                           {0x02185808, 0x02185830, 0x02185858, 0x02185880}, {0x02186708, 0x02186730}, 0x02071034,
-                          0x020D87B8, 0x0211645C, 0, 0, 0, 0x020B62F0};
+                          0x020D87B8, 0x0211645C, 0, 0, 0, 0x020B62F0, 0x020B2FAC};
 const Addresses* A = &kUsa;
 // gGame and the GameMode vtables + 8 (st_hooks.hpp, ModeAddresses).
 constexpr ModeAddresses kModeUsa = {0x02049A0C, 0x020C5A48, 0x020D1D6C, 0x020D7B48, 0x0204A068, 0x0204A0F0};
@@ -92,6 +92,8 @@ extern "C" void st_warp_scene_request(NtrCpu* c);  // (st_warp.cpp)
 extern "C" void st_warp_scene_load(NtrCpu* c);
 extern "C" void st_warp_adv_update(NtrCpu* c);
 extern "C" void st_bmg_entry(NtrCpu* c);  // (st_dialogue.hpp)
+extern "C" void st_outfit_load_slot(NtrCpu* c, const uint32_t* args);    // (st_outfit_hook.cpp)
+extern "C" void st_outfit_has_uniform(NtrCpu* c, const uint32_t* args);  // (st_outfit.cpp)
 
 extern "C" void st_camera_planes(NtrCpu* c) {
     const uint32_t fn = A->camera_planes;
@@ -109,6 +111,8 @@ extern "C" void st_camera_planes(NtrCpu* c) {
 
 // The native D-pad controls (st_pad.cpp).
 extern "C" void st_pad_field(NtrCpu* c);
+extern "C" void st_pad_face_pre(NtrCpu* c);
+extern "C" void st_pad_face_post(NtrCpu* c, const uint32_t* args);
 extern "C" void st_freecam_restore(NtrCpu* c);  // (st_freecam.cpp)
 extern "C" int st_freecam_place(NtrCpu* c);
 extern "C" void st_freecam_angle(NtrCpu* c, const uint32_t* args);
@@ -132,6 +136,7 @@ extern "C" void st_zelda_step_pre(NtrCpu* c);  // (st_pad.cpp: Phantom Zelda, st
 extern "C" void st_zelda_step_post(NtrCpu* c, const uint32_t* args);
 extern "C" int st_zelda_pathdraw(NtrCpu* c);
 extern "C" int st_zelda_pathmark(NtrCpu* c);
+extern "C" int st_zelda_path_state(NtrCpu* c);
 
 // ITCM 0x01FFBD70: OS_IrqHandler.
 extern "C" void st_os_irq_handler(NtrCpu* c) { ntr::nitro::irq_handler(c, A->os_irq_table, A->os_irq_handler_thread_switch); }
@@ -447,6 +452,8 @@ void* find_hook(const char* name) {
         {"st_dsprot_detect_not", reinterpret_cast<void*>(&st_dsprot_detect_not)},
         {"st_stick_move", reinterpret_cast<void*>(&st_stick_move)},
         {"st_pad_field", reinterpret_cast<void*>(&st_pad_field)},
+        {"st_pad_face_pre", reinterpret_cast<void*>(&st_pad_face_pre)},
+        {"st_pad_face_post", reinterpret_cast<void*>(&st_pad_face_post)},
         {"st_freecam_restore", reinterpret_cast<void*>(&st_freecam_restore)},
         {"st_freecam_place", reinterpret_cast<void*>(&st_freecam_place)},
         {"st_freecam_angle", reinterpret_cast<void*>(&st_freecam_angle)},
@@ -470,12 +477,15 @@ void* find_hook(const char* name) {
         {"st_zelda_step_post", reinterpret_cast<void*>(&st_zelda_step_post)},
         {"st_zelda_pathdraw", reinterpret_cast<void*>(&st_zelda_pathdraw)},
         {"st_zelda_pathmark", reinterpret_cast<void*>(&st_zelda_pathmark)},
+        {"st_zelda_path_state", reinterpret_cast<void*>(&st_zelda_path_state)},
         {"st_dev_warp_request", reinterpret_cast<void*>(&st_dev_warp_request)},
         {"st_warp_scene_request", reinterpret_cast<void*>(&st_warp_scene_request)},
         {"st_warp_scene_load", reinterpret_cast<void*>(&st_warp_scene_load)},
         {"st_warp_adv_update", reinterpret_cast<void*>(&st_warp_adv_update)},
         {"st_text_step", reinterpret_cast<void*>(&st_text_step)},
         {"st_bmg_entry", reinterpret_cast<void*>(&st_bmg_entry)},
+        {"st_outfit_load_slot", reinterpret_cast<void*>(&st_outfit_load_slot)},
+        {"st_outfit_has_uniform", reinterpret_cast<void*>(&st_outfit_has_uniform)},
         {"ntr_nitro_save_context", reinterpret_cast<void*>(&ntr_nitro_save_context)},
         {"ntr_nitro_load_context", reinterpret_cast<void*>(&ntr_nitro_load_context)},
         {"ntr_nitro_init_context", reinterpret_cast<void*>(&ntr_nitro_init_context)},

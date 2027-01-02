@@ -47,6 +47,9 @@ std::vector<Recipe> recipes() {
         {kField, 27, kPicHeart},
     };
     for (int d = 0; d < 10; d++) r.push_back({kItemU, 4 + d, kPicDigit0 + d});
+    constexpr const char* kDungeon = "English/Menu/UI_sub/mapDungeon.bin";
+    for (int i = 0; i < 4; i++) r.push_back({kDungeon, 11 + i, kPicTimerGlass0 + i});
+    for (int d = 0; d < 11; d++) r.push_back({kDungeon, 15 + d, kPicTimerDigit0 + d}), r.push_back({kDungeon, 29 + d, kPicTimerLow0 + d});
     // (in the order the game keeps their counts: pink coral, white pearl loop, dark pearl loop, Zora scale, Goron
     // amber, Ruto crown, Helmaroc plume, regal ring)
     static const int kTreasureCells[8] = {8, 6, 7, 9, 4, 3, 10, 5};
@@ -151,7 +154,7 @@ void Art::build(std::span<const uint8_t> rom) {
             places[size_t(i)] = place(pics[size_t(i)].w, pics[size_t(i)].h);
             pieces_[size_t(i)] = {places[size_t(i)].first, places[size_t(i)].second, pics[size_t(i)].w, pics[size_t(i)].h};
         }
-    const auto icon = [](int i) { return i < kPicSand && i != kPicSlot && i != kPicSlotWide && i != kPicHourglassPanel &&
+    const auto icon = [](int i) { return i < kPicTimerGlass0 && i != kPicSlot && i != kPicSlotWide && i != kPicHourglassPanel &&
                                          i != kPicMetalsPanel && i != kPicSpiritPanel; };
     for (int i = 0; i < kPics; i++)
         if (icon(i) && !pics[size_t(i)].empty()) {
@@ -169,6 +172,7 @@ void Art::build(std::span<const uint8_t> rom) {
             out.at = {at.first, at.second, font.cell_w, font.cell_h};
             out.left = g->left, out.advance = g->advance;
         }
+    for (int i = 0; i < kPieces; i++) pieces_[size_t(i)].id = i;
     w_ = kW, h_ = y + shelf + kGap;
     px_.assign(size_t(w_) * size_t(h_), 0);
     const auto blit = [&](const ntr::RomPicture& p, const Piece& at, bool sil) {
@@ -193,55 +197,84 @@ void Art::build(std::span<const uint8_t> rom) {
                     if (v) px_[size_t(at.at.y + r) * size_t(w_) + size_t(at.at.x + k)] = kSchemeColors[s][std::min(v, 3) - 1];
                 }
         }
+    for (ntr::RomPicture& p : pics)
+        if (p.parts.empty()) p = {};
+    cells_ = std::move(pics), drawn_made_ = false;
     ok_ = true;
     enlarge(3);  // (3x: the phone's and a 1080p window's own size; mipmaps for smaller, smooth for larger)
     std::fprintf(stderr, "adventure menu: %d of %d pictures from the ROM, atlas %dx%d (xBR %dx)\n", kPics - missing_,
                  kPics, w_, h_, hd_k_);
 }
 
-void Art::enlarge(int k) {
+std::vector<uint32_t> Art::enlarged(const std::vector<uint32_t>& px, int w, int h, int k, bool wrap) {
+    std::vector<uint32_t> to(size_t(w * k) * size_t(h * k));
+    // The picture with a border: its edge pixels repeated, or a tile's other side (sand, wood, sea: no seams)
+    constexpr int kPad = 2;
     const int mode = k == 2 ? TF_XBR2 : k == 3 ? TF_XBR3 : TF_XBR4;
-    k = texfilter_scale(mode);
+    const int pw = w + 2 * kPad, ph = h + 2 * kPad;
+    std::vector<uint8_t> in(size_t(pw) * size_t(ph) * 4);
+    for (int r = 0; r < ph; r++)
+        for (int c = 0; c < pw; c++) {
+            int sr = r - kPad, sc = c - kPad;
+            if (wrap) sr = (sr + h) % h, sc = (sc + w) % w;
+            else sr = std::clamp(sr, 0, h - 1), sc = std::clamp(sc, 0, w - 1);
+            const uint32_t v = px[size_t(sr) * size_t(w) + size_t(sc)];
+            uint8_t* q = &in[(size_t(r) * size_t(pw) + size_t(c)) * 4];
+            q[0] = uint8_t((v >> 18) & 63), q[1] = uint8_t((v >> 10) & 63), q[2] = uint8_t((v >> 2) & 63);
+            q[3] = uint8_t(v >> 27);
+        }
+    uint8_t* out = nullptr;
+    int ow = 0, oh = 0;
+    const bool done = texfilter_run(mode, in.data(), pw, ph, 1, &out, &ow, &oh) && ow == pw * k && oh == ph * k;
+    for (int r = 0; r < h * k; r++)
+        for (int c = 0; c < w * k; c++) {
+            uint32_t v;
+            if (done) {
+                const uint8_t* q = &out[(size_t(r + kPad * k) * size_t(ow) + size_t(c + kPad * k)) * 4];
+                const auto up = [](uint32_t x) { return (x << 2) | (x >> 4); };
+                const uint32_t a = (uint32_t(q[3]) << 3) | (uint32_t(q[3]) >> 2);
+                v = (a << 24) | (up(q[0]) << 16) | (up(q[1]) << 8) | up(q[2]);
+            } else {
+                v = px[size_t(r / k) * size_t(w) + size_t(c / k)];  // (as it is, larger)
+            }
+            to[size_t(r) * size_t(w * k) + size_t(c)] = v;
+        }
+    return to;
+}
+
+std::vector<uint32_t> Art::picture(int id) const {
+    const Piece& p = piece(id);
+    std::vector<uint32_t> px;
+    for (int r = 0; r < p.h; r++)
+        for (int c = 0; c < p.w; c++) px.push_back(px_[size_t(p.y + r) * size_t(w_) + size_t(p.x + c)]);
+    return px;
+}
+
+void Art::enlarge(int k) {
+    k = texfilter_scale(k == 2 ? TF_XBR2 : k == 3 ? TF_XBR3 : TF_XBR4);
     hd_px_.assign(size_t(w_) * size_t(k) * size_t(h_) * size_t(k), 0);
     const size_t hw = size_t(w_) * size_t(k);
-    constexpr int kPad = 2;
-    std::vector<uint8_t> in;
+    std::vector<uint32_t> px;
     const auto one = [&](const Piece& p, bool wrap) {
         if (p.empty()) return;
-        // The piece with a border: its edge pixels repeated, or a tile's other side (sand, wood, sea: no seams)
-        const int pw = p.w + 2 * kPad, ph = p.h + 2 * kPad;
-        in.assign(size_t(pw) * size_t(ph) * 4, 0);
-        for (int r = 0; r < ph; r++)
-            for (int c = 0; c < pw; c++) {
-                int sr = r - kPad, sc = c - kPad;
-                if (wrap) sr = (sr + p.h) % p.h, sc = (sc + p.w) % p.w;
-                else sr = std::clamp(sr, 0, p.h - 1), sc = std::clamp(sc, 0, p.w - 1);
-                const uint32_t v = px_[size_t(p.y + sr) * size_t(w_) + size_t(p.x + sc)];
-                uint8_t* q = &in[(size_t(r) * size_t(pw) + size_t(c)) * 4];
-                q[0] = uint8_t((v >> 18) & 63), q[1] = uint8_t((v >> 10) & 63), q[2] = uint8_t((v >> 2) & 63);
-                q[3] = uint8_t(v >> 27);
-            }
-        uint8_t* out = nullptr;
-        int ow = 0, oh = 0;
-        const bool done = texfilter_run(mode, in.data(), pw, ph, 1, &out, &ow, &oh) && ow == pw * k && oh == ph * k;
+        px.clear();
+        for (int r = 0; r < p.h; r++)
+            for (int c = 0; c < p.w; c++) px.push_back(px_[size_t(p.y + r) * size_t(w_) + size_t(p.x + c)]);
+        const std::vector<uint32_t> big = enlarged(px, p.w, p.h, k, wrap);
         for (int r = 0; r < p.h * k; r++)
-            for (int c = 0; c < p.w * k; c++) {
-                uint32_t v;
-                if (done) {
-                    const uint8_t* q = &out[(size_t(r + kPad * k) * size_t(ow) + size_t(c + kPad * k)) * 4];
-                    const auto up = [](uint32_t x) { return (x << 2) | (x >> 4); };
-                    const uint32_t a = (uint32_t(q[3]) << 3) | (uint32_t(q[3]) >> 2);
-                    v = (a << 24) | (up(q[0]) << 16) | (up(q[1]) << 8) | up(q[2]);
-                } else {
-                    v = px_[size_t(p.y + r / k) * size_t(w_) + size_t(p.x + c / k)];  // (as it is, larger)
-                }
-                hd_px_[size_t(p.y * k + r) * hw + size_t(p.x * k + c)] = v;
-            }
+            std::copy_n(&big[size_t(r) * size_t(p.w * k)], size_t(p.w * k), &hd_px_[size_t(p.y * k + r) * hw + size_t(p.x * k)]);
     };
     for (int i = 0; i < int(pieces_.size()); i++)
         one(pieces_[size_t(i)], i == kPicSand || i == kPicWood || i == kPicSea);
     for (const Glyph& g : glyphs_) one(g.at, false);
     hd_k_ = k;
+}
+
+const ntr::DrawnAtlas& Art::drawn(const ntr::HdArtSheet& sheet) const {
+    if (!drawn_made_)
+        drawn_.build(cells_, sheet, [&](int i) { return pieces_[size_t(kSil0 + i)].empty() ? -1 : kSil0 + i; }, silhouette_of(0xFFFFFFFFu));
+    drawn_made_ = true;
+    return drawn_;
 }
 
 const Art::Piece& Art::piece(int id) const {

@@ -2,6 +2,9 @@
 // buttons where the game draws them.
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "ph_pause.hpp"
@@ -117,12 +120,38 @@ void test_game_over_continue() {
     CHECK(!g.step(true, 29, {}));
 }
 
-void test_buttons() {
-    // (PH-PC-Recomp's: the gold plates, 160 x 40, one above the other in the middle of the touch screen)
-    const auto& b = ph::pause::kButtons;
-    CHECK(b[0].x0 == 48 && b[0].x1 == 208 && b[0].y0 == 47 && b[0].y1 == 87);
-    CHECK(b[1].x0 == 48 && b[1].x1 == 208 && b[1].y0 == 105 && b[1].y1 == 145);
-    for (const auto& k : b) CHECK(k.x0 + k.x1 == 256);  // centred
+// The pause screen's buttons as the game draws them (from the pad log): the stripes, and each plate with its word's tile.
+std::vector<ntr::ObjRect> pause_screen(std::initializer_list<std::pair<float, int>> buttons) {
+    auto v = stripes();
+    for (const auto& [y, word] : buttons)
+        for (const ntr::ObjRect& o : {obj(64, y + 12, 32, 16, word), obj(96, y + 12, 32, 16, word + 8), obj(64, y + 28, 32, 8, word + 0x20),
+                                      obj(192, y, 16, 32, 0x30), obj(192, y + 32, 16, 16, 0x38), obj(128, y, 64, 32, 0x3c),
+                                      obj(48, y, 16, 32, 0x30), obj(48, y + 32, 16, 16, 0x38), obj(64, y, 64, 32, 0x3c)})
+            v.push_back(o);
+    return v;
+}
+
+void test_shown_buttons() {
+    const auto is = [](const std::vector<ntr::ObjRect>& objs, std::initializer_list<std::pair<int, const char*>> want) {
+        const uint32_t p = ph::pause::shown_buttons(objs);
+        ph::pause::Button b;
+        int i = 0;
+        for (const auto& [top, word] : want) {
+            if (!ph::pause::button_of(p, i++, b)) return false;
+            if (b.x0 != 48 || b.x1 != 208 || b.y0 != top || b.y1 != top + 40 || std::string(b.word) != word) return false;
+        }
+        return i == 2 || !ph::pause::button_of(p, i, b);
+    };
+    CHECK(is(pause_screen({{102, 0x6c}, {44, 0}}), {{47, "Continue"}, {105, "Save and Quit"}}));   // the usual one
+    CHECK(is(pause_screen({{74, 0}}), {{77, "Continue"}}));                                        // no saving here
+    CHECK(is(pause_screen({{76, 0}}), {{79, "Continue"}}));                                        // (pressed: it gives way)
+    CHECK(is(pause_screen({{102, 0xdc}, {44, 0}}), {{47, "Continue"}, {105, "Quit Minigame"}}));   // the Cannon Game
+    // Anything else stays the game's own: a word not known, no word, no plate, three of them.
+    CHECK(!ph::pause::shown_buttons(pause_screen({{102, 0x148}, {44, 0}})));
+    CHECK(!ph::pause::shown_buttons(plates()) && !ph::pause::shown_buttons(stripes()) && !ph::pause::shown_buttons({}));
+    CHECK(!ph::pause::shown_buttons(pause_screen({{20, 0}, {74, 0}, {128, 0}})));
+    ph::pause::Button b;
+    CHECK(!ph::pause::button_of(0, 0, b) && !ph::pause::button_of(0, 1, b));
 }
 
 }  // namespace
@@ -134,7 +163,7 @@ int main() {
     test_game_over();
     test_game_over_questions();
     test_game_over_continue();
-    test_buttons();
+    test_shown_buttons();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("pause: all checks passed\n");
     return failures ? 1 : 0;

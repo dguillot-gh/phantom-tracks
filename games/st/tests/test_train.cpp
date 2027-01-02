@@ -10,6 +10,7 @@
 #include "cannon_aim.hpp"
 #include "layout.hpp"
 #include "st_train.hpp"
+#include "st_train_hints.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -491,8 +492,15 @@ static void test_left_handed() {
     CHECK(controls_side({obj(224,72,256,156),obj(208,104,256,128),obj(0,4,80,36)})==1);
     CHECK(controls_side({})==0);
     CHECK(controls_side({obj(96,156,160,180)})==0);
-    CHECK(lever_shown({obj(0,72,32,156),obj(176,4,256,36)},true) && lever_shown({obj(224,72,256,156)},false));
-    CHECK(!lever_shown({},false) && !lever_shown({obj(96,156,160,180)},false) && !lever_shown({obj(224,72,256,156)},true));
+    // (the lever's own sprites as the game places them, either hand)
+    const std::vector<ntr::ObjRect> right{obj(229,64,261,128),obj(229,128,261,160),obj(210,86,242,118)}, left{obj(-4,64,28,128),obj(-4,128,28,160)};
+    CHECK(lever_shown(right,false) && lever_shown(left,true) && !lever_shown(right,true) && !lever_shown(left,false));
+    CHECK(!lever_shown({},false) && !lever_shown({obj(96,156,160,180)},false));
+    // (a rabbit's field: the round frame's corners, the clock's frame - no lever; the Collection's pictures - neither)
+    const std::vector<ntr::ObjRect> rabbit{obj(144,154,176,186),obj(80,154,112,186),obj(194,130,258,194),obj(194,-2,258,62),obj(-2,130,62,194),obj(-2,-2,62,62)};
+    const std::vector<ntr::ObjRect> pages{obj(203,63,235,95),obj(235,63,251,95),obj(203,95,235,103),obj(212,63,276,95),obj(229,43,245,59)};
+    CHECK(!lever_shown(rabbit,false) && !lever_shown(rabbit,true) && rabbit_clock_shown(rabbit));
+    CHECK(!lever_shown(pages,false) && !rabbit_clock_shown(pages) && !rabbit_clock_shown(right) && !rabbit_clock_shown({}));
     Train t; t.options().left_handed=true; ntr::TouchSeq seq; ntr::TouchPoint look; const Readback rb;
     ntr::VehicleIntent th; th.throttle=kFast; t.step(th,rb,seq,look); Played p=play(seq);
     CHECK(p.first.x==255-kLeverX && p.first.y==kNotchY[kStop] && p.last.y==kNotchDragY[kFast]);
@@ -627,7 +635,58 @@ static void test_mouse_grid() {
     CHECK(shots > presses && presses > 0);
 }
 
+// The speeds (the "Train speed" setting, the boosts): Normal is what v0.2.9 drove at, 1st gear never goes past the speed
+// limit signs' 143, each setting is faster than the one before, a boost is the same at every setting and always the fastest.
+static void test_speeds() {
+    using st::train::Boost, st::train::Speeds, st::train::speeds;
+    CHECK(speeds(false, Boost::None, 0) == st::train::kGameSpeeds);
+    CHECK(speeds(true, Boost::None, 0) == (Speeds{-215, 72, 115, 50, 289, 30, 18}));
+    CHECK(speeds(true, Boost::One, 0) == (Speeds{-572, 100, 772, 80, 772, 80, 18}));
+    CHECK(speeds(true, Boost::Both, 0) == (Speeds{-572, 100, 772, 80, 1544, 160, 18}));
+    CHECK(speeds(false, Boost::One, 0) == st::train::kGameSpeeds);  // (no boost without Button actions)
+    CHECK(speeds(true, Boost::None, 1).fast == 433 && speeds(true, Boost::None, 2).fast == 578);
+    CHECK(speeds(false, Boost::None, 1).fast == 289 && speeds(false, Boost::None, 2).fast == 386);
+    CHECK(speeds(true, Boost::None, 2).reverse == -430 && speeds(true, Boost::None, 2).decel == 72);
+    CHECK(speeds(true, Boost::None, 0).emergency == 50 && speeds(true, Boost::None, 2).emergency == 200);
+    for (const bool play : {false, true})
+        for (int s = 0; s < 3; s++) {
+            const Speeds v = speeds(play, Boost::None, s), b = speeds(true, Boost::One, s);
+            CHECK(v.slow == (s ? st::train::kSignLimit : 115) && v.slow < v.fast);
+            if (s) {
+                const Speeds under = speeds(play, Boost::None, s - 1);
+                CHECK(v.fast > under.fast && v.reverse < under.reverse && v.slow >= under.slow);
+            }
+            CHECK(v.fast < b.fast && v.slow < b.slow && v.reverse > b.reverse && b == speeds(true, Boost::One, 0));
+            const Speeds n = speeds(play, Boost::None, 0);  // (the way to a stop, speed squared over twice the brake: never much longer)
+            CHECK(v.fast * v.fast / v.decel <= n.fast * n.fast / n.decel * 102 / 100);
+            CHECK(v.fast * v.fast / v.emergency <= n.fast * n.fast / n.emergency * 102 / 100);
+        }
+}
+
+// The boost's name: beside the lever between its two ends, with its word, only in a gear.
+static void test_boost_hint() {
+    ntr::VehicleHintKeys k;
+    k.up = "RT", k.down = "LT", k.act = "X", k.map = "Y", k.menu = "+", k.left = "<", k.right = ">";
+    CHECK(st::train::hint_spots(k, false, true, true).count == 7);  // (nothing bound to it)
+    k.boost = "LB", k.boost_word = "Boost";
+    CHECK(st::train::hint_spots(k, false, true, false).count == 7);
+    for (const bool left : {false, true}) {
+        const ntr::VehicleHintSpots s = st::train::hint_spots(k, left, true, true);
+        CHECK(s.count == 8);
+        int words = 0;
+        for (int i = 0; i < s.count; i++) {
+            if (!s.at[i].word) continue;
+            words++;
+            CHECK(*s.at[i].key == "LB" && *s.at[i].word == "Boost" && s.at[i].side == (left ? 1 : -1));
+            CHECK(s.at[i].y - s.at[0].y > ntr::kVehicleHintHeight && s.at[1].y - s.at[i].y > ntr::kVehicleHintHeight);
+        }
+        CHECK(words == 1);
+    }
+}
+
 int main() {
+    test_speeds();
+    test_boost_hint();
     test_mouse_grid();
     test_control_at();
     test_shot_off_controls();

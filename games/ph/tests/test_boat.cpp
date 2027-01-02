@@ -4,12 +4,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "cannon_aim.hpp"
 #include "layout.hpp"
 #include "ph_boat.hpp"
+#include "ph_boat_hints.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -325,7 +327,13 @@ static void test_deck_from_screen() {
 static void test_mode() {
     Readback r = lever(true);
     CHECK(mode(0, r) == ntr::VehicleMode::Boat);
-    CHECK(mode(51, r) == ntr::VehicleMode::Boat);  // (the lever wherever it is shown)
+    // On land a lever still in the sprite buffer is an old one (issue 568): no ship there, nor Faster sailing.
+    for (const int land : {11, 12, 4, 37, 51}) {
+        CHECK(mode(land, r) == ntr::VehicleMode::None);
+        CHECK(mode(land, r, 1) == ntr::VehicleMode::None);
+        CHECK(lever_at_sea(r, land).valid && !lever_at_sea(r, land).lever && !lever_at_sea(r, land).going);
+    }
+    for (const int sea : {0, kShipBattle, kCannonGame, -1}) CHECK(lever_at_sea(r, sea).lever);
     r.lever = false;
     CHECK(mode(0, r) == ntr::VehicleMode::Map);    // (the chart, a scene, the Ghost Ship's wheel)
     CHECK(mode(0, r, 1) == ntr::VehicleMode::Boat);  // (no lever, no chart: the deck, no route)
@@ -374,7 +382,11 @@ static void test_crane() {
     CHECK(!read_crane(Crane::kScreen, false, peek).active);  // (nobody there)
     mem[0x027E0F90u] = who, mem[who + 0x32C] = uint32_t(-20), mem[who + 0x330] = 0, mem[who + 0x334] = 3;
     Crane::In in = read_crane(Crane::kScreen, false, peek);
-    CHECK(in.active && in.lever == -20 && in.gear == 0);
+    CHECK(in.active && in.lever == -20 && in.gear == 0 && !in.rising);
+    mem[who + 0x350] = 0x101;
+    CHECK(read_crane(Crane::kScreen, false, peek).rising);  // (a treasure on it)
+    mem[who + 0x350] = 0x100;
+    CHECK(!read_crane(Crane::kScreen, false, peek).rising);  // (the byte beside it is another's)
     CHECK(!read_crane(1, false, peek).active && !read_crane(Crane::kScreen, true, peek).active);
     mem[who + 0x334] = 6;
     CHECK(!read_crane(Crane::kScreen, false, peek).active);
@@ -398,6 +410,13 @@ static void test_crane() {
     in.speed = 1.0f;
     follow(1);
     CHECK(t.y == Crane::kLever + Crane::kFast);
+    in.rising = true;  // (the treasure caught, Faster still held: the lever goes over to its fast side there, up)
+    follow(Crane::kLost + 4);
+    CHECK(t.on && t.y == Crane::kLever + Crane::kSlow);
+    in.speed = -1.0f;
+    follow(1);
+    CHECK(t.on && t.y == Crane::kLever + Crane::kFast);  // (Slower)
+    in.rising = false;
     in.speed = 0;
     follow(Crane::kRests + 2);
     CHECK(!t.on && !c.down() && in.lever == Crane::kEnd);  // (let go: it stays)
@@ -502,6 +521,22 @@ static void test_control_at() {
     for (int x : {0, 16, 82, 100, 155, 180, kRouteX, 255}) CHECK(!control_at(x, 180, false, false, Bottom::Jump));
     for (int x : {108, kJumpX, 147}) CHECK(control_at(x, 180, false, false, Bottom::Jump));
     CHECK(!control_at(kAheadX, kAheadY, true) && !control_at(280, 100, true) && !control_at(-10, 180, true));
+}
+
+// The buttons' names: each only beside a control that is there (ph_boat_hints.hpp).
+static void test_hints() {
+    const ntr::VehicleHintKeys k{"up", "down", "act", "map", "menu", "", ""};
+    const auto named = [&](bool lever, Bottom bottom, bool wheel = false) {
+        const ntr::VehicleHintSpots s = hint_spots(k, lever, false, bottom, wheel);
+        std::string all;
+        for (int i = 0; i < s.count; i++) all += *s.at[i].key + " ";
+        return all;
+    };
+    CHECK(named(true, Bottom::Buttons) == "up down menu act map ");
+    CHECK(named(false, Bottom::Bar).empty());                  // (the Menu bar over them, a slide)
+    CHECK(named(false, Bottom::Jump) == "act ");               // (the Cannon Game)
+    CHECK(named(true, Bottom::NoRoute) == "up down menu act ");  // (the Ghost Ship's fight)
+    CHECK(named(true, Bottom::NoRoute, true) == "up down menu ");  // (the wheel stands where Jump does)
 }
 
 // The cannon: the item flag, in the game; true where it cannot be read.
@@ -625,6 +660,7 @@ int main() {
     test_shot_off_controls();
     test_shot_again();
     test_left_handed();
+    test_hints();
     test_has_cannon();
     test_lever();
     test_lever_gives_up();

@@ -87,8 +87,8 @@ ntr::TouchPoint Crane::step(const In& in) {
         return {};
     }
     const float push = std::fabs(in.along) > in.dead ? in.along : 0.0f;
-    const float at = std::fabs(in.speed);
-    gear_ = at > kPushed ? (in.speed < 0 ? -1 : 1) : at < kLet ? 0 : gear_;
+    const float speed = in.rising ? -in.speed : in.speed, at = std::fabs(speed);
+    gear_ = at > kPushed ? (speed < 0 ? -1 : 1) : at < kLet ? 0 : gear_;
     const bool on = push != 0 || gear_ != 0;
     rest_ = on ? 0 : rest_ + 1;
     if (wait_ > 0) wait_--;
@@ -117,12 +117,13 @@ ntr::TouchPoint Crane::step(const In& in) {
 Crane::In read_crane(uint32_t screen, bool blocked, const std::function<uint32_t(uint32_t)>& peek) {
     Crane::In in;
     if (screen != Crane::kScreen || blocked || !peek) return in;
-    constexpr uint32_t kWho = 0x027E0F90u, kAlong = 0x32Cu, kAbove = 0x330u, kState = 0x334u;
+    constexpr uint32_t kWho = 0x027E0F90u, kAlong = 0x32Cu, kAbove = 0x330u, kState = 0x334u, kRising = 0x350u;
     const uint32_t who = peek(kWho);
     if (who < 0x02000000u || who >= 0x02400000u || peek(who + kState) > 5u) return in;
     in.active = true;
     in.lever = int(int32_t(peek(who + kAlong)));
     in.gear = int(int32_t(peek(who + kAbove)));
+    in.rising = (peek(who + kRising) & 0xFFu) != 0;
     return in;
 }
 
@@ -147,7 +148,13 @@ void sight_tap(float ox, float oy, float sx, float sy, int& tx, int& ty) {
     ntr::edge_safe_touch(ox, oy, sx, sy, tx, ty);
 }
 
-ntr::VehicleMode mode(int course, const Readback& rb, int deck) {
+Readback lever_at_sea(Readback rb, int course) {
+    if (course > 0 && course != kShipBattle && course != kCannonGame) rb.lever = rb.going = rb.left = false;
+    return rb;
+}
+
+ntr::VehicleMode mode(int course, const Readback& read, int deck) {
+    const Readback rb = lever_at_sea(read, course);
     if (rb.valid) {
         if (course == 0 && deck == 0) return ntr::VehicleMode::Map;  // (the chart, the slate: a lever read is not shown)
         if (rb.lever) return ntr::VehicleMode::Boat;

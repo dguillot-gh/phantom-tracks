@@ -1,12 +1,15 @@
 // Phantom Hourglass's hooks (frontend/config/<code>/hooks.txt): the NitroSDK routines the runtime replaces.
 #include "ph_hooks.hpp"
+#include "ph_clock.hpp"
 #include "ph_freecam.hpp"
 #include "game.hpp"
 #include "ph_dialogue.hpp"
 #include "ph_fog.hpp"
+#include "ph_hero_mode.hpp"
 #include "ph_pad_hooks.hpp"
 #include "ph_sea_calls.hpp"
 #include "ph_text.hpp"
+#include "ph_warp.hpp"
 #include "text_speed.hpp"
 
 extern "C" int ph_find_exit(NtrCpu* c);  // ph_temple.cpp
@@ -23,6 +26,7 @@ extern "C" int ph_freecam_angle_1_4(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_angle_3_5(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_screen_angle(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_grab_angle(NtrCpu* c);  // ph_freecam.cpp
+extern "C" void ph_chu_steer(NtrCpu* c);  // ph_chu_drive.cpp
 extern "C" void ph_slate_update(NtrCpu* c);  // ph_fast_travel_hooks.cpp
 extern "C" int ph_slate_frog(NtrCpu* c);  // ph_fast_travel_hooks.cpp
 
@@ -39,9 +43,10 @@ namespace {
 struct Addresses {
     uint32_t os_irq_table;                  // OS_IRQTable (DTCM): the literal OS_IrqHandler loads
     uint32_t os_irq_handler_thread_switch;  // OS_IrqHandler_ThreadSwitch (ITCM): the LR OS_IrqHandler sets
+    uint32_t warp_handler;                  // func_ov005_02100ae0: immediate exit handler (US 0x02100A60, EU 0x02100AE0)
 };
-constexpr Addresses kUsa = {0x027E0014, 0x01FFA4E4};
-constexpr Addresses kEur = {0x027E0014, 0x01FFA4E4};
+constexpr Addresses kUsa = {0x027E0014, 0x01FFA4E4, 0x02100A60};
+constexpr Addresses kEur = {0x027E0014, 0x01FFA4E4, 0x02100AE0};
 const Addresses* A = &kUsa;
 }  // namespace
 
@@ -77,6 +82,38 @@ void play_cry(NtrCpu* c) {
     std::memcpy(c->r, saved, sizeof saved);
     c->n = flags[0], c->z = flags[1], c->c = flags[2], c->v = flags[3], c->q = flags[4];
 }
+
+// The things of the day made again (ph_clock.hpp): the game's own code for it, which starts from the save's copy of them,
+// so that is lent the ones of now for the call. No interrupt in between: another thread may be writing the save.
+bool g_clock_moved = false, g_new_day = false;
+void clock_step(NtrCpu* c) {
+    if (!g_clock_moved && !g_new_day) return;
+    const uint32_t things = ntr_rd32(c, ph::clock::kThings);
+    if (things < 0x02000000u || things >= 0x02400000u) return;  // (no file: made as one starts. A new day waits)
+    const int letters = ph::clock::letters_not_ahead(things, [c](uint32_t a) { return ntr_rd32(c, a); },
+                                                     [c](uint32_t a) { return ntr_rd16(c, a); },
+                                                     [c](uint32_t a, uint16_t v) { ntr_wr16(c, a, v); });
+    if (letters) std::fprintf(stderr, "clock: %d letters dated ahead, now today's\n", letters);
+    if (!g_new_day) return;
+    g_new_day = false;
+    const bool eur = A == &kEur;
+    const uint32_t make = eur ? 0x020F3974u : 0x020F3914u, copy = eur ? 0x020E9EC0u : 0x020E9E60u;
+    if (ntr_rd32(c, make) != 0xB085B5F0u) return;  // (push, sub sp: overlay 3 is there)
+    uint32_t saved[16], kept[ph::clock::kThingsSaved / 4];
+    std::memcpy(saved, c->r, sizeof saved);
+    const uint32_t flags[5] = {c->n, c->z, c->c, c->v, c->q}, ctrl = c->cpsr_ctrl;
+    c->cpsr_ctrl |= 0x80u;
+    for (uint32_t i = 0; i < ph::clock::kThingsSaved; i += 4)
+        kept[i / 4] = ntr_rd32(c, copy + i), ntr_wr32(c, copy + i, ntr_rd32(c, things + i));
+    c->r[13] = (c->r[13] - 0x100u) & ~7u;
+    c->r[0] = things, c->r[1] = ph::clock::kTime;
+    ntr_call(c, make | 1u);
+    for (uint32_t i = 0; i < ph::clock::kThingsSaved; i += 4) ntr_wr32(c, copy + i, kept[i / 4]);
+    c->cpsr_ctrl = ctrl;
+    std::memcpy(c->r, saved, sizeof saved);
+    c->n = flags[0], c->z = flags[1], c->c = flags[2], c->v = flags[3], c->q = flags[4];
+    std::fprintf(stderr, "clock: a new day in the game\n");
+}
 }  // namespace
 
 // Overlay 0 0x02087070 (Europe 0x020870D0): the camera builds the four side planes of its view (at this + 0x10C) from
@@ -110,14 +147,42 @@ extern "C" void ph_text_step(NtrCpu* c, const uint32_t* args) {
 
 extern "C" void ph_camera_planes(NtrCpu* c) {
     play_cry(c);
+    clock_step(c);
     const uint32_t aspect = g_aspect.load(std::memory_order_relaxed);
     const uint32_t field = c->r[0] + 8u;
     const uint32_t cur = ntr_rd32(c, field);
     if ((cur == 0x1555u || wide_aspect(cur)) && cur != aspect) ntr_wr32(c, field, aspect);
+    if (ph::warp::go_pending()) ph::warp::go_now(c, A->warp_handler);
 }
 extern "C" void ph_camera_test(NtrCpu* c) {
     const uint32_t field = c->r[0] + 8u;
     if (wide_aspect(ntr_rd32(c, field))) ntr_wr32(c, field, 0x1555u);
+}
+
+// Hero Mode (ph_hero_mode.hpp): optional double damage and no recovery-heart world drops.
+namespace {
+std::atomic<bool> g_hero_mode{false};
+}  // namespace
+
+extern "C" void ph_hero_damage(NtrCpu* c) {
+    if (!g_hero_mode.load(std::memory_order_relaxed)) return;
+    if (ntr_rd32(c, ph::hero::kGameModeAddr) != ph::hero::kGameModeAdventure) return;
+    const int16_t delta = static_cast<int16_t>(c->r[1] & 0xFFFFu);
+    const int16_t scaled = ph::hero::scale_delta(delta, true);
+    if (scaled != delta) c->r[1] = static_cast<uint32_t>(static_cast<int32_t>(scaled));
+}
+
+extern "C" int ph_hero_heart_drop(NtrCpu* c) {
+    if (!g_hero_mode.load(std::memory_order_relaxed)) return 0;
+    if (!ph::hero::suppress_spawn(c->r[1], true)) return 0;
+    if (ntr_rd32(c, ph::hero::kGameModeAddr) != ph::hero::kGameModeAdventure) return 0;
+    const uint32_t out = ntr_rd32(c, c->r[13]);
+    if (out != 0u) {
+        ntr_wr32(c, out + 0u, ~0u);
+        ntr_wr32(c, out + 4u, ~0u);
+    }
+    c->r[0] = ~0u;
+    return 1;
 }
 
 // ITCM 0x01FFA48C: OS_IrqHandler.
@@ -141,6 +206,9 @@ extern "C" void ph_fog_after(NtrCpu* c, const uint32_t* args) {
 }
 
 namespace ph {
+
+void clock_moved(bool on) { g_clock_moved = on; }  // (the game thread, as the hooks)
+void clock_new_day() { g_new_day = true; }
 
 bool select_release(const std::string& game_code) {
     if (game_code == "AZEE") {
@@ -213,6 +281,7 @@ void* find_hook(const char* name) {
         {"ph_pad_put", reinterpret_cast<void*>(&ph_pad_put)},
         {"ph_pad_release", reinterpret_cast<void*>(&ph_pad_release)},
         {"ph_pad_face", reinterpret_cast<void*>(&ph_pad_face)},
+        {"ph_chu_steer", reinterpret_cast<void*>(&ph_chu_steer)},
         {"ph_pad_post", reinterpret_cast<void*>(&ph_pad_post)},
         {"ph_pad_dialog", reinterpret_cast<void*>(&ph_pad_dialog)},
         {"ph_rub_clash", reinterpret_cast<void*>(&ph_rub_clash)},
@@ -231,6 +300,8 @@ void* find_hook(const char* name) {
         {"ph_keys_screens2_load", reinterpret_cast<void*>(&ph_keys_screens2_load)},
         {"ph_keys_screens2_right", reinterpret_cast<void*>(&ph_keys_screens2_right)},
         {"ph_text_step", reinterpret_cast<void*>(&ph_text_step)},
+        {"ph_hero_damage", reinterpret_cast<void*>(&ph_hero_damage)},
+        {"ph_hero_heart_drop", reinterpret_cast<void*>(&ph_hero_heart_drop)},
         {"ph_bmg_load", reinterpret_cast<void*>(&ph_bmg_load)},
         {"ph_bmg_entry", reinterpret_cast<void*>(&ph_bmg_entry)},
     };
@@ -244,6 +315,8 @@ void shout_frame(bool shout) { g_cry.step(shout); }
 void set_wide_extra(int extra) {
     g_aspect = extra > 0 ? uint32_t(((256 + 2 * extra) * 4096 + 96) / 192) : 0x1555u;
 }
+
+void set_hero_mode(bool on) { g_hero_mode.store(on, std::memory_order_relaxed); }
 
 }  // namespace ph
 

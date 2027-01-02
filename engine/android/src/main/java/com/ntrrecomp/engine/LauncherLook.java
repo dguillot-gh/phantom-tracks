@@ -241,12 +241,12 @@ final class LauncherLook {
         final int accent = activeAccent();
         final boolean landscape = isLandscape();
 
-        focusHomeActive = page == PAGE_HERO && LauncherUx.focusLayout(uxPrefs().getInt(LauncherUx.KEY_LAYOUT, 0),
+        focusHomeActive = page == PAGE_HERO && LauncherUx.focusLayout(uxPrefs().getInt(LauncherUx.KEY_LAYOUT, LauncherUx.DEFAULT_LAYOUT),
                 registry.isSuite(), registry.games().size());
         // Side by side is a landscape composition, so the launcher holds landscape while
         // that layout is chosen; Original restores normal orientation. Launcher only:
         // the game activity keeps its own portrait/landscape choice untouched.
-        final boolean sideBySide = LauncherUx.focusLayout(uxPrefs().getInt(LauncherUx.KEY_LAYOUT, 0),
+        final boolean sideBySide = LauncherUx.focusLayout(uxPrefs().getInt(LauncherUx.KEY_LAYOUT, LauncherUx.DEFAULT_LAYOUT),
                 registry.isSuite(), registry.games().size());
         final int wantOrientation = sideBySide
                 ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -908,6 +908,12 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "portrait", v);
                 host.onRefresh();
             });
+            final boolean st = sp.getBoolean("stretch", false);
+            final Runnable flipStretch = () -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "stretch", !st);
+                host.onRefresh();
+            };
+            stepperRow(rows, "Picture size", st ? "Stretch" : "Fit", accent, flipStretch, flipStretch);
             toggleRow(rows, "FPS counter", sp.getBoolean("fps", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "fps", v);
                 host.onRefresh();
@@ -946,6 +952,20 @@ final class LauncherLook {
                 ScopedPrefs.remove(a, registry, settingsScope, "textures");
                 host.onRefresh();
             });
+            final boolean allowPurple = settingsScope == 0 || cfg.trainControls;
+            final String[] clothesNames = allowPurple ? ScopedPrefs.LINK_CLOTHES_NAMES_4 : ScopedPrefs.LINK_CLOTHES_NAMES_3;
+            final int clothes = ScopedPrefs.getLinkClothes(sp, allowPurple);
+            stepperRow(rows, "Link's clothes", gpu ? clothesNames[clothes] : "Original (GPU only)", accent, () -> {
+                if (!gpu) return;
+                ScopedPrefs.putInt(a, registry, settingsScope, "link_clothes",
+                        (clothes + clothesNames.length - 1) % clothesNames.length);
+                host.onRefresh();
+            }, () -> {
+                if (!gpu) return;
+                ScopedPrefs.putInt(a, registry, settingsScope, "link_clothes",
+                        (clothes + 1) % clothesNames.length);
+                host.onRefresh();
+            });
             toggleRow(rows, "Smooth picture filter", sp.getBoolean("smooth", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "smooth", v);
                 host.onRefresh();
@@ -966,6 +986,23 @@ final class LauncherLook {
                 host.onRefresh();
             }, () -> {
                 ScopedPrefs.putInt(a, registry, settingsScope, "filter_strength", ((fsi + 1) % 11) * 10);
+                host.onRefresh();
+            });
+            final int up = ScopedPrefs.getUpscaler(sp);
+            final String[] upNames = ScopedPrefs.UPSCALER_NAMES;
+            stepperRow(rows, "Upscaler", upNames[up], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "upscaler", (up + upNames.length - 1) % upNames.length);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "upscaler", (up + 1) % upNames.length);
+                host.onRefresh();
+            });
+            final int usi = ScopedPrefs.upscalerSharpnessIndex(sp);
+            stepperRow(rows, "Sharpness", (usi * 10) + "%", accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "upscaler_sharpness", ((usi + 10) % 11) * 10);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "upscaler_sharpness", ((usi + 1) % 11) * 10);
                 host.onRefresh();
             });
             final int fixes = Math.max(0, Math.min(3, sp.getInt("fixes", 0)));
@@ -1010,6 +1047,28 @@ final class LauncherLook {
             volumeRow(rows, sp, "Music volume", "music_volume", accent);
             volumeRow(rows, sp, "Sound effects volume", "sfx_volume", accent);
             volumeRow(rows, sp, "Low health beep volume", "beep_volume", accent);
+            final int audioMode = ScopedPrefs.getAudioMode(sp), audioModes = ScopedPrefs.AUDIO_MODE_NAMES.length;
+            stepperRow(rows, "Sound output", ScopedPrefs.AUDIO_MODE_NAMES[audioMode], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + audioModes - 1) % audioModes);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + 1) % audioModes);
+                host.onRefresh();
+            });
+            final int audioQuality = ScopedPrefs.getAudioQuality(sp);
+            final Runnable otherQuality = () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_quality", 1 - audioQuality);
+                host.onRefresh();
+            };
+            stepperRow(rows, "Audio quality", ScopedPrefs.AUDIO_QUALITY_NAMES[audioQuality], accent, otherQuality, otherQuality);
+            final int music = ScopedPrefs.getMusic(sp), musics = ScopedPrefs.MUSIC_NAMES.length;
+            stepperRow(rows, "Music", ScopedPrefs.MUSIC_NAMES[music], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "music", (music + musics - 1) % musics);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "music", (music + 1) % musics);
+                host.onRefresh();
+            });
         } else if (settingsCategory == CAT_CONTROLS) { // Controls
             final int pm = Math.max(0, Math.min(2, sp.getInt("pad_mode", 0)));
             final String[] pms = {"Auto", "Controller", "Touch"};
@@ -1053,7 +1112,7 @@ final class LauncherLook {
                     host.onRefresh();
                 });
             }
-            toggleRow(rows, "HD dialogue text", sp.getBoolean("hd_text", false), accent, v -> {
+            toggleRow(rows, "HD text and menus", "BETA", sp.getBoolean("hd_text", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "hd_text", v);
                 host.onRefresh();
             });
@@ -1150,6 +1209,15 @@ final class LauncherLook {
                     ScopedPrefs.putInt(a, registry, settingsScope, "zelda_move", (zi + 1) % 3);
                     host.onRefresh();
                 });
+                final String[] trainNames = {"Normal", "1.5x", "2x"};
+                final int ti = Math.max(0, Math.min(2, sp.getInt("train_speed", 0)));
+                stepperRow(rows, "Train speed (ST)", trainNames[ti], accent, () -> {
+                    ScopedPrefs.putInt(a, registry, settingsScope, "train_speed", (ti + 2) % 3);
+                    host.onRefresh();
+                }, () -> {
+                    ScopedPrefs.putInt(a, registry, settingsScope, "train_speed", (ti + 1) % 3);
+                    host.onRefresh();
+                });
             }
             if (cfg.achievementsHandler != null) {
                 final File achFile = new File(filesDir(), "saves/achievements.txt");
@@ -1159,7 +1227,7 @@ final class LauncherLook {
         } else if (settingsCategory == CAT_LAUNCHER) { // Launcher: this game's music and picture, then both games
             final SharedPreferences ux = uxPrefs();
             if (registry.isSuite() && registry.games().size() == 2) {
-                final int layout = LauncherUx.clampLayout(ux.getInt(LauncherUx.KEY_LAYOUT, 0));
+                final int layout = LauncherUx.clampLayout(ux.getInt(LauncherUx.KEY_LAYOUT, LauncherUx.DEFAULT_LAYOUT));
                 final Runnable flipLayout = () -> { ux.edit().putInt(LauncherUx.KEY_LAYOUT, 1 - layout).apply(); host.onRefresh(); };
                 stepperRow(rows, "Home layout", layout == 1 ? "Side by side" : "Original", accent, flipLayout, flipLayout);
             }
@@ -1684,11 +1752,24 @@ final class LauncherLook {
     private interface BoolCb { void onChanged(boolean v); }
 
     private void toggleRow(LinearLayout parent, String label, boolean on, int accent, BoolCb cb) {
+        toggleRow(parent, label, "", on, accent, cb);
+    }
+
+    /** `badge`: a small word before the switch, as in the game's menu ("BETA"; "": none). */
+    private void toggleRow(LinearLayout parent, String label, String badge, boolean on, int accent, BoolCb cb) {
         final LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(7), 0, dp(7));
         row.addView(text(label, 13, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        if (!badge.isEmpty()) {
+            final TextView b = text(badge, 10, MUTED, true);
+            b.setPadding(dp(6), dp(1), dp(6), dp(1));
+            b.setBackground(pillDrawable(Color.TRANSPARENT, MUTED, 4));
+            final LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
+            blp.setMargins(dp(8), 0, dp(10), 0);
+            row.addView(b, blp);
+        }
         final TextView pill = chipView(on ? "On" : "Off", on, accent, () -> cb.onChanged(!on));
         row.addView(pill, new LinearLayout.LayoutParams(dp(64), dp(30)));
         parent.addView(row);

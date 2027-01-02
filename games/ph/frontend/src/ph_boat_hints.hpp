@@ -7,8 +7,9 @@
 
 namespace ph::boat {
 
-// `lever`: it is up (`left`: at the left edge, the game's Hand Setting); `bottom`: what stands along the bottom.
-inline ntr::VehicleHintSpots hint_spots(const ntr::VehicleHintKeys& k, bool lever, bool left, Bottom bottom) {
+// `lever`: it is up (`left`: at the left edge, the game's Hand Setting); `bottom`: what stands along the bottom;
+// `wheel`: the ship's wheel is in Jump's place (the fog before the Ghost Ship).
+inline ntr::VehicleHintSpots hint_spots(const ntr::VehicleHintKeys& k, bool lever, bool left, Bottom bottom, bool wheel = false) {
     ntr::VehicleHintSpots s;
     if (lever) {
         const int x = left ? kLeverLeftX : kLeverX, edge = left ? 41 : 214, side = left ? 1 : -1;
@@ -16,7 +17,7 @@ inline ntr::VehicleHintSpots hint_spots(const ntr::VehicleHintKeys& k, bool leve
     }
     const bool whole = bottom == Bottom::Buttons;
     if (whole || bottom == Bottom::NoRoute) s.add(k.menu, 28, kJumpY, 58, 1);
-    if (bottom != Bottom::Bar) s.add(k.act, kJumpX, kJumpY, 96, -1);
+    if (bottom != Bottom::Bar && !wheel) s.add(k.act, kJumpX, kJumpY, 96, -1);
     if (whole) s.add(k.map, kRouteX, kRouteY, 205, -1);
     return s;
 }

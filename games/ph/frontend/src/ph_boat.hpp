@@ -138,6 +138,10 @@ constexpr int kShipBattle = 50;  // the course of the fight with Bellum's Ghost 
 // The fight with the Ghost Ship and the Cannon Game never show a lever (the ship sails itself): there the deck alone
 // tells them from the scenes (in the Cannon Game by jump_shown: it has no Menu button either).
 ntr::VehicleMode mode(int course, const Readback& rb, int deck = -1);
+// The lever as read, but only where there is a ship. The game leaves old sprites in its buffer: after a cyclone took a
+// moving ship, the lever can still be read there on land (issue 568: the ship's controls and Faster sailing on foot).
+// A course not known (-1) keeps the lever.
+Readback lever_at_sea(Readback rb, int course);
 
 // The ship's controls, one frame at a time (pure: tests/test_boat.cpp).
 class Boat {
@@ -187,7 +191,9 @@ bool jump_shown(const std::vector<ntr::ObjRect>& objs);
 bool route_shown(const std::vector<ntr::ObjRect>& objs);
 
 // The salvage arm (the treasure hunt under the sea, course 3): one lever on the touch screen. Left and right move the
-// arm along and stay where they are put; up slows its fall, down speeds it. The lever is held as the stylus would hold
+// arm along and stay where they are put; up slows its fall, down speeds it. With a treasure on it the arm comes up, and
+// there the game's lever is the other way round (up fast, down slow: 82, 41 and 20 a step, as going down): the player's
+// Faster and Slower are turned over with it, so each does what it says both ways. The lever is held as the stylus would hold
 // it, taken where it is, and taken again when something knocks the arm loose. Read from the game itself (DTCM
 // 0x027E0F90, what the player is in), the same in USA and Europe. By Vizpok (PH-Recomp, GPL-3.0; see NOTICE.md).
 class Crane {
@@ -204,7 +210,8 @@ public:
     struct In {
         bool active = false;
         int lever = 0, gear = 0;      // where the lever is (-49..49), its height (below 0 slow, above 0 fast)
-        float along = 0, speed = 0;   // the player's push, -1..1
+        bool rising = false;          // a treasure is on it: it comes up
+        float along = 0, speed = 0;   // the player's push, -1..1 (speed: below 0 slower, above 0 faster)
         float dead = 0.22f;
     };
     ntr::TouchPoint step(const In& in);

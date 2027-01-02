@@ -220,7 +220,7 @@ void old_rows_kept() {
         for (const char* k : {
                  "game.resume", "game.continue", "game.report", "game.quit",  // (Resume / Continue / Report a bug / Quit)
                  "game.language", "game.lid",                                  // Language (restart), the DS lid
-                 "display.screen", "display.fullscreen", "display.picture",    // Screen, Fullscreen, Picture
+                 "display.screen", "display.fullscreen", "display.stretch", "display.picture",    // Screen, Fullscreen, Picture size, Picture
                  "display.hd_text", "display.subtitles",                       // HD text, Top text on touch
                  "display.minimap", "display.minimap_hints", "display.vehicle_hints", "display.minimap_edit",  // Minimap (F6), its hints, its edit mode
                  "display.fps",                                                // FPS counter (and its corner)
@@ -296,7 +296,8 @@ void choices() {
     CHECK(choose_row(kRowLanguage, 3, s) == MenuResult::Changed && s.language == 3);
     CHECK(choose_row(kRowLanguage, 0, s) == MenuResult::Changed && s.language == -1);
 
-    // DS clock: Real (-1) by default; < / > step 0..23 wrapping; Fix/Real toggles between -1 and shown hour.
+    // DS clock: Real (-1) by default; < / > step the hours, past 23:00 into the next day and back, never before today at
+    // 00:00; Fix/Real toggles between -1 and shown hour; Next day.
     {
         CHECK(s.clock == -1);
         const MenuRow* r = find(s, kRowClock);
@@ -304,17 +305,28 @@ void choices() {
         const std::time_t now_t = std::time(nullptr);
         const int now_h = std::localtime(&now_t) ? std::localtime(&now_t)->tm_hour : 12;
         CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == (now_h + 1) % 24);
-        s.clock = 12;
+        CHECK(s.clock_days == (now_h == 23 ? 1 : 0));
+        s.clock = 12, s.clock_days = 0;
         r = find(s, kRowClock);
         CHECK(r && r->value == "12:00");
         CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == 13);
         CHECK(choose_row(kRowClock, 0, s) == MenuResult::Changed && s.clock == 12);
         s.clock = 23;
-        CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == 0);
-        CHECK(choose_row(kRowClock, 0, s) == MenuResult::Changed && s.clock == 23);
-        CHECK(choose_row(kRowClock, 3, s) == MenuResult::Changed && s.clock == -1);
-        CHECK(choose_row(kRowClock, 3, s) == MenuResult::Changed && s.clock == now_h);
+        CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == 0 && s.clock_days == 1);
+        CHECK(find(s, kRowClock)->value == "Day +1, 00:00");
+        CHECK(choose_row(kRowClockNext, 0, s) == MenuResult::Changed && s.clock == 0 && s.clock_days == 2);
+        CHECK(choose_row(kRowClock, 0, s) == MenuResult::Changed && s.clock == 23 && s.clock_days == 1);
+        s.clock = 0, s.clock_days = 0;
+        CHECK(!find(s, kRowClock)->enabled[0] && choose_row(kRowClock, 0, s) == MenuResult::None && s.clock == 0);
+        s.clock = 23, s.clock_days = 36524;  // (past the DS clock's last day, 31 December 2099)
+        CHECK(!find(s, kRowClock)->enabled[2] && choose_row(kRowClock, 2, s) == MenuResult::None && s.clock_days == 36524);
+        CHECK(!find(s, kRowClockNext)->enabled[0] && choose_row(kRowClockNext, 0, s) == MenuResult::None);
+        s.clock_days = 4;
+        CHECK(choose_row(kRowClock, 3, s) == MenuResult::Changed && s.clock == -1 && s.clock_days == 0);
+        CHECK(choose_row(kRowClock, 3, s) == MenuResult::Changed && s.clock == now_h && s.clock_days == 0);
         s.clock = -1;
+        CHECK(choose_row(kRowClockNext, 0, s) == MenuResult::Changed && s.clock == now_h && s.clock_days == 1);
+        s.clock = -1, s.clock_days = 0;
     }
 
     // The renderers: software has no resolution, textures or widescreen.
@@ -346,6 +358,8 @@ void choices() {
     // The minimap's hints: on unless turned off, a choice of their own.
     CHECK(s.minimap_hints && choose_row(kRowMinimapHints, 0, s) == MenuResult::Changed && !s.minimap_hints);
     CHECK(choose_row(kRowMinimapHints, 1, s) == MenuResult::Changed && s.minimap_hints);
+    CHECK(s.trophy_popups && choose_row(kRowTrophyPopups, 0, s) == MenuResult::Changed && !s.trophy_popups);
+    CHECK(choose_row(kRowTrophyPopups, 1, s) == MenuResult::Changed && s.trophy_popups);
     CHECK(s.vehicle_hints && choose_row(kRowVehicleHints, 0, s) == MenuResult::Changed && !s.vehicle_hints);
 
     // The minimap's edit mode: only with the minimap shown and one screen.
@@ -372,6 +386,16 @@ void choices() {
     CHECK(choose_row(kRowTrainDetent, 0, s) == MenuResult::Changed && s.train == 5);
     CHECK(choose_row(kRowTrain, 0, s) == MenuResult::Changed && s.train == 4);
     CHECK(choose_row(kRowTrainQueue, 0, s) == MenuResult::None && s.train == 4);
+    // Train speed: with the train's own controls off too, not on a patched ROM (the patch has its own), Normal at first
+    CHECK(s.train_speed == 0 && choose_row(kRowTrainSpeed, 2, s) == MenuResult::Changed && s.train_speed == 2);
+    CHECK(find(s, kRowTrainSpeed)->chosen == 2 && find(s, kRowTrainSpeed)->usable());
+    {
+        MenuState p = s;
+        p.rom_patched = true;
+        CHECK(choose_row(kRowTrainSpeed, 1, p) == MenuResult::None && p.train_speed == 2);
+        CHECK(!find(p, kRowTrainSpeed)->usable() && find(p, kRowTrainSpeed)->chosen == 0);
+    }
+    CHECK(choose_row(kRowTrainSpeed, 0, s) == MenuResult::Changed && s.train_speed == 0);
     {
         const MenuRow* r = find(s, kRowTrainQueue);
         CHECK(r && !r->usable());
@@ -439,6 +463,9 @@ void choices() {
         menu.page = MenuPage::KeyboardKeys, menu.capture = ntr::menu_detail::capture_of(kRowKeyCursor);
         CHECK(menu.capture != ntr::menu_detail::capture_of(kRowKeyZelda) && menu.bind_input(ntr::kPadWest, 0, d) == MenuResult::None);
         CHECK(menu.bind_input(-1, SDL_SCANCODE_P, d) == MenuResult::Changed && d.buttons.cursor_key == SDL_SCANCODE_P);
+        menu.capture = ntr::menu_detail::capture_of(kRowKeyCenter);
+        CHECK(menu.capture >= 0 && menu.capture < ntr::kCapturePort && menu.capture != ntr::menu_detail::capture_of(kRowKeyItemLast));
+        CHECK(menu.bind_input(-1, SDL_SCANCODE_O, d) == MenuResult::Changed && d.buttons.center_key == SDL_SCANCODE_O);
     }
     ntr::apply_wasd_keys(s.buttons);
     CHECK(choose_row(kRowKeyReset, 0, s) == MenuResult::Changed);
@@ -471,7 +498,7 @@ void carried_rows() {
     for (const char* k : {"controls.button_text", "controls.button_icons", "controls.adventure_menu", "controls.free_camera",
                           "display.action_prompt", "display.prompt_style", "display.two_screen"})
         CHECK(has_key(m, "ph", k) && has_key(m, "st", k));
-    for (const char* k : {"zelda.move", "bind.zelda"}) CHECK(has_key(m, "st", k) && !has_key(m, "ph", k));
+    for (const char* k : {"train.speed", "zelda.move", "bind.zelda", "graphics.link_outfit"}) CHECK(has_key(m, "st", k) && !has_key(m, "ph", k));
 
     // Every new option starts Off (a player who never opens the menu sees no change), but Button icons: how the names
     // the other options and the hints show are drawn.
@@ -481,7 +508,7 @@ void carried_rows() {
         d.gpu = true;
         for (int id : {int(kRowTextures), int(kRowFrameRate), int(kRowSailSpeed), int(kRowSeaCam), int(kRowFreeCam),
                        int(kRowRumble), int(kRowActionPrompt), int(kRowButtonText),
-                       int(kRowZeldaMove)}) {
+                       int(kRowZeldaMove), int(kRowLinkOutfit)}) {
             const MenuRow* r = find(d, id);
             if (!r) continue;  // (a row the other game has)
             CHECK(r->chosen == 0);
@@ -490,7 +517,7 @@ void carried_rows() {
         CHECK(d.button_icons && find(d, kRowButtonIcons) && find(d, kRowButtonIcons)->chosen == 1);
         CHECK(!d.one_camera && find(d, kRowTwoScreen) && find(d, kRowTwoScreen)->chosen == 0);
         CHECK(d.textures == 0 && d.frame_rate == 0 && !d.interp && d.sail_speed == 0 && !d.sea_cam_invert &&
-              !d.free_cam && !d.rumble && !d.action_prompt && !d.button_text && d.zelda_move == 0 && !d.goron_direct);
+              !d.free_cam && !d.rumble && !d.action_prompt && !d.button_text && d.zelda_move == 0 && !d.goron_direct && d.link_outfit == 0);
     }
 
     MenuState s;
@@ -736,6 +763,32 @@ void carried_rows() {
         const int was_lid = d.buttons.lid_key;
         CHECK(menu.bind_input(-1, was_lid, d) == MenuResult::Changed && menu.capture == -1);
         CHECK(d.buttons.zelda_key == was_lid && d.buttons.lid_key == 21);
+    }
+
+    // Link's outfit (st_outfit.hpp): in Graphics for Spirit Tracks only; greyed out when release has no addresses.
+    {
+        MenuState ph;
+        ph.game = MenuGame::PhantomHourglass;
+        ph.link_outfit_ok = true;
+        CHECK(!find(ph, kRowLinkOutfit));
+
+        MenuState d;
+        d.game = MenuGame::SpiritTracks;
+        d.link_outfit_ok = true;
+        const MenuRow* r = find(d, kRowLinkOutfit);
+        CHECK(r && r->label == "Link's outfit" && r->section == "OUTFIT" && r->usable() && r->chosen == 0);
+        CHECK(r->choices.size() == 3 && r->choices[0] == "As in the story" && r->choices[1] == "Green clothes" &&
+              r->choices[2] == "Engineer's uniform");
+        CHECK(r->help.find("in the next area") != std::string::npos);
+        CHECK(row_of(build_rows(d, MenuTab::Graphics, MenuPage::Main), kRowLinkOutfit));
+        CHECK(choose_row(kRowLinkOutfit, 1, d) == MenuResult::Changed && d.link_outfit == 1);
+        CHECK(find(d, kRowLinkOutfit)->chosen == 1);
+        CHECK(choose_row(kRowLinkOutfit, 2, d) == MenuResult::Changed && d.link_outfit == 2);
+        CHECK(find(d, kRowLinkOutfit)->chosen == 2);
+        d.link_outfit_ok = false;
+        r = find(d, kRowLinkOutfit);
+        CHECK(r && r->chosen == 0 && r->enabled[0] && !r->enabled[1] && !r->enabled[2] && !r->reason.empty());
+        CHECK(choose_row(kRowLinkOutfit, 1, d) == MenuResult::None && d.link_outfit == 2);
     }
 
     // Spirit Tracks' warp: "Go now" beside Arm, the game's own warp at once.
@@ -1441,6 +1494,10 @@ static void rt_light_row() {
         MenuState s;
         s.game = g;
         CHECK(!s.rt_light);  // off by default
+        for (const MenuRow& r : build_rows(s, MenuTab::Graphics, MenuPage::Main, -1))  // (marked as not finished)
+            CHECK((r.badge == "BETA") == (r.id == kRowRtLight || r.id == kRowContactShadows || r.id == kRowGlow));
+        for (const MenuRow& r : build_rows(s, MenuTab::Accessibility, MenuPage::Main, -1))
+            CHECK((r.badge == "BETA") == (r.id == kRowHdText));
         // Disabled on Software and Compute renderers.
         for (bool comp : {false, true}) {
             s.gpu = comp;
@@ -1562,6 +1619,24 @@ int main(int argc, char** argv) {
     button_words();
     crisp_letters();
     spanish_ui();
+    // Picture size (display.stretch): defaults to Fit (false) and toggles via apply().
+    {
+        MenuState s;
+        CHECK(!s.stretch);
+        const auto rows = build_rows(s, MenuTab::Display, MenuPage::Main);
+        bool found = false;
+        for (const MenuRow& r : rows) {
+            if (r.id == kRowStretch) {
+                found = true;
+                CHECK(std::strcmp(r.key, "display.stretch") == 0);
+                CHECK(r.chosen == 0);
+                CHECK(r.choices.size() == 2 && r.choices[0] == "Fit" && r.choices[1] == "Stretch");
+            }
+        }
+        CHECK(found);
+        CHECK(choose_row(kRowStretch, 1, s) == MenuResult::Changed && s.stretch);
+        CHECK(choose_row(kRowStretch, 0, s) == MenuResult::Changed && !s.stretch);
+    }
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

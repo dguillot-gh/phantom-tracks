@@ -2,6 +2,7 @@
 // runtime/src/assist_st.c.
 #include "st_prompt.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -69,11 +70,37 @@ bool read_glb(const Peek& peek, Matrices& m) {
     return !identity;
 }
 
-void Camera::note(const Peek& peek) {
+namespace {
+// A boss's room that is one view over both screens (Stagnox's) has a camera for each half, side by side in memory: the same eye,
+// the lower one turned further down. The touch screen's is the lower one, whichever was noted. 0: no such pair.
+uint32_t lower_half(const Peek& peek, uint32_t view) {
+    constexpr uint32_t kCameraSize = 0x5BC;
+    const auto c = [&](uint32_t v, uint32_t i) { return q12(peek(v + 0x58 + 4 * i)); };
+    const auto eye = [&](uint32_t v, uint32_t j) { return -(c(v, 9) * c(v, 3 * j) + c(v, 10) * c(v, 3 * j + 1) + c(v, 11) * c(v, 3 * j + 2)); };
+    for (const uint32_t v : {view - kCameraSize, view + kCameraSize}) {
+        if (!in_ram(v) || peek(v) != peek(view)) continue;
+        if (std::fabs(eye(v, 0) - eye(view, 0)) + std::fabs(eye(v, 1) - eye(view, 1)) + std::fabs(eye(v, 2) - eye(view, 2)) > 0.5f) continue;
+        const float down = c(v, 5) - c(view, 5);
+        if (std::fabs(down) > 0.2f) return down > 0 ? v : view;
+    }
+    return 0;
+}
+}  // namespace
+
+void Camera::note(const Peek& peek, uint32_t view) {
     Matrices m;
-    if (!read_glb(peek, m)) return;
+    const bool drawn = read_glb(peek, m);
+    const uint32_t lower = in_ram(view) ? lower_half(peek, view) : 0;
+    if (!drawn && !in_ram(view)) return;
     std::lock_guard<std::mutex> lock(mutex_);
-    kept_ = m, have_ = true, age_ = 0;
+    pair_ = lower != 0;
+    if (drawn) kept_ = m, have_ = true;
+    if (!have_) return;
+    if (!drawn || lower) {
+        const uint32_t from = lower ? lower : view;
+        for (uint32_t i = 0; i < 12; i++) kept_.c[i] = q12(peek(from + 0x58 + 4 * i));
+    }
+    age_ = 0;
 }
 void Camera::tick() {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -82,6 +109,8 @@ void Camera::tick() {
 bool Camera::get(const Peek& peek, Matrices& m) {
     if (read_glb(peek, m)) {
         std::lock_guard<std::mutex> lock(mutex_);
+        // (two halves: what was drawn last may be the upper one's, and Link's control saw the lower one's)
+        if (pair_ && have_ && age_ <= kNoteFrames + 1) return m = kept_, true;
         kept_ = m, have_ = true, age_ = 0;
         return true;
     }
@@ -92,9 +121,14 @@ bool Camera::get(const Peek& peek, Matrices& m) {
 }
 void Camera::reset() {
     std::lock_guard<std::mutex> lock(mutex_);
-    have_ = false, age_ = 0;
+    have_ = pair_ = false, age_ = 0;
 }
 Camera& camera() {
+    static Camera c;
+    return c;
+}
+
+Camera& aim_camera() {
     static Camera c;
     return c;
 }
@@ -189,6 +223,9 @@ Verb obj_verb(const Peek& peek, uint32_t o, float& head, float& tap_h) {
     // a rail map over its altar, at the top of the Tower's sections (d_main rooms 2, 6, 11 and 15): a chest to the game
     // (MapObjectUnkGELG, on MapObjectChestBase: 3 there to take, 8 taken), under an ID of its own. Its picture floats a unit up.
     if (id == fcc('G', 'E', 'L', 'G') && st == 3) return head = 2.2f, tap_h = 0.5f, Verb::Grab;
+    // a free ring of a two-ringed door. Without it A took whatever was in reach: on the Tower's first floor a helper nobody sees,
+    // between the two rings, which sent Link from the right one to the left.
+    if (id == fcc('D', 'R', 'T', 'W') && st == 0) return head = 1.5f, tap_h = 0.7f, Verb::Grab;
     return Verb::None;
 }
 
@@ -219,6 +256,104 @@ bool strikeable(const Peek& peek, uint32_t a, const Release& rel, float& size) {
 
 std::atomic<uint32_t> g_held{0};
 }
+
+bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, int wide_extra, std::vector<StWorldEntity>& out, Here& link,
+                    ntr::TargetMotion* motion, ntr::TargetLead lead) {
+    constexpr float kHigh = 2.5f;  // (up or down)
+    out.clear();
+    if (!link_world(peek, link.x, link.y, link.z, link.facing)) return false;
+    const auto add = [&](StWorldEntity e, uint32_t at, float up, float size, float over = 0.0f) {
+        e.stable_id = at;
+        e.world_x = q12(peek(at + 4)), e.world_y = q12(peek(at + 8)), e.world_z = q12(peek(at + 12));
+        if (std::fabs(e.world_y - link.y) > kHigh) return;
+        // (an enemy that walks is aimed at where it will be; the mark stays on it)
+        float ax = e.world_x, az = e.world_z;
+        if (motion && !e.is_map_object) motion->ahead(at, std::hypot(ax - link.x, az - link.z), lead, ax, az);
+        float tx = 0, ty = 0;
+        e.on_screen = project(cam, e.world_x, e.world_y + up, e.world_z, e.screen_x, e.screen_y) &&
+                      project(cam, e.world_x, e.world_y + up + size, e.world_z, tx, ty) &&
+                      project(cam, ax, link.y + kThrowLevel, az, e.level_x, e.level_y) &&
+                      e.screen_x >= -float(wide_extra) + 4 && e.screen_x < 252.0f + float(wide_extra) && e.screen_y >= 4 - over && e.screen_y < 188.0f;
+        e.radius_px = std::clamp(std::fabs(e.screen_y - ty) * 1.2f, 8.0f, 26.0f);
+        if (!e.on_screen && e.is_map_object && project(cam, e.world_x, e.world_y + up, e.world_z, e.screen_x, e.screen_y) &&
+            project(cam, e.world_x, link.y + kThrowLevel, e.world_z, e.level_x, e.level_y)) {
+            const float x = std::clamp(e.screen_x, 10.0f - float(wide_extra), 246.0f + float(wide_extra)), y = std::clamp(e.screen_y, 12.0f, 180.0f);
+            e.at_edge = std::fabs(e.level_x - 128) < 128 + ntr::kOffPicture && std::fabs(e.level_y - 96) < 96 + ntr::kOffPicture;
+            e.screen_x = x, e.screen_y = y, e.radius_px = 10.0f;
+        }
+        if (e.on_screen || e.is_map_object) out.push_back(e);  // (an orb off the picture can still be in the boomerang's way)
+    };
+    if (motion) motion->begin();
+    for (const bool object : {false, true}) {
+        const uint32_t m = peek(object ? kMapObjManager : kActorManager);
+        if (!in_ram(m)) continue;
+        const uint32_t t0 = peek(m), t1 = peek(m + 4);
+        for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
+            const uint32_t a = peek(p);
+            if (!in_ram(a)) continue;
+            StWorldEntity e;
+            e.is_map_object = object;
+            if (!object) {
+                float size;
+                if (!strikeable(peek, a, rel, size)) continue;
+                e.is_enemy = true, e.type_id = peek(peek(a + 0x90) + 0x20);
+                const StTargetRule* r = st_find_target_rule(e.type_id, false);
+                add(e, a, std::clamp(size, 0.25f, 1.5f), std::clamp(size, 0.25f, 1.5f), r && r->boss_part ? 20.0f : 0.0f);  // (a boss's part rises over the edge)
+            } else {
+                const uint32_t prof = peek(a + 0x3C);
+                if (!(half_at(peek, a + 0x1C) & 1) || !in_ram(prof)) continue;
+                e.type_id = peek(prof + 0x10), e.done = e.type_id != kStTorch && half_at(peek, a + 0x16) != 0;  // (a torch, lit or not)
+                if (const StTargetRule* r = st_find_target_rule(e.type_id, true)) add(e, a, r->aim_height, 0.5f);
+            }
+        }
+    }
+    return true;
+}
+namespace {
+Foe foe_at(const Peek& peek, uint32_t a) {
+    const uint32_t sphere = peek(a + 0x30);
+    return {a, q12(peek(a + 4)), q12(peek(a + 8)), q12(peek(a + 12)), in_ram(sphere) ? std::clamp(q12(peek(sphere + 4)), 0.25f, 2.0f) : 0.5f};
+}
+template <class F> void each_actor(const Peek& peek, const F& f) {
+    const uint32_t m = peek(kActorManager);
+    if (!in_ram(m)) return;
+    const uint32_t t0 = peek(m), t1 = peek(m + 4);
+    for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4)
+        if (const uint32_t a = peek(p); in_ram(a)) f(a);
+}
+}  // namespace
+
+bool foes(const Peek& peek, const Release& rel, Here& link, std::vector<Foe>& out) {
+    out.clear();
+    if (!link_world(peek, link.x, link.y, link.z, link.facing)) return false;
+    each_actor(peek, [&](uint32_t a) {
+        if (float size; strikeable(peek, a, rel, size)) out.push_back(foe_at(peek, a));
+    });
+    return true;
+}
+
+bool held_ring(const Peek& peek, Ring& out) {
+    float x, y, z, a;
+    const uint32_t m = peek(kMapObjManager);
+    if (!in_ram(m) || !link_world(peek, x, y, z, a)) return false;
+    const uint32_t t0 = peek(m), t1 = peek(m + 4);
+    for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
+        const uint32_t o = peek(p), prof = in_ram(o) ? peek(o + 0x3C) : 0;
+        if (!in_ram(prof) || peek(prof + 0x10) != fcc('D', 'R', 'T', 'W') || half_at(peek, o + 0x16) != 1) continue;
+        const float rx = q12(peek(o + 4)), rz = q12(peek(o + 12));
+        if (std::hypot(rx - x, rz - z) < 1.1f && std::fabs(q12(peek(o + 8)) - y) < 1.0f) return out = {x, y, z, rx, rz}, true;
+    }
+    return false;
+}
+
+bool foe_alive(const Peek& peek, uint32_t ref, Foe& out) {
+    bool found = false;
+    each_actor(peek, [&](uint32_t a) { found = found || a == ref; });
+    if (!found || !(peek(ref + 0x58) & 1)) return false;
+    out = foe_at(peek, ref);
+    return true;
+}
+
 uint32_t held_target() { return g_held; }
 void Chooser::reset() { g_held = ref_ = 0, frames_ = 0; }
 

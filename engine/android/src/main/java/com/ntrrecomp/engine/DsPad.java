@@ -419,6 +419,11 @@ public final class DsPad extends View {
         return wideMode == 2 ? 448f : wideMode == 1 ? 342f : wideMode == 3 ? 308f : 256f;
     }
 
+    // ...and what the window really shows of one screen: Single with Widescreen on fills it, whichever shape is picked.
+    private float shownAcross() {
+        return singleShown && wideMode != 0 ? CornerTools.singleAcross(getWidth(), getHeight()) : pictureAcross();
+    }
+
     private float pictureScale() { return Math.min(getWidth() / pictureAcross(), getHeight() / (bothShown ? 384f : 192f)); }
 
     private float portraitTop() {
@@ -488,7 +493,7 @@ public final class DsPad extends View {
             end = Math.max(end, (c.x + c.r) * unit());
             bottom = Math.max(bottom, cy(c) + c.r * unit());
         }
-        final float across = singleShown && wideMode != 0 ? CornerTools.singleAcross(getWidth(), getHeight()) : pictureAcross();
+        final float across = shownAcross();
         final float scale = Math.min(getWidth() / across, getHeight() / 192f);
         return CornerTools.shift(start, end, bottom, (getWidth() - across * scale) / 2f,
                 (getHeight() - 192f * scale) / 2f, scale, atSea && singleShown);
@@ -527,8 +532,10 @@ public final class DsPad extends View {
             if (c.kind == KIND_DPAD) dpad = box;
             else buttons.add(box);
         }
+        // (a left-handed train has its lever above Menu there: the map goes beside the button, not over it)
+        if (onTrain && trainLeft) buttons.add(trainButton());
         final float[] r = MapPlace.place(getHeight(), defaultMapHeight(), mapMargin(),
-                (getWidth() - pictureWidth()) / 2f, buttons, dpad, gameButton());
+                (getWidth() - pictureWidth()) / 2f, buttons, dpad, onTrain ? (trainLeft ? null : trainButton()) : gameButton());
         return new RectF(r[0], r[1], r[2], r[3]);
     }
 
@@ -538,6 +545,15 @@ public final class DsPad extends View {
         if (!menuBottomLeft) return null;
         final float ds = pictureScale(), left = (getWidth() - pictureWidth()) / 2f, bottom = (getHeight() + 192f * ds) / 2f;
         return new float[] {left, bottom - 28f * ds, left + 56f * ds, bottom};
+    }
+
+    // Spirit Tracks' train has Route or Menu there, and its route map and talks come and go: the whole ride, so that the
+    // map does not jump.
+    private boolean onTrain, trainLeft;
+
+    private float[] trainButton() {
+        final float ds = pictureScale();
+        return MapPlace.trainButton(trainLeft, (getWidth() - pictureWidth()) / 2f, (getHeight() + 192f * ds) / 2f, ds);
     }
 
     private RectF mapRect(Control c) {
@@ -634,6 +650,7 @@ public final class DsPad extends View {
         @Override
         public void run() {
             pollScreen();
+            sendButtons();
             final boolean h = NativeInput.nativeMapHidden();
             final int dy = NativeInput.nativeMapOffset();
             final int told = NativeInput.nativeTakeMinimap();
@@ -643,6 +660,13 @@ public final class DsPad extends View {
             }
             final boolean f = NativeInput.nativeFluteActive();
             final boolean v = vehicleTouch(NativeInput.nativeVehicleMode());
+            final boolean train = !menuBottomLeft && NativeInput.nativeVehicleMode() != 0;
+            final boolean trainHand = train && NativeInput.nativeShipLeft();
+            if (train != onTrain || trainHand != trainLeft) {
+                onTrain = train;
+                trainLeft = trainHand;
+                invalidate();
+            }
             final int z = NativeInput.nativeZeldaHud();
             if (z != zeldaHud) {
                 zeldaHud = z;
@@ -775,7 +799,7 @@ public final class DsPad extends View {
     private boolean atSea, shipLeft;
 
     private boolean coversShip(String group) {
-        final float ds = pictureScale(), wide = pictureWidth();
+        final float across = shownAcross(), ds = Math.min(getWidth() / across, getHeight() / 192f), wide = across * ds;
         for (Control c : controls)
             if (group.equals(c.group) && visible(c) && ShipButtons.covers(cx(c), cy(c), radius(c) * HIT_GROW,
                     (getWidth() - wide) / 2f, (getHeight() - 192f * ds) / 2f, wide, ds, shipLeft)) return true;
@@ -808,6 +832,26 @@ public final class DsPad extends View {
         if (atSea && !portrait() && !bothShown && ("face".equals(c.group) || "startselect".equals(c.group))
                 && coversShip(c.group)) return true;
         return away && (c.kind == KIND_DPAD || "face".equals(c.group) || "shoulders".equals(c.group));
+    }
+
+    // The buttons shown, told to the game when they change. (One that is away for a menu keeps its place.)
+    private int[] sentBoxes = new int[0];
+
+    private void sendButtons() {
+        final int[] all = new int[4 * controls.size()];
+        int n = 0;
+        for (Control c : controls) {
+            if (c.kind == KIND_MAP || !visible(c)) continue;
+            final float ry = radius(c), rx = ry * (c.kind == KIND_SHOULDER ? 1.8f : 1f);
+            all[n++] = (int) (cx(c) - rx);
+            all[n++] = (int) (cy(c) - ry);
+            all[n++] = (int) (2 * rx);
+            all[n++] = (int) (2 * ry);
+        }
+        final int[] boxes = java.util.Arrays.copyOf(all, n);
+        if (java.util.Arrays.equals(boxes, sentBoxes)) return;
+        sentBoxes = boxes;
+        NativeInput.nativeSetButtonBoxes(boxes);
     }
 
     private void pollScreen() {

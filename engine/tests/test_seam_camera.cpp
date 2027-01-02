@@ -253,6 +253,56 @@ static void test_held_2d() {
     CHECK(held.at(1, 0).width == 0 && held.at(1, 0).px.empty());
 }
 
+// The one camera: a sprite that marks a place on the floor goes from the HUD's picture to one of its own (Spirit Tracks'
+// fight with Byrne: the swirl at Zelda's feet was drawn, and pressed, far above her).
+static void test_field_sprites() {
+    constexpr int kW = 342, kOff = (kW - 256) / 2;
+    const auto sprite = [](float x, float y, uint16_t tile) {
+        ObjRect o;
+        o.x0 = x, o.y0 = y, o.x1 = x + 16, o.y1 = y + 16, o.a2 = tile;
+        return o;
+    };
+    const auto mark = [](const ObjRect& o) { return o.a2 == 0x199; };
+    std::vector<uint32_t> hud(kW * 192, 0), field;
+    const auto at = [&](std::vector<uint32_t>& v, int x, int y) -> uint32_t& { return v[size_t(y * kW + x + kOff)]; };
+    const auto fill = [&](const ObjRect& o, uint32_t c) {
+        for (int y = int(o.y0); y < int(o.y1); y++)
+            for (int x = int(o.x0); x < int(o.x1); x++) at(hud, x, y) = c;
+    };
+    const ObjRect swirl = sprite(134, 100, 0x199), heart = sprite(1, 10, 0x100), over = sprite(142, 92, 0x58);
+    FieldSprites f;
+    f.frame({swirl, heart}, mark);
+    fill(swirl, 0xFF00FF00u), fill(heart, 0xFFFF0000u);
+    f.lift(hud, kW, field);
+    CHECK(field.size() == hud.size() && at(field, 142, 108) == 0xFF00FF00u && at(hud, 142, 108) == 0);
+    CHECK(at(hud, 5, 15) == 0xFFFF0000u && at(field, 5, 15) == 0);
+    // (the pixels of a frame or two ago; the other screen's sprites every second frame)
+    fill(swirl, 0xFF00FF00u);
+    f.frame({}, mark), f.frame({sprite(140, 100, 0x199)}, mark);
+    f.lift(hud, kW, field);
+    CHECK(at(hud, 134, 108) == 0 && at(field, 134, 108) == 0xFF00FF00u);
+    // (a HUD piece over it stays whole)
+    FieldSprites g;
+    g.frame({over, swirl}, mark);
+    fill(swirl, 0xFF00FF00u), fill(over, 0xFF0000FFu);
+    g.lift(hud, kW, field);
+    CHECK(at(hud, 145, 102) == 0xFF0000FFu && at(field, 145, 102) == 0 && at(field, 135, 102) == 0xFF00FF00u);
+    f.clear();
+    fill(swirl, 0xFF00FF00u), f.lift(hud, kW, field);
+    CHECK(at(hud, 135, 102) == 0xFF00FF00u);
+    // Where it is drawn: over the DS pixel a press there gives, in every window shape.
+    for (const auto& win : {std::pair<float, float>{1280, 720}, {1024, 768}, {1280, 800}, {1720, 720}}) {
+        const int extra = std::max(0, int(192.0f * win.first / win.second - 256.0f + 1) / 2);
+        const SingleViews s = compute_single_views(win.first, win.second, SingleScene::OneCamera, extra, 1, false, false, false);
+        const float width = 256.0f + 2.0f * float(extra);
+        const Rect& b = s.views.bottom;
+        int x = 0, y = 0;
+        to_ds(b, extra, b.x + (142.5f + float(extra)) * b.w / width, b.y + 108.5f * b.h / 192.0f, x, y, nullptr, 0);
+        CHECK(std::abs(x - 142) <= 1 && std::abs(y - 108) <= 1);
+        CHECK(b.h < s.hud.h * 0.75f);  // (the HUD's place for it is another)
+    }
+}
+
 // The union's lists: polygons by key, their vertices' clip positions kept in `store` (reserved: the pointers stay).
 struct UnionLists {
     std::vector<std::array<int32_t, 4>> store;
@@ -666,6 +716,40 @@ static void test_boss_fights() {
     CHECK(!one_camera_on(true, true, true, true, false, true, false, true));    // two displays
     CHECK(!one_camera_on(true, true, true, true, false, false, true, true));    // the union's halves
 
+    // Part 2 (two displays, 'Boss fights on two displays'): Separate stays off; One picture joins halves on main
+    // display and natively forces the second display to touch (layer 1) while a two-screen 3D scene is in play.
+    CHECK(!ntr::dual_boss_on(false, true, true, true, true));   // Separate
+    CHECK(ntr::dual_boss_on(true, true, true, true, true));     // One picture, in play, boss/two-screen, GPU, two displays
+    CHECK(!ntr::dual_boss_on(true, false, true, true, true));   // not in play (cutscene/pause/map) or not a qualifying scene
+    CHECK(!ntr::dual_boss_on(true, true, false, true, true));   // not dual 3D
+    CHECK(!ntr::dual_boss_on(true, true, true, false, true));   // software renderer
+    CHECK(!ntr::dual_boss_on(true, true, true, true, false));   // single display
+    // Second display screen selection: both values of second_shows (0 top, 1 touch), in and out of scene.
+    CHECK(ntr::dual_second_layer(1, false) == 1);
+    CHECK(ntr::dual_second_layer(0, false) == 0);
+    CHECK(ntr::dual_second_layer(1, true) == 1);
+    CHECK(ntr::dual_second_layer(0, true) == 1);
+    // Touch mapping on BOTH displays during a dual-boss scene (1920x1080 main Stitched + 1240x1080 second touch).
+    for (const bool stretch : {false, true}) {
+        const int extra = 42;
+        const float total = 256.0f + 2.0f * float(extra);
+        const ntr::SingleViews sv = ntr::compute_single_views(1920, 1080, ntr::SingleScene::Stitched, extra, 2, false, false, false, stretch);
+        const ntr::DualViews dv = ntr::compute_views_dual(1920, 1080, 1240, 1080, ntr::dual_second_layer(0, true), stretch, extra, 2);
+        CHECK(sv.views.top_shown && sv.views.bottom_shown && dv.second_layer == 1);
+        if (stretch) CHECK(dv.second.x == 0 && dv.second.y == 0 && dv.second.w == 1240 && dv.second.h == 1080);
+        auto check_touch = [&](const ntr::Rect& r) {
+            int dx = -1, dy = -1;
+            ntr::to_ds(r, extra, r.x + (float(extra) + 0.5f) / total * r.w, r.y + 0.5f / 192.0f * r.h, dx, dy);
+            CHECK(dx == 0 && dy == 0);
+            ntr::to_ds(r, extra, r.x + (float(extra) + 255.5f) / total * r.w, r.y + 191.5f / 192.0f * r.h, dx, dy);
+            CHECK(dx == 255 && dy == 191);
+            ntr::to_ds(r, extra, r.x + 0.5f * r.w, r.y + 0.5f * r.h, dx, dy);
+            CHECK(dx == 128 && dy == 96);
+        };
+        check_touch(sv.views.bottom);  // main display lower joined half
+        check_touch(dv.second);        // second display touch screen
+    }
+
     // The Gleeok fight: its opening cutscene (two cameras: bad fits) leaves the one camera; play brings it back.
     UnionLatch l;
     int bad = 0;
@@ -837,6 +921,7 @@ int main() {
     test_scene_and_text();
     test_fishing();
     test_held_2d();
+    test_field_sprites();
     test_union();
     test_union_shift();
     test_wide();

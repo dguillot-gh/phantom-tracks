@@ -8,9 +8,11 @@ ph GAME main game.quit action Quit the game
 ph GAME main game.language choice Language
 ph GAME main game.autosave choice Autosave
 ph GAME main game.clock stepper DS clock
+ph GAME main game.clock_next action Next day
 ph GAME main game.menu_pause toggle Pause in this menu
 ph GAME main game.text_speed choice Text speed
 ph GAME main game.dizziness toggle Dizziness
+ph GAME main game.hero_mode toggle Hero Mode
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
@@ -20,13 +22,16 @@ ph GAME main ship.sailing_calls toggle Linebeck's sailing calls
 ph DISPLAY main display.screen choice Screen
 ph DISPLAY main display.two_screen choice Two-screen scenes
 ph DISPLAY main display.fullscreen toggle Fullscreen
+ph DISPLAY main display.stretch choice Picture size
 ph DISPLAY main display.picture choice Pixel scaling
 ph DISPLAY main display.minimap toggle Minimap
 ph DISPLAY main display.minimap_edit action Move and resize minimap
 ph DISPLAY main display.fps choice FPS counter
+ph DISPLAY main display.trophy_popups toggle Achievement pop-ups
 ph GRAPHICS main graphics.renderer choice Renderer
 ph GRAPHICS main graphics.resolution choice Resolution
 ph GRAPHICS main graphics.textures choice Texture filter
+ph GRAPHICS main graphics.link_clothes choice Link's clothes
 ph GRAPHICS main graphics.fixes choice 3D fixes
 ph GRAPHICS main graphics.frame_rate choice 3D frame rate
 ph GRAPHICS main graphics.vsync toggle VSync
@@ -39,11 +44,16 @@ ph GRAPHICS main graphics.contact_shadows choice Contact shadows
 ph GRAPHICS main graphics.glow choice Glow
 ph GRAPHICS main graphics.screen_filter choice Screen filter
 ph GRAPHICS main graphics.filter_strength choice Filter strength
+ph GRAPHICS main graphics.upscaler choice Upscaler
+ph GRAPHICS main graphics.upscaler_sharpness choice Sharpness
 ph AUDIO main game.master_volume slider Master volume
 ph AUDIO main game.music_volume slider Music volume
 ph AUDIO main game.sfx_volume slider Sound effects volume
 ph AUDIO main game.beep_volume slider Low health beep volume
 ph AUDIO main game.mute_background toggle Mute in the background
+ph AUDIO main game.audio_mode choice Sound output
+ph AUDIO main game.audio_quality choice Audio quality
+ph AUDIO main game.music choice Music
 ph AUDIO main game.audio_reset action Restore audio defaults
 ph CONTROLS main controls.mode choice Input mode
 ph CONTROLS main controls.pad_play toggle Button actions
@@ -60,6 +70,8 @@ ph CONTROLS main controls.free_camera toggle Free camera
 ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.aim_mode choice Item aiming
 ph CONTROLS main controls.aim_speed choice Aim speed
+ph CONTROLS main controls.item_ready choice Item ready (L / R)
+ph CONTROLS main controls.bombchu_mode choice Bombchu
 ph CONTROLS main controls.cannon_assist toggle Cannon aim assist
 ph CONTROLS main controls.quick_cycle toggle D-pad quick-cycle
 ph CONTROLS main controls.wheel_cycle choice Mouse wheel picks items
@@ -87,6 +99,7 @@ ph CONTROLS pad bind.pad.save capture Save state
 ph CONTROLS pad bind.pad.load capture Load state (hold)
 ph CONTROLS pad bind.pad.lid capture Close the lid
 ph CONTROLS pad bind.pad.shout capture Shout (microphone)
+ph CONTROLS pad bind.pad.center capture Recenter mouse
 ph CONTROLS keys bind.key.a capture DS A
 ph CONTROLS keys bind.key.b capture DS B
 ph CONTROLS keys bind.key.x capture DS X
@@ -102,6 +115,7 @@ ph CONTROLS keys bind.key.right capture DS Right
 ph CONTROLS keys bind.blow capture Blow (microphone)
 ph CONTROLS keys bind.lid capture Close the lid
 ph CONTROLS keys bind.cursor capture Show / hide mouse cursor
+ph CONTROLS keys bind.center capture Recenter mouse
 ph CONTROLS keys bind.item.0 capture Bow
 ph CONTROLS keys bind.item.1 capture Boomerang
 ph CONTROLS keys bind.item.2 capture Bombs
@@ -114,7 +128,7 @@ ph ACCESSIBILITY main puzzle.auto_solve toggle Auto Puzzle Solve
 ph ACCESSIBILITY main ship.fishing_assist toggle Fishing assist
 ph ACCESSIBILITY main fight.auto_hourglass toggle Auto hourglass
 ph ACCESSIBILITY main controls.item_hold choice Item ready (L / R)
-ph ACCESSIBILITY main display.hd_text toggle HD text
+ph ACCESSIBILITY main display.hd_text toggle HD text and menus
 ph ACCESSIBILITY main display.subtitles toggle Subtitles (top screen text)
 ph ACCESSIBILITY main display.minimap_hints toggle Minimap hints
 ph ACCESSIBILITY main display.vehicle_hints toggle Ship and train hints
@@ -149,10 +163,12 @@ st GAME main game.quit action Quit the game
 st GAME main game.language choice Language
 st GAME main game.autosave choice Autosave
 st GAME main game.clock stepper DS clock
+st GAME main game.clock_next action Next day
 st GAME main game.menu_pause toggle Pause in this menu
 st GAME main game.text_speed choice Text speed
 st GAME main game.dizziness toggle Dizziness
 st GAME main train.controls toggle Train button controls
+st GAME main train.speed choice Train speed
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
 st GAME main flute.song stepper Play a song
@@ -160,6 +176,7 @@ st GAME main zelda.move choice Phantom Zelda controls
 st DISPLAY main display.screen choice Screen
 st DISPLAY main display.two_screen choice Two-screen scenes
 st DISPLAY main display.fullscreen toggle Fullscreen
+st DISPLAY main display.stretch choice Picture size
 st DISPLAY main display.picture choice Pixel scaling
 st DISPLAY main display.minimap toggle Minimap
 st DISPLAY main display.minimap_edit action Move and resize minimap
@@ -167,6 +184,7 @@ st DISPLAY main display.fps choice FPS counter
 st GRAPHICS main graphics.renderer choice Renderer
 st GRAPHICS main graphics.resolution choice Resolution
 st GRAPHICS main graphics.textures choice Texture filter
+st GRAPHICS main graphics.link_clothes choice Link's clothes
 st GRAPHICS main graphics.fixes choice 3D fixes
 st GRAPHICS main graphics.frame_rate choice 3D frame rate
 st GRAPHICS main graphics.vsync toggle VSync
@@ -179,14 +197,21 @@ st GRAPHICS main graphics.contact_shadows choice Contact shadows
 st GRAPHICS main graphics.glow choice Glow
 st GRAPHICS main graphics.screen_filter choice Screen filter
 st GRAPHICS main graphics.filter_strength choice Filter strength
+st GRAPHICS main graphics.upscaler choice Upscaler
+st GRAPHICS main graphics.upscaler_sharpness choice Sharpness
+st GRAPHICS main graphics.link_outfit choice Link's outfit
 st AUDIO main game.master_volume slider Master volume
 st AUDIO main game.music_volume slider Music volume
 st AUDIO main game.sfx_volume slider Sound effects volume
 st AUDIO main game.beep_volume slider Low health beep volume
 st AUDIO main game.mute_background toggle Mute in the background
+st AUDIO main game.audio_mode choice Sound output
+st AUDIO main game.audio_quality choice Audio quality
+st AUDIO main game.music choice Music
 st AUDIO main game.audio_reset action Restore audio defaults
 st CONTROLS main controls.mode choice Input mode
 st CONTROLS main controls.pad_play toggle Button actions
+st CONTROLS main controls.lock_on toggle Lock-on
 st CONTROLS main controls.stick choice Left stick
 st CONTROLS main controls.pointer_speed choice Pointer speed
 st CONTROLS main controls.virtual_stylus choice Virtual stylus
@@ -198,6 +223,7 @@ st CONTROLS main controls.adventure_menu toggle Adventure menu
 st CONTROLS main controls.free_camera toggle Free camera
 st CONTROLS main controls.aim_mode choice Item aiming
 st CONTROLS main controls.aim_speed choice Aim speed
+st CONTROLS main controls.item_ready choice Item ready (L / R)
 st CONTROLS main controls.cannon_assist toggle Cannon aim assist
 st CONTROLS main controls.quick_cycle toggle D-pad quick-cycle
 st CONTROLS main controls.wheel_cycle choice Mouse wheel picks items
@@ -225,6 +251,7 @@ st CONTROLS pad bind.pad.save capture Save state
 st CONTROLS pad bind.pad.load capture Load state (hold)
 st CONTROLS pad bind.pad.lid capture Close the lid
 st CONTROLS pad bind.pad.shout capture Shout (microphone)
+st CONTROLS pad bind.pad.center capture Recenter mouse
 st CONTROLS keys bind.key.a capture DS A
 st CONTROLS keys bind.key.b capture DS B
 st CONTROLS keys bind.key.x capture DS X
@@ -241,12 +268,13 @@ st CONTROLS keys bind.blow capture Blow (microphone)
 st CONTROLS keys bind.lid capture Close the lid
 st CONTROLS keys bind.zelda capture Phantom Zelda
 st CONTROLS keys bind.cursor capture Show / hide mouse cursor
+st CONTROLS keys bind.center capture Recenter mouse
 st CONTROLS keys bind.key_reset action Reset keyboard keys
 st ACCESSIBILITY main flute.blow toggle Auto Blow
 st ACCESSIBILITY main flute.duet toggle Auto Duet
 st ACCESSIBILITY main flute.buttons toggle Flute buttons
 st ACCESSIBILITY main controls.item_hold choice Item ready (L / R)
-st ACCESSIBILITY main display.hd_text toggle HD text
+st ACCESSIBILITY main display.hd_text toggle HD text and menus
 st ACCESSIBILITY main display.subtitles toggle Subtitles (top screen text)
 st ACCESSIBILITY main display.minimap_hints toggle Minimap hints
 st ACCESSIBILITY main display.vehicle_hints toggle Ship and train hints

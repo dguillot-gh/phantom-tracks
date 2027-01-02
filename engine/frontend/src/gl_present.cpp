@@ -15,6 +15,9 @@
 #include "ui_text.hpp"
 #if defined(__ANDROID__) || defined(NTR_GLES_TEST)
 #include "gles_compat.hpp"
+#ifdef __ANDROID__
+#include <EGL/egl.h>
+#endif
 #endif
 
 namespace ntr {
@@ -183,6 +186,23 @@ void main() {
         float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
         vec3 c = texture(uTex, vec3(vUV, uLayer)).rgb;
         oColor = vec4(uSwap == 1 ? c.bgr : c, uColor.a * clamp(0.5 - d, 0.0, 1.0));
+    }
+    else if (uMode == 10) {
+        // A picture's own pixels, sharp at any size: only the one screen pixel that a border runs through mixes the two.
+        ivec2 size = textureSize(uImage, 0);
+        vec2 at = vUV * vec2(size) - 0.5, base = floor(at);
+        vec2 f = clamp((at - base - 0.5) / clamp(fwidth(at), 0.0001, 1.0) + 0.5, 0.0, 1.0);
+        vec4 c = vec4(0.0);
+        for (int i = 0; i < 4; i++) {
+            ivec2 d = ivec2(i & 1, i >> 1);
+            vec4 t = texelFetch(uImage, clamp(ivec2(base) + d, ivec2(0), size - 1), 0);
+            c += vec4(t.rgb * t.a, t.a) * (d.x == 1 ? f.x : 1.0 - f.x) * (d.y == 1 ? f.y : 1.0 - f.y);
+        }
+        oColor = vec4(c.rgb / max(c.a, 0.0001), c.a * uColor.a);
+    }
+    else if (uMode == 11) {  // (a drawing, premultiplied: its edges keep their colour)
+        vec4 c = texture(uImage, vUV);
+        oColor = vec4(c.rgb / max(c.a, 0.0001), c.a * uColor.a);
     }
     else oColor = vec4(uColor.rgb, uColor.a * texture(uFont, vUV).r);
     oColor.a *= uFade;
@@ -374,6 +394,7 @@ void GlPresenter::shutdown() {
         if (fp.program) glDeleteProgram(fp.program);
         fp = FilterProgram{};
     }
+    upscaler_.shutdown();
     glDeleteProgram(program_);
     SDL_GL_MakeCurrent(window_, nullptr);
     SDL_GL_DestroyContext(context_);
@@ -770,9 +791,14 @@ bool GlPresenter::kept_screen(const Rect& where, bool smooth, float u0, float v0
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D_ARRAY, kept_tex_);
     if (draw_screen_filtered(where, u0, v0, u1, v1, kept_w_, kept_h_, 256, 192, 0.0f, 0)) return true;
+    // (before the upscaler too: a kept picture has no filter of its own yet, and reads as black without one)
     const int f = smooth ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, f);
+    if (upscaler_.draw(where, u0, v0, u1, v1, kept_w_, kept_h_, 0, 0, false, false, offscreen_,
+                       screen_filter_ != ScreenFilter::None, width_, height_, shift_, fade_,
+                       [&] { quad(where, 0, 0, 1, 1); }))
+        return true;
     glUniform1i(u_mode_, 0);
     glUniform1f(u_layer_, 0.0f);
     glUniform1i(u_swap_, 0);
@@ -822,9 +848,15 @@ void GlPresenter::screen(const ntr::Frame& frame, int layer, const Rect& where, 
     const int swap = kEs && frame.top && frame.bottom ? 1 : 0;
     const bool rounded = round_.alpha > 0.0f;
     if (!rounded && draw_screen_filtered(where, u0, v0, u1, v1, tex_w, tex_h, ds_w, 192, layer_idx, swap)) return;
+    // (before the upscaler too: a kept picture has no filter of its own yet, and reads as black without one)
     const int f = smooth ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, f);
+    if (!rounded &&
+        upscaler_.draw(where, u0, v0, u1, v1, tex_w, tex_h, int(layer_idx + 0.5f), swap, frame.top && frame.bottom,
+                       rounded, offscreen_, screen_filter_ != ScreenFilter::None, width_, height_, shift_, fade_,
+                       [&] { quad(where, 0, 0, 1, 1); }))
+        return;
     glUniform1i(u_mode_, rounded ? 9 : 0);
     glUniform1f(u_layer_, layer_idx);
     glUniform1i(u_swap_, swap);
@@ -1023,6 +1055,47 @@ void GlPresenter::image(int slot, const uint32_t* argb, int w, int h, const Rect
     glUniform1i(u_swap_, 0);
 }
 
+// The HD font has one weight and sets its letters close, where the DS's are heavier and further apart: each letter is
+// made this much thicker all round (of a capital's height), and in a remark's pale box this much is added after it (DS
+// pixels, 16-high cell).
+static constexpr float kHdWeight = 0.013f;
+static constexpr float kHdLoose = 0.35f;
+
+// `bmp` (`w` x `h`) made `reach` pixels thicker all round, with the room for it added on every side (the result: how
+// much).
+static int thicken(const unsigned char* bmp, int& w, int& h, float reach, std::vector<unsigned char>& out) {
+    const int r = int(std::ceil(reach)), tw = w + 2 * r, th = h + 2 * r;
+    out.assign(size_t(tw) * size_t(th), 0);
+    for (int dy = -r; dy <= r; ++dy)
+        for (int dx = -r; dx <= r; ++dx) {
+            const float k = std::clamp(reach + 1.0f - std::hypot(float(dx), float(dy)), 0.0f, 1.0f);
+            if (k <= 0.0f) continue;
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x) {
+                    unsigned char& t = out[size_t(y + r + dy) * size_t(tw) + size_t(x + r + dx)];
+                    t = std::max(t, static_cast<unsigned char>(float(bmp[y * w + x]) * k));
+                }
+        }
+    w = tw, h = th;
+    return r;
+}
+
+// The HD font's e has a gap where its bar meets the bowl, a hair wide: seen as a notch once a letter is large. Filled in as
+// the bar goes on, its top rising to the right (`left`, `base`: the letter's left side and its line in the bitmap; the
+// parts are of a capital's height, `cap`).
+static void join_e(int codepoint, unsigned char* bmp, int w, int h, float left, float base, float cap) {
+    if (codepoint != 'e' && !(codepoint >= 0xE8 && codepoint <= 0xEB)) return;
+    const float x0 = left + 0.15f * cap, x1 = left + 0.26f * cap, y1 = base - 0.3227f * cap;
+    const auto share = [](float a, float b, int at) { return std::clamp(std::min(b, float(at + 1)) - std::max(a, float(at)), 0.0f, 1.0f); };
+    for (int x = std::max(0, int(x0)); x < std::min(w, int(std::ceil(x1))); ++x) {
+        const float y0 = base - (0.4135f + ((float(x) + 0.5f - left) / cap - 0.17f) * 0.0825f) * cap;
+        for (int y = std::max(0, int(y0)); y < std::min(h, int(std::ceil(y1))); ++y) {
+            unsigned char& p = bmp[y * w + x];
+            p = std::max(p, static_cast<unsigned char>(255.0f * share(x0, x1, x) * share(y0, y1, y)));
+        }
+    }
+}
+
 void GlPresenter::reset_hd_atlas(float px_height) {
     if (!hd_font_tex_) glGenTextures(1, &hd_font_tex_);
     glActiveTexture(GL_TEXTURE1);
@@ -1043,8 +1116,9 @@ void GlPresenter::reset_hd_atlas(float px_height) {
     hd_glyphs_.clear();
 }
 
-const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
-    if (auto it = hd_glyphs_.find(codepoint); it != hd_glyphs_.end()) return &it->second;
+const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint, bool thin) {
+    const uint32_t key = codepoint | (thin ? 0x10000u : 0u);
+    if (auto it = hd_glyphs_.find(key); it != hd_glyphs_.end()) return &it->second;
     const stbtt_fontinfo* font = game::hd_font_info();
     if (!font || !hd_font_tex_ || hd_atlas_px_ <= 0.0f) return nullptr;
 
@@ -1057,8 +1131,19 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
     unsigned char* bmp = icons::is_icon(codepoint)  // (a button's icon, button_icons.hpp)
                              ? icons::bitmap(codepoint, hd_atlas_px_, &w, &h, &xoff, &yoff)
                              : stbtt_GetCodepointBitmap(font, scale, scale, int(codepoint), &w, &h, &xoff, &yoff);
-
+    if (bmp && w > 0 && h > 0 && !icons::is_icon(codepoint)) {
+        int ex0 = 0, ey0 = 0, ex1 = 0, ey1 = 0;
+        stbtt_GetCodepointBox(font, int(codepoint), &ex0, &ey0, &ex1, &ey1);
+        join_e(int(codepoint), bmp, w, h, float(ex0) * scale - float(xoff), float(-yoff), hd_atlas_px_);
+    }
+    std::vector<unsigned char> thick;
     HdAtlasGlyph g;
+    if (bmp && w > 0 && h > 0 && !thin && !icons::is_icon(codepoint)) {
+        const float reach = kHdWeight * hd_atlas_px_;
+        const int r = thicken(bmp, w, h, reach, thick);
+        xoff -= r, yoff -= r;
+        g.pad = float(r) - reach;
+    }
     g.w = w;
     g.h = h;
     g.xoff = xoff;
@@ -1080,7 +1165,8 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
             glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_2D, hd_font_tex_);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, hd_pen_x_, hd_pen_y_, w, h, GL_RED, GL_UNSIGNED_BYTE, bmp);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, hd_pen_x_, hd_pen_y_, w, h, GL_RED, GL_UNSIGNED_BYTE,
+                            thick.empty() ? bmp : thick.data());
             glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
             glActiveTexture(GL_TEXTURE0);
             const float inv = 1.0f / float(kHdAtlasSize);
@@ -1094,7 +1180,7 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
         }
     }
     if (bmp) stbtt_FreeBitmap(bmp, nullptr);
-    auto [it, _] = hd_glyphs_.emplace(codepoint, g);
+    auto [it, _] = hd_glyphs_.emplace(key, g);
     return &it->second;
 }
 
@@ -1106,9 +1192,12 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
 
     const float sx = where.w / (256.0f + 2.0f * float(wide_extra));
     const float sy = where.h / 192.0f;
-    // Calibrate capital height to 9.2 DS pixels (for a 16-DS-px cell).
-    constexpr float kCapDsPx = 9.2f;
-    const float target_cap_px = std::clamp(std::round(kCapDsPx * sy), 16.0f, 96.0f);
+    // A capital's height in DS pixels (for a 16-DS-px cell): the DS letters', less what kHdWeight adds. A button's icon
+    // has its own (button_icons.hpp: it stands beside the DS's letters too, with HD text off).
+    constexpr float kCapDsPx = 10.6f, kIconCapDsPx = 9.2f;
+    const bool letters = std::any_of(hd_scratch_.begin(), hd_scratch_.end(),
+                                     [](const HdGlyph& g) { return !g.ds_drawn && !icons::is_icon(g.codepoint); });
+    const float target_cap_px = std::clamp(std::round((letters ? kCapDsPx : kIconCapDsPx) * sy), 16.0f, 96.0f);
     // The atlas only grows: its glyphs are scaled to the place drawn, so a bigger atlas draws a small place
     // (the Single minimap) well, where shrinking it there and growing it back for the main screen would
     // rebuild it twice a frame.
@@ -1132,17 +1221,10 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
     glBindTexture(GL_TEXTURE_2D, hd_font_tex_);
     glActiveTexture(GL_TEXTURE0);
 
-    // Each letter's DS x after any HUD move, and its advance in the HD font (DS pixels): each line laid out again at
-    // the HD font's widths (hd_layout.hpp, #271). A button's icon keeps the game's step.
-    const stbtt_fontinfo* font = game::hd_font_info();
-    int hx0 = 0, hy0 = 0, hx1 = 0, hy1 = 0;
-    stbtt_GetCodepointBox(font, 'H', &hx0, &hy0, &hx1, &hy1);
-    const float cap_units = std::max(1.0f, float(hy1 - hy0));
-    int space_units = 0, space_lsb = 0;
-    stbtt_GetCodepointHMetrics(font, ' ', &space_units, &space_lsb);
+    // Each letter's DS x after any HUD move. A letter fills the place the DS gives it (hd_layout::fit), so a line has the
+    // DS's length, gaps and letter widths; a button's icon keeps the game's step.
     const size_t count = hd_scratch_.size();
     hd_xs_.resize(count);
-    hd_adv_.resize(count);
     for (size_t k = 0; k < count; ++k) {
         const HdGlyph& g = hd_scratch_[k];
         float ds_x = g.ds_x;
@@ -1156,17 +1238,7 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
             }
         }
         hd_xs_[k] = ds_x;
-        const float units_to_ds = kCapDsPx * (g.cell_h / 16.0f) / cap_units;
-        if (icons::is_icon(g.codepoint)) {
-            hd_adv_[k] = std::max(1.0f, g.char_w);
-        } else {
-            int adv = 0, lsb = 0;
-            stbtt_GetCodepointHMetrics(font, int(g.codepoint), &adv, &lsb);
-            if (k + 1 < count) adv += stbtt_GetCodepointKernAdvance(font, int(g.codepoint), int(hd_scratch_[k + 1].codepoint));
-            hd_adv_[k] = float(adv) * units_to_ds;
-        }
     }
-    hd_layout::tighten(hd_scratch_, hd_xs_, hd_adv_, float(space_units) * kCapDsPx / cap_units, hd_left_);
 
     for (size_t k = 0; k < count; ++k) {
         const HdGlyph& g = hd_scratch_[k];
@@ -1176,15 +1248,19 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
         const float ds_y = g.ds_y;
 
         const float cell_ratio = g.cell_h / 16.0f;
-        const float scale_y = (kCapDsPx * cell_ratio * sy) / hd_atlas_px_;
-        const float scale_x = (kCapDsPx * cell_ratio * sx) / hd_atlas_px_;
-        const float left = where.x + (hd_left_[k] + float(wide_extra)) * sx;
+        const bool icon = icons::is_icon(g.codepoint);
+        const float cap = (icon ? kIconCapDsPx : kCapDsPx) * cell_ratio / hd_atlas_px_;
+        const float scale_y = cap * sy;
+        const float left = where.x + (hd_xs_[k] + float(wide_extra)) * sx;
+        const float ink = float(ag->w) - 2.0f * ag->pad;  // (atlas pixels: without the thickening's spare edge)
+        const float fit = icon ? ink * cap : hd_layout::fit(ink * cap, g.slot_w);  // DS pixels
+        const float scale_x = fit * sx / std::max(ink, 1.0f);
         const float draw_w = float(ag->w) * scale_x;
         const float draw_h = float(ag->h) * scale_y;
-        // (a letter where its pen puts it; an icon in the middle of its step)
-        const float draw_x = icons::is_icon(g.codepoint) ? left + (hd_adv_[k] * sx - draw_w) * 0.5f
-                                                        : left + float(ag->xoff) * scale_x;
-        const float base_y = where.y + (ds_y + g.baseline - 1.5f) * sy;
+        // (a letter in the middle of its place, an icon of its step)
+        const float draw_x = left + ((icon ? std::max(1.0f, g.char_w) : g.slot_w) * sx - draw_w) * 0.5f;
+        // (the DS's letters stand on the base line; ours reach a little under it)
+        const float base_y = where.y + (ds_y + g.baseline - (icon ? 1.5f : 0.3f * cell_ratio)) * sy;
         const float draw_y = base_y + float(ag->yoff) * scale_y;
         // (the part of it no sprite covers: hd_cover.hpp)
         const float cut_y0 = std::max(draw_y, where.y + g.clip_y0 * sy), cut_y1 = std::min(draw_y + draw_h, where.y + g.clip_y1 * sy);
@@ -1202,6 +1278,13 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
         }
 
         set_color(u_color_, g.argb);
+        if (g.bold) {  // (thicker: the letter again all round its place, as the HD menus' labels are)
+            static constexpr float kRound[][2] = {{-1.0f, 0.0f},  {1.0f, 0.0f},  {0.0f, -1.0f}, {0.0f, 1.0f},
+                                                  {-0.7f, -0.7f}, {0.7f, -0.7f}, {-0.7f, 0.7f}, {0.7f, 0.7f}};
+            const float thick = 0.18f * cell_ratio;  // DS pixels
+            for (const auto& [ox, oy] : kRound)
+                quad({draw_x + ox * thick * sx, cut_y0 + oy * thick * sy, draw_w, cut_y1 - cut_y0}, ag->u0, v0, ag->u1, v1);
+        }
         quad({draw_x, cut_y0, draw_w, cut_y1 - cut_y0}, ag->u0, v0, ag->u1, v1);
     }
 
@@ -1229,6 +1312,31 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
     const float target_cap_px = std::clamp(std::round(kCapDsPx * sy), 14.0f, 76.0f);
     if (!hd_font_tex_ || target_cap_px - hd_atlas_px_ > std::max(3.0f, hd_atlas_px_ * 0.15f)) {
         reset_hd_atlas(target_cap_px);
+    }
+
+    // In the pale box each line is laid out again at the HD font's own widths (hd_layout::tighten, #271): the
+    // DS's slots are for wider letters. (HD text off, the letters the DS drew: as they ever were.)
+    const bool laid = box != 0 && std::none_of(hd_scratch_.begin(), hd_scratch_.end(), [](const HdGlyph& g) { return g.ds_drawn; });
+    if (laid) {
+        const stbtt_fontinfo* font = game::hd_font_info();
+        int hx0 = 0, hy0 = 0, hx1 = 0, hy1 = 0, space = 0, lsb = 0;
+        stbtt_GetCodepointBox(font, 'H', &hx0, &hy0, &hx1, &hy1);
+        const float to_ds = kCapDsPx / std::max(1.0f, float(hy1 - hy0));
+        stbtt_GetCodepointHMetrics(font, ' ', &space, &lsb);
+        const size_t count = hd_scratch_.size();
+        hd_xs_.resize(count);
+        hd_adv_.resize(count);
+        for (size_t k = 0; k < count; ++k) {
+            const HdGlyph& g = hd_scratch_[k];
+            hd_xs_[k] = g.ds_x;
+            hd_adv_[k] = std::max(1.0f, g.char_w);
+            if (icons::is_icon(g.codepoint)) continue;
+            int adv = 0;
+            stbtt_GetCodepointHMetrics(font, int(g.codepoint), &adv, &lsb);
+            if (k + 1 < count) adv += stbtt_GetCodepointKernAdvance(font, int(g.codepoint), int(hd_scratch_[k + 1].codepoint));
+            hd_adv_[k] = (float(adv) * to_ds + kHdLoose) * g.cell_h / 16.0f;
+        }
+        hd_layout::tighten(hd_scratch_, hd_xs_, hd_adv_, float(space) * to_ds, hd_left_);
     }
 
     // 1. Group glyphs into horizontal lines by ds_y
@@ -1264,10 +1372,11 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
     for (SubLine& line : lines) {
         for (size_t idx : line.indices) {
             const HdGlyph& g = hd_scratch_[idx];
-            const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint);
+            const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint, g.ds_drawn);
             if (!ag || ag->empty) continue;
-            line.min_x = std::min(line.min_x, g.ds_x);
-            line.max_x = std::max(line.max_x, g.ds_x + std::max(g.slot_w, float(g.char_w)));
+            line.min_x = std::min(line.min_x, laid ? hd_left_[idx] : g.ds_x);
+            line.max_x = std::max(line.max_x, laid ? hd_left_[idx] + hd_adv_[idx]
+                                                       : g.ds_x + std::max(g.slot_w, float(g.char_w)));
         }
         if (line.max_x > line.min_x) {
             has_visible_text = true;
@@ -1317,7 +1426,7 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
         const float line_ds_y = kBoxY0 + kLineTopPad + float(l) * kLineSpacing;
         for (size_t idx : line.indices) {
             const HdGlyph& g = hd_scratch_[idx];
-            const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint);
+            const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint, g.ds_drawn);
             if (!ag || ag->empty) continue;
 
             const float cell_ratio = g.cell_h / 16.0f;
@@ -1336,7 +1445,15 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
                 const int r = int(g.argb >> 16 & 0xFF), gr = int(g.argb >> 8 & 0xFF), bl = int(g.argb & 0xFF);
                 const bool plain = std::max({r, gr, bl}) - std::min({r, gr, bl}) < 48;
                 set_color(u_color_, plain ? kInk : g.argb);
-                quad({draw_x, draw_y, draw_w, draw_h}, ag->u0, ag->v0, ag->u1, ag->v1);
+                if (!laid) {
+                    quad({draw_x, draw_y, draw_w, draw_h}, ag->u0, ag->v0, ag->u1, ag->v1);
+                    continue;
+                }
+                const float full_w = float(ag->w) * scale_x;
+                const float left = where.x + (hd_left_[idx] + line.shift_x + float(wide_extra)) * sx;
+                const float at = icons::is_icon(g.codepoint) ? left + (hd_adv_[idx] * sx - full_w) * 0.5f
+                                                             : left + float(ag->xoff) * scale_x;
+                quad({at, draw_y, full_w, draw_h}, ag->u0, ag->v0, ag->u1, ag->v1);
                 continue;
             }
 
@@ -1760,11 +1877,12 @@ float GlPresenter::ui_text(float x, float cy, float px, const std::string& s, ui
     return width;
 }
 
-void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth) {
+void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth, UiImageLook look) {
     if (slot < 0 || slot >= kUiImages) return;
     unsigned& t = ui_image_tex_[slot];
     ui_image_w_[slot] = w > 0 && h > 0 && argb ? w : 0;
     ui_image_smooth_[slot] = smooth;
+    ui_image_look_[slot] = look;
     if (w <= 0 || h <= 0 || !argb) {
         if (t) glDeleteTextures(1, &t), t = 0;
         return;
@@ -1774,6 +1892,8 @@ void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb, boo
         const uint32_t p = argb[i];
         rgba[i * 4 + 0] = uint8_t(p >> 16), rgba[i * 4 + 1] = uint8_t(p >> 8), rgba[i * 4 + 2] = uint8_t(p);
         rgba[i * 4 + 3] = uint8_t(p >> 24);
+        if (look == UiImageLook::kDrawing)
+            for (size_t c = 0; c < 3; c++) rgba[i * 4 + c] = uint8_t((rgba[i * 4 + c] * (p >> 24) + 127) / 255);
     }
     if (!t) glGenTextures(1, &t);
     glActiveTexture(GL_TEXTURE2);
@@ -1800,12 +1920,12 @@ void GlPresenter::ui_image(int slot, const Rect& where, float alpha) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     }
     glActiveTexture(GL_TEXTURE0);
-    glUniform1i(u_mode_, 4);
+    glUniform1i(u_mode_, ui_image_look_[slot] == UiImageLook::kPixels ? 10 : ui_image_look_[slot] == UiImageLook::kDrawing ? 11 : 4);
     set_color(u_color_, (uint32_t(std::clamp(alpha, 0.0f, 1.0f) * 255.0f) << 24) | 0xFFFFFF);
     quad(where, 0, 0, 1, 1);
 }
 
-void GlPresenter::ui_image_part(int slot, const Rect& where, float u0, float v0, float u1, float v1, float alpha) {
+void GlPresenter::ui_image_part(int slot, const Rect& where, float u0, float v0, float u1, float v1, float alpha, float angle) {
     if (slot < 0 || slot >= kUiImages || !ui_image_tex_[slot]) return;
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, ui_image_tex_[slot]);
@@ -1817,9 +1937,9 @@ void GlPresenter::ui_image_part(int slot, const Rect& where, float u0, float v0,
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     }
     glActiveTexture(GL_TEXTURE0);
-    glUniform1i(u_mode_, 4);
+    glUniform1i(u_mode_, ui_image_look_[slot] == UiImageLook::kPixels ? 10 : ui_image_look_[slot] == UiImageLook::kDrawing ? 11 : 4);
     set_color(u_color_, (uint32_t(std::clamp(alpha, 0.0f, 1.0f) * 255.0f) << 24) | 0xFFFFFF);
-    quad(where, u0, v0, u1, v1);
+    quad(where, u0, v0, u1, v1, angle);
 }
 
 void GlPresenter::set_thumbnail(int slot, const uint32_t* pixels) {
@@ -1869,6 +1989,7 @@ void GlPresenter::set_vsync(bool on) {
 void GlPresenter::flush() { glFlush(); }
 
 void GlPresenter::end() {
+    if (!context_) return;  // (recover() has not managed yet)
 #if defined(NTR_GL_DIAGNOSTICS)
     // OpenGL error polling can force driver work on some phones; enable only for diagnosis.
     for (GLenum e; errors_logged_ < 40 && (e = glGetError()) != GL_NO_ERROR;)
@@ -1885,6 +2006,8 @@ void GlPresenter::end() {
             ++errors_logged_;
         }
     }
+    // (now and then on a phone also when the swap says nothing: a driver may take pictures for a context it has lost)
+    if (!swapped || (kEs && ++swaps_ >= 60)) swaps_ = 0, check_lost();
 }
 
 bool GlPresenter::read_screens(const ntr::Frame& frame, std::vector<uint32_t>& out, int& width, int& height) {
@@ -2004,14 +2127,60 @@ void set_gl_attributes() {
 void GlPresenter::release() { SDL_GL_MakeCurrent(window_, nullptr); }
 
 bool GlPresenter::acquire() {
-    if (!SDL_GL_MakeCurrent(window_, context_)) return false;
-    return SDL_GL_GetCurrentContext() == context_ && program_ && glIsProgram(program_) && vao_ && glIsVertexArray(vao_);
+    lost_ = !SDL_GL_MakeCurrent(window_, context_) || SDL_GL_GetCurrentContext() != context_ || !program_ ||
+            !glIsProgram(program_) || !vao_ || !glIsVertexArray(vao_);
+    return !lost_;
+}
+
+// A lost context has no objects: the display's own program is none of its any more. (Asked only of the current context:
+// without one the answer is no as well.)
+void GlPresenter::check_lost() const {
+    if (!lost_ && context_ && SDL_GL_GetCurrentContext() == context_ && !glIsProgram(program_)) lost_ = true;
+}
+
+void GlPresenter::lose_for_test(bool hang) {
+#ifdef __ANDROID__
+    std::fprintf(stderr, "video: test: the graphics context is lost now (%s)\n", hang ? "a GPU hang" : "let go");
+    if (!hang) {
+        eglMakeCurrent(eglGetCurrentDisplay(), EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        return;
+    }
+    const char* src = "#version 310 es\n"
+                      "layout(local_size_x = 64) in;\n"
+                      "layout(std430, binding = 0) coherent buffer B { uint v[]; };\n"
+                      "void main() { uint i = 1u; while (v[64] == 0u) { v[gl_LocalInvocationIndex] += i; i++; } }\n";
+    const unsigned s = glCreateShader(GL_COMPUTE_SHADER), p = glCreateProgram();
+    glShaderSource(s, 1, &src, nullptr);
+    glCompileShader(s);
+    glAttachShader(p, s);
+    glLinkProgram(p);
+    int ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok || !glDispatchCompute) {
+        std::fprintf(stderr, "video: test: no compute shader for the hang here\n");
+        return;
+    }
+    const std::vector<uint32_t> zero(65, 0);
+    unsigned b = 0;
+    glGenBuffers(1, &b);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, b);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, GLsizeiptr(zero.size() * 4), zero.data(), GL_DYNAMIC_COPY);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, b);
+    glUseProgram(p);
+    glDispatchCompute(1024, 1, 1);
+    glFlush();
+#else
+    (void)hang;
+    std::fprintf(stderr, "video: test: losing the graphics context is for the phone only\n");
+#endif
 }
 
 bool GlPresenter::recover(std::string& error) {
     // A context lost by Android invalidates all GL names. Abandon those names instead of
     // deleting them in the replacement context, then create a fresh presenter context.
+    lost_ = true;  // (until all of it is made again)
     SDL_GL_MakeCurrent(window_, nullptr);
+    if (context_) SDL_GL_DestroyContext(context_);  // (the lost one keeps its memory until then)
     context_ = nullptr;
     program_ = vao_ = vbo_ = soft_tex_ = font_tex_ = hd_font_tex_ = read_fbo_ = thumb_tex_ = 0;
     ui_font_tex_ = 0;
@@ -2019,8 +2188,12 @@ bool GlPresenter::recover(std::string& error) {
     for (unsigned& t : ui_image_tex_) t = 0;
     for (int& w : ui_image_w_) w = 0;
     drop_ahead(false);
-    held_tex_[0] = held_tex_[1] = held_fbo_ = 0;
+    upscaler_.abandon();
+    held_tex_[0] = held_tex_[1] = held_fbo_ = 0, held_w_ = held_h_ = 0;
     wait_tex_ = 0, waiting_ = false;
+    sprite_tex_ = 0, sprite_w_ = sprite_h_ = 0;
+    rom_font_tex_ = 0, rom_font_ = RomFont{};
+    for (FilterProgram& fp : filter_programs_) fp = FilterProgram{};
     next_tex_[0] = next_tex_[1] = 0, changing_ = false;
     for (unsigned& t : blur_tex_) t = 0;
     kept_tex_ = 0, kept_w_ = kept_h_ = 0;
@@ -2037,17 +2210,20 @@ bool GlPresenter::recover(std::string& error) {
     gpu_ok_ = false;
     errors_logged_ = 0;
     version_.clear();
-    return init(window_, error);
+    swaps_ = 0;
+    lost_ = !init(window_, error);
+    return !lost_;
 }
 
 bool GlPresenter::can_display(const ntr::Frame& frame) const {
-    if (SDL_GL_GetCurrentContext() != context_ || !program_ || !vao_)
+    if (lost_ || SDL_GL_GetCurrentContext() != context_ || !program_ || !vao_)
         return false;
     // Frame texture names are stable during normal rendering. Checking GL object validity every frame
     // can serialize the CPU with the driver, so only validate when the runtime changes the texture.
     if (frame.gl_texture != checked_frame_texture_) {
         checked_frame_texture_ = frame.gl_texture;
         checked_frame_texture_valid_ = !frame.gl_texture || glIsTexture(frame.gl_texture);
+        if (!checked_frame_texture_valid_) check_lost();
     }
     return checked_frame_texture_valid_;
 }

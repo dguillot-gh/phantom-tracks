@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "ntr/recomp.h"
+#include "st_outfit.hpp"
 #include "st_hooks.hpp"
 #include "st_prompt.hpp"
 #include "st_stick.hpp"
@@ -28,6 +29,9 @@ static int failures = 0;
             failures++;                                                                   \
         }                                                                                 \
     } while (0)
+
+static int outfit_updates = 0;
+void st::outfit::update(NtrCpu*) { outfit_updates++; }  // (st_outfit_hook.cpp's)
 
 // The guest's memory: every page missing, so each access takes the runtime's slow path, here.
 static std::unordered_map<uint32_t, uint8_t> memory;
@@ -317,6 +321,13 @@ int main() {
     addrs.camera_yaw = 0x1000, addrs.pad_world_to_screen = 0x2000, addrs.pad_touch_update = 0x3000;
 
     test_rub();
+
+    // A new outfit goes on only while the player controls Link: never in a cutscene or a conversation.
+    const int updates = outfit_updates;
+    update(false);
+    CHECK(outfit_updates == updates);
+    update(true);
+    CHECK(outfit_updates == updates + 1);
 
     // Nothing near: one tap 30 pixels in front of him, for one update (a longer one is a stylus to walk to).
     start();

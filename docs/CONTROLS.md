@@ -46,7 +46,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 |---|---|
 | Left stick | Move, pointer, selectors, cannon crosshair |
 | Right stick | Move the pointer (and summon it, see Virtual stylus), aim items, vehicle camera |
-| LT / RT | Item actions, vehicle speed steps; LT locks on in Phantom Hourglass (see Lock-on) |
+| LT / RT | Item actions, vehicle speed steps; LT locks on (see Lock-on) |
 | L3 (can be changed) | Swap screens (map peek in Single layout); hold to show or hide the minimap |
 | R3 (hold; can be changed) | Blow |
 | L3 + R3 (hold) | Shout (whatever buttons the two are; a button of its own can be set, see Remapping; in Phantom Hourglass Link cries out too) |
@@ -70,7 +70,11 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | R | Phantom Zelda (Spirit Tracks); Link and Gongoron (Phantom Hourglass) |
 | V | The Adventure menu, open and close |
 | F | The quick wheel, on foot |
+| Recenter mouse (optional) | Puts the mouse pointer back in the middle of the screen, for a gyro used as a mouse: a key or a gamepad button of your own (PC and Linux) |
 | Mouse wheel (optional) | Step through owned items on foot (Controls > Mouse wheel picks items: Off, On, Reversed) |
+
+Each item can have a key or mouse button of its own that puts it in Link's hand on foot: Controls > Keyboard keys in
+the game, or the Items page of Controller Mapping in the PC launcher. None is set at first.
 
 A WASD preset is offered in the launcher: W/A/S/D move, K is A, J is B, I is X, U is Y, Q is L,
 E is R, Enter is Start and Backspace is Select. It does not change the separate ship and train
@@ -105,19 +109,71 @@ A sword stroke or a roll pressed just before the last one is over follows it.
 Posts (Phantom Hourglass: the Temple of Ice, Gleeok): push the stick against one for a moment, or press A at it, and
 Link hops on. On it, push the stick the way to go for a moment and he hops down there; A hops down the way he faces.
 
-### Lock-on (Phantom Hourglass)
+### Item aiming: Targets
+
+**Controls > Item aiming** has four choices: **Item-aware** (the default), **Classic pointer**, **Targets**
+(`aim_mode = 2` in `settings.ini`) and **One button** (`aim_mode = 3`, below). With Targets, holding an item ready marks what it can hit: brackets on the one it will
+go to, small dots on the others. Use (RT or A) sends it there.
+
+- **Another target:** flick the right stick, or press a direction key, that way.
+- **Aim freely:** hold the right stick for 0.2 seconds; let it rest for 0.25 seconds to have the targets back. The mouse and
+  a finger aim as they always do.
+- **Boomerang:** let go of Use to throw it. Hold Use and flick to add up to five targets in order; **B** takes the last off.
+  Of round crystals in a row, one can be left out: take it off with B and flick the same way again. It is passed over, and
+  the boomerang flies round it. The line shown is the way it will fly. A crystal a little off the picture is marked at the
+  picture's edge, and the picture follows the throw there.
+- **Nothing to hold:** with Item ready set to Toggle (Controls, or Accessibility) a press of L or R readies the item and
+  another puts it away. A boomerang thrown at its targets puts itself away.
+- **What is marked:** enemies, for the bow, the boomerang, bombs, the hammer and the Grappling Hook (Phantom Hourglass), the
+  Whip and the Whirlwind (Spirit Tracks); many pots, for the boomerang, bombs, the hammer and the Whip; crystals, for the
+  items that light them; torches, for the boomerang to carry their fire; the eyes on the walls and the ghosts of the
+  shooting range in Phantom Hourglass, for the bow; and the posts the Grappling Hook pulls Link to. In a boss's room, only what an
+  item works on there: in Phantom Hourglass Blaaz's parts, for the boomerang, and the posts at Gleeok, for the Grappling Hook;
+  in Spirit Tracks Stagnox, for the Whirlwind, and Fraaz, for the boomerang.
+- **Walking enemies:** the item goes to where the enemy will be when it gets there.
+- **Aimed as in Item-aware:** the Shovel, the Sand Wand and Bombchus; the rest of a boss, and the other bosses; chests, rocks, Spirit Tracks' eye switches, levers, whip
+  posts and whatever else is not marked; and any item when nothing it can hit is on the screen.
+
+### Item aiming: One button
+
+The same marks as Targets, and one button for all of it: L or R, whichever you like (LB or RB; Q or W, or Q or E with
+the WASD keys), as you have mapped them. The one pressed first has the item until you let it go; the other does nothing then.
+Letting go uses the item, with L too; B puts it away unused.
+
+- **Tap:** the item goes at once to the target marked in front of Link. With nothing marked, straight ahead.
+- **Hold:** the item is out and Link stands still. Flick either stick, or press a direction key, for another target. **Let go**
+  to use it.
+- **Boomerang:** the first mark is number 1. Each flick adds one, up to five; a stick kept out goes on adding that way. With
+  nothing that way, a stick kept out draws the path by hand. B and the same flick again leave a crystal out, as in Targets.
+- **B** takes a step back: the last mark off, or from aiming by hand back to the marks. With nothing left to take back it puts
+  the item away unused.
+- **Aim by hand:** keep the stick out for 0.3 seconds, or move the mouse. It stays that way until B.
+- **A finger or the stylus** still draws the path or taps the target itself. Letting go then only puts the item away.
+- **RT or A** uses the item too, with the button still held: arrow after arrow, or a hammer held for a big blow, or a rope from
+  one post to the next. Letting go then only puts the item away.
+- **Item ready on Toggle:** nothing is held. A press aims, the next uses.
+- **The Whirlwind** turns Link while the button is held and blows as it is let go; blowing yourself (R3, M, the microphone)
+  works while it is held.
+- **Bombchus:** with Drive it, letting go sends one off and the next press explodes it. With Draw a route, the button keeps
+  the map open to draw on, as in the other choices.
+
+### Lock-on
 
 Off by default: Controls > Lock-on, with Button actions on and a gamepad. Hold LT and Link faces the nearest enemy,
 marked with corners and an arrow, and walks round it. Let go and press LT again soon for the next one. The sword, what
 he throws and the items go at it: with an item out, RT with the aim stick at rest uses it on the enemy (the boomerang
 draws its own way there), and the stick aims elsewhere. It lets go with LT, when the enemy is beaten with no other near,
 out of sight or far off, and in a conversation, a scene or a new room. With an item already out LT is still that item's
-quick action, and an LT set as a DS button stays that button.
+quick action, and an LT set as a DS button stays that button. In Spirit Tracks LT is the Zelda key while she is with
+Link, so Lock-on is for the places without her.
 
 Push blocks: in Phantom Hourglass, A on a block holds it, pushing toward it pushes, away pulls, and
 sideways or B lets go; levers that are pulled work the same way. In Spirit Tracks, A on a block (or a tap) grabs it; while its arrows are up the left stick or
 D-pad pushes or pulls it a square at a time (held, it keeps going; a greyed arrow is a way it cannot go), and B or A
 lets go (with a controller or the keyboard, not in Input mode Touch; the touch screen's own arrows still work by touch).
+The Tower's two-ringed doors work the same way: A on a ring takes hold of it, and B or A, or the stick held away from the door, lets
+go again (a short hint says so). While you steer Zelda to the other ring, B and the stick are hers and Link keeps hold.
+With Drawn path, draw her path onto the other ring and she takes it.
 
 Mash A or B wherever the game wants the stylus rubbed to get Link free: frozen, inside a Like Like, or with
 something stuck to him (Gels); in Phantom Hourglass also a sandworm and the RUB! sword clashes.
@@ -181,11 +237,13 @@ The setting is only about the controller's pointer: a finger and the mouse are a
   Hourglass's fishing: those are touched or clicked. (Phantom Hourglass's blocks and levers, and the Single layout's
   shop page, keep their buttons.)
 
-To skip a scene in either game, press Start: "Skip" comes up in the corner for a moment. Press Start again
+To skip a scene in either game, press Start: "Skip" comes up at the right edge (top or bottom) for a moment. Press Start again
 while it is there (a second press within half a second does not count). In Spirit Tracks' file select, the
 questions about erasing a file or copying over one start on "No".
 
-Conversation choices in both games: D-pad or left stick highlights, A chooses. A turns a message's page; A or B closes
+Conversation choices in both games: D-pad or left stick moves the gold ring, A chooses, B chooses the last
+answer (mostly "No"). A or B still held or mashed from the text before never chooses: the answers wait until both were let
+go for a moment. The same ring marks a shop's wares and the menu bars, in every layout. A turns a message's page; A or B closes
 the box of an item Link holds up in Spirit Tracks. Phantom
 Hourglass also has a shop selector (D-pad, A to pick, B for Quit; on the Single layout's shop page with no controller too) and a menu and items bar selector (D-pad, A to tap, B to
 close the bar). Spirit Tracks has the same shop selector at a shop's counter (the USA release: D-pad, A to pick and
@@ -217,7 +275,7 @@ with the mouse you can click a target anywhere in the picture.
 | Bow | Aim, hold Use, release to shoot |
 | Bombs | Use throws toward the aim, distance from stick push or mouse distance. Quick drops one at Link's feet |
 | Boomerang | Hold Use and draw the path, release to throw. LT slows the pen, B walks it back |
-| Bombchu | Ready opens its map, the pointer on Link. Hold A or RT and draw the path from him, let go, then A or RT on GO!. The D-pad goes between GO! and CANCEL |
+| Bombchu | Ready opens its map, the pointer on Link. Hold A or RT and draw the path from him, let go, then A or RT on GO!. The D-pad goes between GO! and CANCEL With **Controls > Bombchu** set to **Drive it** there is no map: RT or A sends it off the way Link faces, the left stick or the direction keys steer it, and RT or A explodes it. It also explodes where it can go no further, or after 100 squares. A finger or the mouse on the item's button still brings the map |
 | Grappling Hook, Whip | Move the reticle, tap Use, or hold, move and release to drag. Quick taps just in front of Link |
 | Hammer | Reticle, tap Use, or hold to charge |
 | Shovel | Reticle, starting just in front of Link; tap Use to dig |
@@ -377,7 +435,7 @@ the picture or the slate. This works with every Controls and Virtual stylus sett
 log.txt has a line starting "screen:" for each B or map press there, saying what it was taken for.
 
 The salvage arm: the left stick, the D-pad or Left and Right move it along, and it stays where you leave it. The right
-stick, the left one's up and down, or Up and Down set its speed (up slower, down faster), as do LT (slower) and RT (faster). B is the Back button, and
+stick, the left one's up and down, or Up and Down set its speed (up slower, down faster), as do LT (slower) and RT (faster), going down and coming back up with a treasure alike. B is the Back button, and
 the mouse can drag the lever. The arm's view under water fills the window. The five on buttons and keys (left, right, slower, faster,
 back) can be the arm's own: Remapping.
 
@@ -418,8 +476,13 @@ In the fog before the Ghost Ship, and nowhere else, the ship has a wheel to stee
 | Fire the cannon | Bottom face button (A), at the crosshair; hold to keep firing | F, or left-click the view; hold to keep firing |
 | Move the crosshair | Left stick | Move the mouse |
 | Camera | Right stick | W, A, S, D, or hold the right mouse button and move |
-| Boost | Hold L or R, both for more | Hold Q or E, both for more |
+| Boost (with Button actions on) | Hold L or R, both for more | Hold Q or E, both for more |
 | Route map | Top face button (Y) | R, or click Route |
+
+**Train speed** (Settings, Game; Normal by default) makes the train 1.5 or 2 times as fast, forward and in reverse, with nothing
+held, and its brakes stronger, so that it stops in the same distance. 1st gear goes only as fast as the speed limit signs allow with a passenger on board. The
+boost is the same at every setting and always faster, and its button stands beside the lever while the train moves (Ship and train hints). It needs Button actions;
+Train speed does not. Stages with their own speeds, as the Dark Realm, keep them.
 
 Catching a rabbit: either stick or the arrow keys move the crosshair, and the Fire button (the bottom face button), X or F throws the net; with
 the mouse, click where it should land. The train's other controls do nothing until the rabbit is caught or gone.
@@ -491,13 +554,25 @@ Zelda key is R on the keyboard and LT on a gamepad while she is with you and no
 item is held ready (D-pad Up if LT is mapped to a DS button, or the gamepad has no stick).
 
 - **Drawn path (default):** hold the Zelda key and steer with the stick or arrows to draw her
-  path, release and she walks it. A quick tap turns the view to her or back. Holding it while
-  Call shows calls her.
-- **Free move:** a tap hands movement to Zelda or back to Link. A draws the line to a Warp eye
-  or torch in view.
+  path, release and she walks it. A quick tap turns the view to her or back.
+- **Free move:** a tap hands movement to Zelda or back to Link. While you have Zelda, A uses the thing the label names:
+  Warp (an eye), Light (a torch), Hit (a crystal switch), Talk (another Phantom), Grab (a ring of a two-ringed door),
+  Lift and Place (the Tower's big key and its door).
 - **Direct:** every order has a button, key or mouse action, and nothing needs the stylus. A tap swaps Link
   and Zelda; the one you are not steering stands still.
+- **Call and stay are the same in all three**, while you have Link: hold LT and press D-pad Down, or press G, to call her;
+  hold LT and press D-pad Up, or press Shift + G, to have her stay where she is. Holding the Zelda key alone never calls.
+  On a phone without a controller, tap the game's Call picture. If D-pad Up is the Zelda key, or D-pad Down has another
+  job, holding the Zelda key calls her while Call shows; where D-pad Up is the Zelda key or has another job, there is no
+  button for stay. A small hint by her picture names the buttons for a moment: for call while the game shows Call, for stay
+  while she follows Link.
 - Riding her shield, a direction plus A hops off that way (in Direct, the stick is hers as soon as Link is aboard).
+
+In Hyrule Castle, where Zelda walks as herself, all three work the same way: she walks, follows a path, comes and stays. She
+has no sword, no shield and nothing to use there.
+
+A path drawn with the stick or the keys can go past the edge of the picture, as with the stylus: the view follows it, goes with
+her as she walks it, and comes back to Link when he moves. It goes up and down stairs too.
 
 Direct, while Zelda is in a Phantom:
 
@@ -517,7 +592,7 @@ Direct, while Zelda is in a Phantom:
 On a phone without a controller, the ZELDA button on the screen is LT: tap it to swap, hold it for Zelda's shield, or,
 as Link, hold it and steer the D-pad to draw her a path. The DS's own icons stay on the screen for touch.
 
-Left Shift and G do this only if they are not mapped to something else. The stick goes back to Link by himself when
+Left Shift and G do this only if they are not mapped to something else. While an item is held ready Direct rests, G too. The stick goes back to Link by himself when
 he is hurt, in a cutscene, in another room, or when she leaves the Phantom. In the Single layout the DS's view and
 Call icons are left out, and a small badge names who has the stick for a moment after each change.
 
@@ -559,19 +634,29 @@ controller's buttons only while a controller is what you last used, and the keyb
 click. They, the menu's bottom line on PC and phone, and the texts follow the player's own buttons. In Single, Minimap hints (Accessibility, on PC
 and phone) turns off the Map and Hide buttons; their keys, L3 and the minimap itself still work.
 
+**The temple's timer** (Phantom Hourglass, Single and Touch): in the Temple of the Ocean King the hourglass and its time are shown at the
+top centre of the picture instead of on the small minimap. On the temple's floors the minimap is small and see-through, solid
+while a Phantom is near, and see-through again where it would cover one (a size and place of your own are kept).
+
+**Achievement pop-ups** (Display, Phantom Hourglass, on by default)
+turns the banner at an unlocked achievement off; it is unlocked all the same.
+
 **Ship and train hints** (Accessibility, both games, on by default): your own buttons or keys beside the game's controls on the
 ship (Go, Stop, Menu, Jump, Route) and on the train (the lever, the whistle, Route, Menu, and the rail switch while it is
-up), as you have mapped them. Not when you play by touch alone, and never over the minimap or the crosshair. Off or on
+up, and the boost while the train moves), as you have mapped them. Not when you play by touch alone, and never over the minimap or the crosshair. Off or on
 at once in the game's menu; also in the launcher's settings, on PC and phone.
 
 ## The launcher
 
 In the Phantom Tracks suite launcher: arrows or the left stick move, Enter or Space confirms,
 Esc goes back, Tab switches game, D is the game page, O launcher options, S settings, M music,
-C change ROM, R continue, U update, Q quit. Settings and About scroll with the wheel or
+C change ROM, R continue, U update, B (or a press on the right stick) Boss Rush, Q quit. Settings and About scroll with the wheel or
 PageUp and PageDown. Tab and the letters work on Home, a game's page and launcher options (R and U on Home, C not on the
 options). Any key or button skips the intro. Dropping a ROM file on the window
 installs it.
+
+Launcher options > Background puts a PNG or JPG of your own behind a game, each game its own. The launcher keeps a copy, so the
+original can be moved. Original scene removes it.
 
 Gamepad navigation in the launcher is fixed by position and does not follow the DS map: the
 bottom face button or Start confirms, the right face button goes back, the left one is the game page, the top one music,

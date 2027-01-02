@@ -31,6 +31,7 @@ constexpr uint32_t kHer = 0x02150000, kPath = kHer + 0x1000, kM = 0x02100000, kL
 constexpr uint32_t kAM = 0x02110000, kAT = 0x02110100, kOM = 0x02111000, kOT = 0x02111100;
 constexpr uint32_t kStates = 0x02160000, kSm = 0x02160100, kData = 0x02160200, kList = 0x02160300, kRefs = 0x02160400;
 constexpr uint32_t kUnder = 0x02160500;
+constexpr uint32_t kTower = 0x022B3740, kTrain = 0x022C0D00, kByrne = 0x022C0B70;  // (the table of her forms: in the Tower, in the Demon Train's fight, in Byrne's: a plain Phantom's place there ends as a Wrecker's does in the Tower)
 
 struct Game {
     std::map<uint32_t, uint32_t> w;
@@ -49,11 +50,16 @@ struct Game {
         return {[this](uint32_t at) { return get(at); }, [this](uint32_t at, uint32_t v) { writes++, set(at, v); }};
     }
 
+    // The Phantom she is in, 0 to 3: plain, Torch, Warp, Wrecker (an entry of the game's table, after three others).
+    void in(uint32_t i, uint32_t table = kTower) {
+        for (uint32_t k = 0; k < 10; k++) set(table + 0x10 * k + 8, k ? 0x00080008 : 0x00040004);
+        set(kHer + 0x84, table + 0x10 * (3 + i));
+    }
     // Zelda at the origin in a plain Phantom, standing; Link 4 units to the right; a camera looking straight down.
     Game() {
         z::steer() = {};
         set(z::kLand + 0x328, kHer), set(z::kLand + 0x104, 0x10), set(z::kLand + 0xE4, kList), set(z::kLand + 0x32C, kLinkPos);
-        pos(kHer, 0, 0, 0), set(kHer + 0x80, 1), set(kHer + 0x84, 0x70), set(kHer + 0xE8, 1), set(kHer + 0x90, 0);
+        pos(kHer, 0, 0, 0), set(kHer + 0x80, 1), in(0), set(kHer + 0xE8, 1), set(kHer + 0x90, 0);
         set(kPath + 0x10, z::kLand), set(kPath + 0x888, 100), set(kPath + 0xAF0, 100);
         set(kPath + 0x880, kPath + 0x3D0), set(kPath + 0x884, kPath + 0x3D0);
         set(kPath + 0xAE8, kPath + 0x890), set(kPath + 0xAEC, kPath + 0x890);
@@ -100,13 +106,18 @@ void reads() {
     CHECK(can_control_phantom_now(c) && c.form == PhantomForm::Normal && !c.link_riding && !c.busy && !c.view_on_her);
     CHECK(std::fabs(c.link.x - 4) < 0.01f && c.scene == 19 && c.room == 1);
     const PhantomForm forms[] = {PhantomForm::Normal, PhantomForm::Torch, PhantomForm::Warp, PhantomForm::Wrecker};
-    for (uint32_t i = 0; i < 4; i++) {
-        g.set(kHer + 0x84, 0x70 + 0x10 * i);
-        CHECK(g.a.context().form == forms[i]);
+    const uint32_t ids[] = {fcc('P', 'H', 'T', 'M'), fcc('P', 'M', 'T', 'B'), fcc('P', 'M', 'T', 'C'), fcc('P', 'M', 'T', 'D')};
+    for (const uint32_t table : {kTower, kTrain, kByrne})
+        for (uint32_t i = 0; i < 4; i++) {
+            g.in(i, table);
+            CHECK(g.a.context().form == forms[i] && phantom_gate(g.a.context()) == PhantomGate::Open);
+            CHECK(z::kind(g.mem()) == ids[i]);
+        }
+    for (const uint32_t other : {kTower + 0x20, kTower + 0x70, 0xB0u}) {  // (an entry that is no Phantom's; no entry)
+        g.set(kHer + 0x84, other);
+        CHECK(phantom_gate(g.a.context()) == PhantomGate::NotInPhantom);
     }
-    g.set(kHer + 0x84, 0xB0);
-    CHECK(phantom_gate(g.a.context()) == PhantomGate::NotInPhantom);
-    g.set(kHer + 0x84, 0x70);
+    g.in(0);
     g.ride(true);
     CHECK(g.a.context().link_riding); g.ride(false);
     g.set(z::kLand + 0x104, 0x30);
@@ -133,6 +144,130 @@ void reads() {
     CHECK(g.writes == 0);
 }
 
+void herself() {  // in Hyrule Castle: she walks, draws, comes and stays, and there is nothing for her to use
+    Game g;
+    g.set(kHer + 0x84, 0x022BE6F0), g.set(kHer + 0x78, 0x1666), g.set(kHer + 0x7C, 0xC00);
+    actor(g, 0, fcc('P', 'H', 'T', 'M'), 2, 0, 3);
+    PhantomControlController p;
+    PhantomInput in;
+    const auto step = [&] {
+        g.begin();
+        const PhantomOutput o = p.step(g.a, in, true);
+        g.a.end(), z::settle(z::steer());
+        if (g.pending() != 0x60) g.took();
+        return o;
+    };
+    PhantomOutput o = step();
+    CHECK(o.state == PhantomState::LinkActive && o.form == PhantomForm::Herself && !o.has_marker);
+    CHECK(g.a.companion().kind == CompanionKind::StZelda);
+    in.swap = true, step(), in.swap = false, o = step();
+    CHECK(o.state == PhantomState::ZeldaDirect && (g.get(z::kLand + 0x104) & 0x20));
+    in.ly = 1, o = step();
+    CHECK(o.takes_stick && !o.has_marker && g.points() == 3 && z::steer().push && z::steer().dz > 0.9f);
+    in.ly = 0, step();
+    for (const bool shield : {true, false}) {  // no sword, no shield
+        in.shield = shield, in.attack = !shield, in.action = true;
+        for (int i = 0; i < 12; i++) step();
+        CHECK(int(g.get(kSm + 0x20)) <= 0x05);
+    }
+    in = {}, step();
+    in.swap = true, step(), in.swap = false, step();
+    CHECK(p.state() == PhantomState::LinkActive);
+    in.swap = true, in.lx = 1;  // the path: its pen asks for the floor, and the view goes after it
+    for (int i = 0; i < 200; i++) {
+        o = step();
+        z::steer().floor.got = true, z::steer().floor.at = 0.5f;
+        g.f.cam.m.c[9] = -z::steer().view_x;
+    }
+    CHECK(o.state == PhantomState::ZeldaTacticalPath && g.px(g.points() - 1) > 20 && z::steer().view_x > 14);
+    CHECK(std::fabs(fq(g.get(kPath + 0x3D0 + 12 * 20 + 4)) - 0.5f) < 1e-3f);
+    in = {}, step();
+    CHECK(g.get(z::kLand + 0x104) & 0x20);  // (walking out of the picture: the view goes with her, till Link moves)
+    in.lx = 1, step();
+    CHECK(!(g.get(z::kLand + 0x104) & 0x20));
+    in = {}, in.call = true, step();
+    g.be(0x56);  // (free in the last battle)
+    CHECK(can_control_phantom_now(g.a.context()) && !g.a.context().busy);
+    for (const int s : {0x0C, 0x51, 0x5A}) {  // (a spirit; the last battle)
+        g.be(s);
+        CHECK(!can_control_phantom_now(g.a.context()));
+    }
+}
+
+// Byrne's claw: hers to grab while it is stuck in the floor and he is up; not in the air, nor with one of them in it, nor with
+// him down. (The game's numbers, from his fight.)
+void byrne() {
+    Game g;
+    const uint32_t him = actor(g, 1, fcc('B', 'D', 'E', 'A'), 5, -2, 0x140DB), claw = actor(g, 2, fcc('B', 'D', 'G', 'A'), 3, 1, 0x401B);
+    std::vector<PhantomTarget> t;
+    const auto grabs = [&] {
+        t.clear(), g.begin(), g.a.targets(g.a.context(), t);
+        int n = 0;
+        for (const PhantomTarget& e : t) n += e.id == g.get(claw + 0x8C);
+        z::Target l[z::kMaxTargets];
+        const char* verb = nullptr;
+        const int line = z::line_targets(g.mem(), fcc('P', 'H', 'T', 'M'), l, &verb);
+        CHECK(line == n && (!line || (std::fabs(l[0].x - 3) < 0.01f && std::string(verb) == "Grab")));
+        return n == 1;
+    };
+    g.pos(him + 4, 5, 4.4f, -2);
+    CHECK(grabs());
+    g.pos(claw + 4, 3, 1.7f, 1);
+    CHECK(!grabs());
+    g.pos(claw + 4, 3, 0.04f, 1);
+    for (const uint32_t held : {0x411Bu, 0x421Bu}) {
+        g.set(claw + 0x58, held);
+        CHECK(!grabs());
+    }
+    g.set(claw + 0x58, 0x401B);
+    CHECK(grabs());
+    for (const PhantomTarget& e : t)
+        if (e.id == g.get(claw + 0x8C)) { g.a.act_on(e); break; }
+    g.a.end();
+    CHECK(g.points() > 2 && g.refs() == 1 && g.get(kRefs) == g.get(claw + 0x8C));
+    g.pos(him + 4, 1, 0, 0);
+    CHECK(!grabs());
+
+    // The camera of two halves, in turn: the touch screen's is the one kept.
+    z::LowerHalf half;
+    z::Camera low = g.f.cam, high = g.f.cam;
+    for (int k = 0; k < 4; k++) high.m.p[4 * k + 1] -= 2.2f * high.m.p[4 * k + 3];  // (212 pixels further down)
+    const auto at = [&](const z::Camera& c) {
+        float sx = 0, sy = 0;
+        CHECK(z::project(half.pick(c, 0, 0, 0), 0, 0, 0, sx, sy));
+        return sy;
+    };
+    at(high), at(low);
+    for (int i = 0; i < 6; i++) CHECK(std::fabs(at(i & 1 ? low : high) - 96) < 1);
+}
+
+// Her kind, wherever the game has put its table: right, or none at all - and with none no button does anything of a Phantom's.
+void kinds() {
+    const uint32_t ids[] = {fcc('P', 'H', 'T', 'M'), fcc('P', 'M', 'T', 'B'), fcc('P', 'M', 'T', 'C'), fcc('P', 'M', 'T', 'D')};
+    for (uint32_t low = 0; low < 0x100; low += 0x10)  // (every end an entry's address can have)
+        for (uint32_t i = 0; i < 4; i++) {
+            Game g;
+            g.in(i, 0x022D0000 + low);
+            CHECK(z::body_kind(g.mem()) == ids[i] && z::kind(g.mem()) == ids[i]);
+        }
+    Game g;
+    g.in(1);
+    actor(g, 1, ids[3], 9, 9, 1);  // (a Wrecker further down the room, not shown)
+    CHECK(z::kind(g.mem()) == ids[1]);
+    Game u;  // (a table that is not the known one)
+    for (uint32_t k = 0; k < 10; k++) u.set(kTower + 0x10 * k + 8, 0x00080008);
+    CHECK(z::body_kind(u.mem()) == 0 && z::kind(u.mem()) == 0);
+    PhantomControlController p;
+    PhantomInput in;
+    for (int i = 0; i < 60; i++) {
+        in.swap = i == 3, in.attack = i > 10 && i % 9 < 5, in.shield = i > 40, in.lx = i > 20 ? 1.0f : 0.0f;
+        u.begin();
+        CHECK(p.step(u.a, in, true).state == PhantomState::Off);
+        u.a.end();
+    }
+    CHECK(u.pending() == 0x60 && u.points() == 0);
+}
+
 void other_release() {
     Game g;
     g.f.build_ok = false;
@@ -156,7 +291,7 @@ void walks() {
     g.begin(), g.a.stop(), g.a.end();
     CHECK(g.points() == 0 && !z::steer().push);
     Game w;  // a Wrecker walks: the state first, then the path (the path alone would roll it)
-    w.set(kHer + 0x84, 0xA0);
+    w.in(3);
     w.begin(), w.a.steer(1, 0, 1), w.a.end();
     CHECK(w.pending() == 0x06 && w.points() == 0);
     w.took(), w.begin(), w.a.steer(1, 0, 1), w.a.end();
@@ -166,7 +301,7 @@ void walks() {
     w.took(), w.frame(), w.be(0x25), w.begin(), w.a.roll(false), w.a.end();
     CHECK(w.pending() == 0x28);
     Game own;  // a roll of the game's own is left alone
-    own.set(kHer + 0x84, 0xA0), own.be(0x25), own.frame();
+    own.in(3), own.be(0x25), own.frame();
     CHECK(own.pending() == 0x60);
 }
 
@@ -193,6 +328,26 @@ void acts() {
     CHECK(c.pending() == 0x09 && c.follows() && c.get(kHer + 0xE8) == 0xABCD01);
     c.took(), c.begin(), c.a.stop(), c.a.end();  // stay
     CHECK(c.pending() == 0x02 && !c.follows());
+    // (Drawn path's and Free move's, without the controller)
+    Game d;
+    d.set(kHer + 0xE8, 0xABCD00);
+    CHECK(!z::PhantomAdapter::order_call(d.mem(), true) && d.pending() == 0x09 && d.follows());
+    d.took();
+    CHECK(z::PhantomAdapter::order_call(d.mem(), false));
+    CHECK(z::PhantomAdapter::can_stay(d.mem()));
+    z::PhantomAdapter::order_stay(d.mem());
+    CHECK(d.pending() == 0x02 && !d.follows() && !z::PhantomAdapter::can_stay(d.mem()));
+    Game e;  // she follows him already, or nothing can reach her
+    e.writes = 0;
+    CHECK(z::PhantomAdapter::order_call(e.mem(), true) && e.writes == 0);
+    CHECK(z::PhantomAdapter::can_stay(e.mem()));
+    e.be(0x56);  // (the last battle)
+    CHECK(!z::PhantomAdapter::can_stay(e.mem()));
+    e.be(0x14), e.writes = 0;
+    CHECK(!z::PhantomAdapter::can_stay(e.mem()));
+    CHECK(z::PhantomAdapter::order_call(e.mem(), true));
+    z::PhantomAdapter::order_stay(e.mem());
+    CHECK(e.writes == 0);
     Game b;  // stunned: nothing reaches her
     b.be(0x14), b.writes = 0, b.begin(), b.a.attack(), b.a.call(), b.a.end();
     CHECK(b.writes == 0);
@@ -225,7 +380,7 @@ void uses() {
     std::vector<PhantomTarget> t;
     g.begin(), g.a.targets(g.a.context(), t);
     CHECK(t.size() == 1 && t[0].kind == K::Enemy);  // (an eye is a Warp Phantom's)
-    t.clear(), g.set(kHer + 0x84, 0x90), g.a.targets(g.a.context(), t);
+    t.clear(), g.in(2), g.a.targets(g.a.context(), t);
     CHECK(t.size() == 2 && t[0].kind == K::Eye && t[0].id == g.get(eye + 0x8C));
     const uint32_t ex = g.get(eye + 4);
     g.pos(eye + 4, -90, 0, 0), t.clear(), g.a.targets(g.a.context(), t);
@@ -345,6 +500,9 @@ void together() {
 
 int main() {
     reads();
+    kinds();
+    byrne();
+    herself();
     other_release();
     walks();
     acts();

@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../../remaster/audio/audio_remaster_types.h"  // (enhanced audio's settings)
 #include "ntr/recomp.h"
 
 namespace ntr {
@@ -43,6 +44,7 @@ enum class Renderer {
 };
 
 const char* renderer_name(Renderer r);
+void set_link_costume_swap(void (*fn)(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice));
 
 // The renderer to try when `r` cannot start (no context of its OpenGL version, or a shader that does not compile or
 // link): Compute, then OpenGL, then Software (which always runs).
@@ -75,6 +77,8 @@ struct VideoSettings {
     bool stable_textures = false;    // all renderers: cut quads whose texture coordinates no perspective transform fits
                                      // into a grid, so the texture stays on the surface (the DS bends it by the view)
     TextureFilter tex_filter = TextureFilter::Off;  // OpenGL: the game's 3D textures smoothed or enlarged
+    bool hd_sprites = false;         // OpenGL/Compute: the 2D sprites (hearts, icons, menu bars) as our own drawings
+    int link_clothes = 0;                           // OpenGL/Compute: Link's clothes (0 Original, 1 Red, 2 Blue, 3 Purple)
     bool threaded = true;            // Software: render 3D on a worker thread
     bool interpolate = false;        // 3D at 60 fps: blend the game's 30 Hz scenes (one frame of latency)
     bool display_rate = false;       // with interpolate and a GL renderer: blend for each displayed frame instead,
@@ -180,6 +184,11 @@ public:
     virtual bool on_frame(const Frame& frame) = 0;
     // Interleaved stereo samples at 48000 Hz produced during the last frame.
     virtual void on_audio(const int16_t* samples, size_t frames) {}
+    // Instead of on_audio while enhanced audio is on: interleaved float frames of 2, 6 or 8 channels (in SDL's order)
+    // at 48000 or 96000 Hz.
+    virtual void on_audio_enhanced(const float* samples, size_t frames, int rate, int channels) {
+        (void)samples, (void)frames, (void)rate, (void)channels;
+    }
     virtual void on_save(const uint8_t* data, size_t size) {}
     // The save state asked for with Runtime::request_save_state (empty: the game gave no moment to take it, see
     // there). Called on the game thread.
@@ -212,6 +221,7 @@ struct RuntimeOptions {
     bool arm7_recomp = false;  // opt-in recompiled ARM7 (env NTR_ARM7=recomp|interp, Android files/arm7_recomp); default off
     bool fps_probe = false;    // log how often the game makes a new 3D frame, display capture and 3D screen use
     int clock = -2;            // the DS's clock at start (Runtime::set_clock: -2 kClockLeft)
+    int clock_days = 0;        // and its days after today
     bool gx_probe = false;     // log how well each 3D scene's GX command stream matches the previous one
     bool gx_check = false;     // replay each 3D scene's GX commands and check the polygon list comes out the same
     uint64_t gx_dump_at_frame = 0;  // write the first 3D scene swapped in at or after this frame to gx_scene.txt
@@ -246,6 +256,8 @@ struct RuntimeOptions {
     int sfx_volume = 100;
     int beep_volume = 100;  // the low health beep
     SoundRules sound_rules;
+    // Enhanced audio (default off: melonDS's own sound, untouched).
+    pt::remaster::audio::AudioRemasterConfig audio;
     // Native subsystems (Track 2, opt-in): "melonds" (default), "compare", or "native".
     // Empty reads NTR_SCHED / NTR_SPI from the environment and defaults to "melonds".
     std::string sched_mode;
@@ -286,9 +298,10 @@ public:
 
     // The DS's clock (its RTC, which the game reads for the time and the date), from the next frame and again after
     // each state loaded (a state carries the time it was taken at): kClockReal the computer's local time; 0 to 23
-    // today at that hour, from where it goes on by itself; kClockLeft as it is (melonDS's: 1 January 2000, midnight).
+    // `days` days after today at that hour (clock_date.hpp), from where it goes on by itself; kClockLeft as it is
+    // (melonDS's: 1 January 2000, midnight).
     static constexpr int kClockReal = -1, kClockLeft = -2;
-    virtual void set_clock(int hour) = 0;
+    virtual void set_clock(int hour, int days) = 0;
 
     // With VideoSettings::display_rate, from Host::on_frame: a frame shown `x` (0 to 1) of an emulated frame after
     // the current one, its 3D blended between the game's last two scenes. Returns a GL texture laid out like
@@ -335,6 +348,9 @@ public:
     // nothing written, elsewhere.
     // From Host::on_frame.
     virtual bool poke32(uint32_t, uint32_t) { return false; }
+    // The player turns the camera in this frame (a free camera, which the game knows nothing of): its quick steps are no
+    // camera cuts. From Host::on_frame.
+    virtual void camera_by_hand() {}
     // Engine A (the 3D one) shows on the top screen now (POWCNT1 bit 15), as the game last set it. Phantom Hourglass
     // moves it there when the map comes down to the touch screen. From Host::on_frame.
     virtual bool engine_a_on_top() const { return false; }
@@ -362,6 +378,13 @@ public:
         (void)sfx_percent;
         (void)beep_percent;
     }
+    // Enhanced audio, from the next frame. Thread-safe.
+    virtual void set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) { (void)config; }
+    // The enhanced songs that are made, and how many there will be (0: not known yet).
+    struct MusicProgress {
+        int made = 0, all = 0;
+    };
+    virtual MusicProgress music_progress() const { return {}; }
 };
 
 // A save state's marks (Runtime::set_state_flags).

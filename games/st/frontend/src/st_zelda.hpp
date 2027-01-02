@@ -8,12 +8,19 @@
 //   points, written into her own path list as it grows, so the game draws its line; let go and she walks it while
 //   the stick is Link's again. Ended on one of the things her line can go to (line_targets: a Warp Phantom's eyes, a
 //   Torch Phantom's unlit torch, a free ring of a two-ringed door, a crystal switch, another Phantom), the line to it
-//   is drawn instead (as the stylus would). A quick press turns the view to her and back; held while "Call" shows, it
-//   calls her. With the key unused nothing changes.
+//   is drawn instead (as the stylus would). A quick press turns the view to her and back. With the key unused nothing
+//   changes.
 // - Free move: a press hands the stick to her and back (the view goes with it). While she has it, the stick walks her
 //   the way it walks Link and A draws the line to one of those things in view (its word over it: Warp, Light, Grab,
-//   Hit, Talk). Held while "Call" shows, it calls her.
+//   Hit, Talk).
+// - Both, while the stick is Link's: the key held and a controller's D-pad Down (or G) calls her, by a tap on the game's
+//   own "Call" (at his side, where it is not shown, she is only told to follow); D-pad Up (or Shift + G) has her stay where she is. The key held alone calls her only for a player who has
+//   no such D-pad (In::hold_calls).
 // - Riding her shield: A with the stick pushed hops off that way (the DS's double tap).
+//
+// As herself (Hyrule Castle, before she is a spirit; herself()) she only walks: her line has no things to end on.
+// Her path's pen, as herself and in a Phantom, goes past the picture with the view after it, and keeps to the floor on stairs,
+// as the stylus does (reach).
 //
 // How: her path record (P) holds her points (VecFx32, +0x880 begin, end, room 100; storage at +0x3D0), an offset for
 // each (s16 x3, +0xAE8; storage +0x890) and the point she walks to (+0xAF8). Her standing state walks any path it
@@ -86,10 +93,16 @@ bool riding(float lx, float ly, float lz, float hx, float hy, float hz);  // Lin
 
 // Which Phantom she is in (PHTM, PMTB Torch, PMTC Warp, PMTD Wrecker), 0 none known.
 uint32_t kind(const Mem& m);
+// The same from her own record alone (+0x84: an entry of the game's table of bodies), in any room and any boss scene; she
+// may have left it since. 0: an entry that is no Phantom's, or a table not understood - never a guess.
+uint32_t body_kind(const Mem& m);
 // She is in a Phantom, whatever its kind: her actor's +0x80 is 1. After a stair or a save state's load the floor can
 // have no actor for the Phantom she is in, so kind() is 0 while she still is in one.
 bool in_phantom(const Mem& m);
-// What her line can be drawn to, each with its word (as on the DS, where a line ended on it does the same):
+// She walks as herself, in no Phantom (Hyrule Castle, the last battle): by her actor's size there (+0x78, +0x7C). Its +0x80 is 1
+// as in a Phantom (asleep, far from the view: 0).
+bool herself(const Mem& m);
+// What her line can be drawn to (nothing as herself), each with its word (as on the DS, where a line ended on it does the same):
 // - "Warp": a Warp Phantom's eyes (in a Warp Phantom);
 // - "Light": a Torch Phantom's unlit torches (in a Torch Phantom);
 // - "Grab": a free ring of the Tower's two-ringed doors (map object DRTW, +0x16 0), when there is no Warp or Light;
@@ -103,11 +116,15 @@ bool in_phantom(const Mem& m);
 struct Target {
     float x = 0, y = 0, z = 0;
     const char* verb = nullptr;
+    uint32_t ref = 0;  // (what the path's list of things names it by)
 };
 constexpr int kMaxTargets = 32;
 int line_targets(const Mem& m, uint32_t kind, Target* out, const char** verb);
 // The Tower's big key: she carries it (not one of the hands that steal it).
 bool carries_key(const Mem& m);
+// Byrne's claw (an actor) while it is stuck in the floor by a shot that missed, he on his pillar: her line to it has her
+// pull him down, and nothing else brings him down. 0: not now.
+uint32_t stuck_claw(const Mem& m);
 
 // The camera: the action prompt's (st_prompt.hpp: NNS_G3dGlb's, else the copy Link's control saw), and whether there
 // is one (none: the identity a screen-space pass left, and no copy).
@@ -117,6 +134,18 @@ struct Camera {
 };
 bool read_camera(const Mem& m, Camera& cam);
 bool project(const Camera& cam, float x, float y, float z, float& sx, float& sy);  // (touch-screen pixels)
+// Two-screen 3D: the camera at hand is the upper half's and the touch screen's in turn (the same view, one screen apart).
+// The touch screen's of the two: a thing is higher up in it than in the other.
+class LowerHalf {
+public:
+    void reset() { *this = LowerHalf{}; }
+    Camera pick(const Camera& now, float x, float y, float z);  // once a frame; (x, y, z): any place in the scene
+
+private:
+    Camera last_, lower_;
+    bool upper_ = false;
+    int age_ = 0;
+};
 // The stick's way on the ground as the camera shows it (as Link walks): a unit world direction.
 void stick_dir(const Camera& cam, float sx, float sy, float& dx, float& dz);
 
@@ -138,6 +167,9 @@ bool covers_icons(const Box& text);
 // One of those icons' sprites by its picture, wherever it is as they slide in or out at the left edge (find_icons knows
 // them only in place). USA release.
 bool icon_sprite(const ntr::ObjRect& o);
+// What marks a place on the floor, not the HUD: the swirl at her feet, which the stylus draws her path from, and the
+// path's own marks (where it starts, the pen, its ends). USA release.
+bool floor_sprite(const ntr::ObjRect& o);
 
 // What the frontend steers and the step hook reads (the game thread: on_frame and the hooks).
 struct Steer {
@@ -151,8 +183,24 @@ struct Steer {
     bool drawing = false;  // a path is being drawn: she waits
     uint32_t path = 0;
     int steps = 0;
+    // The path's pen (reach): the floor under it, asked of the game at her next step (st_pad.cpp)...
+    struct Floor {
+        bool ask = false, got = false, inside = true;  // (inside: the spot is in the room)
+        float x = 0, y = 0, z = 0, at = 0;
+    } floor;
+    float good_x = 0, good_z = 0;  // the last spot of it in the room
+    // ...and how far the view is moved on the ground to keep it in the picture (st_freecam.hpp's set_shift).
+    float view_x = 0, view_z = 0;
+    bool looking = false;  // (this frame)
+    bool still = false;    // one view over both screens: it is not moved, and the pen stays in the picture
 };
 Steer& steer();
+// The pen of her path, once a frame (`start`: it goes down): put on the floor and back into the room, by the
+// game's answer about where it was, and the view moved after it where it nears the picture's edge.
+// `view` false: the view is on its way to her by itself, and is left alone (the floor and the room are asked about all the same).
+void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z, bool view = true);
+bool far_pen(const Steer& s);  // the view has been moved after the pen: on the DS it stays with her then, as she walks the path
+void settle(Steer& s);  // once a frame, after the controls: with no pen the view goes back
 
 // The walk step's hooks: before it (r3 her speed, maybe changed) and after it (the facing put back while drawing).
 struct StepHold {
@@ -177,6 +225,8 @@ struct In {
     bool action = false;   // A held
     bool slash = false;    // B held
     bool touching = false;  // the player touches the screen (a finger, the mouse)
+    bool call = false, stay = false;  // those orders held (D-pad Down / Up with the key, G / Shift + G)
+    bool hold_calls = false;  // the key held still calls her: D-pad Up is the key, or D-pad Down has another job
 };
 struct Out {
     bool active = false;      // she is there (her icons, or aboard)
@@ -189,6 +239,8 @@ struct Out {
     bool viewed = false;  // the view is on her
     Icons icons;
     const char* toast = nullptr;
+    bool stay = false;  // she is told to stay, this once (PhantomAdapter::order_stay)
+    bool call = false;  // ...to come, where the game shows no "Call" to tap: at Link's side (order_call)
 };
 
 // Whether what Link has in hand can't be changed now (the quick wheel, the item keys, the D-pad, the mouse wheel): she has
@@ -217,26 +269,37 @@ public:
     Out frame(const Mem& m, const In& in, ntr::TouchSeq& seq);
     void reset();  // (a state loaded, the game restarted)
 
-    static constexpr int kHold = 20, kCool = 40, kHalt = 8, kWarp = 90, kGone = 90, kHopWait = 90, kHopStill = 40;
+    static constexpr int kHold = 20, kCool = 40, kHalt = 8, kWarp = 90, kGone = 90, kCall = 90, kHopWait = 90, kHopStill = 40;
 
 private:
     void tap_view(ntr::TouchSeq& seq);
     void line_to(ntr::TouchSeq& seq, float zx, float zy, float bx, float by);
     bool pen_seen(const In& in, float x, float y, float z, float hx, float hz) const;
+    void orders(const In& in, ntr::TouchSeq& seq, bool aboard, Out& out);
     bool drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag, float wx, float wy, float wz, Out& out);
 
     Icons icons_;
     int hold_ = 0, cool_ = 0, gone_ = 0, lwait_ = 0, hop_wait_ = 0, hop_still_ = 0;
     bool called_ = false, view_ours_ = false;
+    bool used_ = false;  // the key was held for an order: letting go is no press
+    int call_ = 0;       // frames a call waits for the view to be Link's and "Call" to show
+    bool call_back_ = false;  // ...the view was hers and is on its way back to Link
     bool link_ok_ = false;  // (Link's place this frame, for pen_seen)
     float link_wx_ = 0, link_wz_ = 0;
     float hop_x_ = 0, hop_z_ = 0;
     struct Pen {
-        bool on = false, back = false;
+        bool on = false, back = false, far = false, reached = false;  // (far: it goes past the picture, by reach)
         int n = 0, target = -1;
+        uint32_t ref = 0;
         float cx = 0, cy = 0, cz = 0, lx = 0, lz = 0, tx = 0, ty = 0;
     } pen_;
-    bool prev_key_ = false, prev_action_ = false, prev_slash_ = false;
+    // A path past the picture that ended on a thing: no line of the stylus's can be laid to it from here, so once she
+    // stands the points drawn are given back to the game with the thing at the last of them.
+    struct Order {
+        int wait = 0, n = 0;
+        uint32_t ref = 0;
+    } order_;
+    bool prev_key_ = false, prev_action_ = false, prev_slash_ = false, prev_call_ = false, prev_stay_ = false;
 };
 
 }  // namespace st::zelda

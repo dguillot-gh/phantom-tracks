@@ -3,6 +3,14 @@ add_executable(test_common test_common.cpp)
 target_link_libraries(test_common PRIVATE ntr_common)
 add_test(NAME common COMMAND test_common)
 
+# The DS clock setting in the game's own time (frontend/src/st_clock.hpp), and its date sums.
+add_executable(test_st_clock test_st_clock.cpp)
+target_include_directories(test_st_clock PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME st_clock COMMAND test_st_clock)
+add_executable(test_clock_date ${NTR_ENGINE_DIR}/tests/test_clock_date.cpp)
+target_include_directories(test_clock_date PRIVATE ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME clock_date COMMAND test_clock_date)
+
 # Frame interpolation's stream matching and blending (no melonDS or game data needed).
 add_executable(test_gx ${NTR_ENGINE_DIR}/tests/test_gx.cpp ${NTR_ENGINE_DIR}/runtime/src/gx_match.cpp)
 target_include_directories(test_gx PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
@@ -73,6 +81,11 @@ add_test(NAME button_map COMMAND test_button_map)
 add_executable(test_minimap ${NTR_ENGINE_DIR}/tests/test_minimap.cpp)
 target_include_directories(test_minimap PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME minimap COMMAND test_minimap)
+
+# The maps' finer pixels (runtime/include/ntr/fine_pixels.hpp, header only): the rule keeps to the picture's own colours.
+add_executable(test_fine_pixels ${NTR_ENGINE_DIR}/tests/test_fine_pixels.cpp)
+target_include_directories(test_fine_pixels PRIVATE ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME fine_pixels COMMAND test_fine_pixels)
 # The Single screen layout (frontend/src/single_screen.hpp, header only): scenes, where each screen goes, touch.
 add_executable(test_single_screen ${NTR_ENGINE_DIR}/tests/test_single_screen.cpp)
 target_include_directories(test_single_screen PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
@@ -201,9 +214,10 @@ add_test(NAME pad_front COMMAND test_pad_front)
 
 # A's tap itself (frontend/src/st_pad.cpp): its hook run on fake memory, with the game's touch and projection modelled
 # (no game needed): every register put back, where the tap lands, one update long.
-add_executable(test_pad_tap test_pad_tap.cpp ${NTR_GAME_DIR}/frontend/src/st_pad.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp
+add_executable(test_pad_tap test_pad_tap.cpp ${NTR_GAME_DIR}/frontend/src/st_pad.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp
                ${NTR_GAME_DIR}/frontend/src/st_freecam.cpp ${NTR_GAME_DIR}/frontend/src/st_stick.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+               ${NTR_GAME_DIR}/frontend/src/st_train.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp ${NTR_ENGINE_DIR}/frontend/src/cannon_aim.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/vehicle_input.cpp)
 target_include_directories(test_pad_tap PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME pad_tap COMMAND test_pad_tap)
 
@@ -229,12 +243,12 @@ if(TARGET SDL3::Headers)
 include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
 ntr_button_icons(MENU_ICONS_SRC)
 add_executable(test_menu ${NTR_ENGINE_DIR}/tests/test_menu.cpp ${NTR_ENGINE_DIR}/frontend/src/menu.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp ${NTR_ENGINE_DIR}/frontend/src/upscaler.cpp
                ${NTR_ENGINE_DIR}/frontend/src/ui_text.cpp
                ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${MENU_ICONS_SRC})
 target_include_directories(test_menu PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
                            ${NTR_ENGINE_DIR}/third_party/stb)
-target_compile_definitions(test_menu PRIVATE "MENU_MANIFEST=\"${NTR_ENGINE_DIR}/tests/menu_manifest.txt\""
+target_compile_definitions(test_menu PRIVATE NTR_UPSCALER_NO_GL "MENU_MANIFEST=\"${NTR_ENGINE_DIR}/tests/menu_manifest.txt\""
                            "MENU_TEST_FONT=\"${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf\"")
 target_link_libraries(test_menu PRIVATE SDL3::Headers)
 add_test(NAME menu COMMAND test_menu)
@@ -318,6 +332,12 @@ add_test(NAME stroke COMMAND test_stroke)
 add_executable(test_item_aim ${NTR_ENGINE_DIR}/tests/test_item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_item_aim PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME item_aim COMMAND test_item_aim)
+add_executable(test_item_targets ${NTR_ENGINE_DIR}/tests/test_item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/target_hud.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+target_include_directories(test_item_targets PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME item_targets COMMAND test_item_targets)
+add_executable(test_st_targets ${NTR_GAME_DIR}/frontend/tests/test_st_targets.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
+target_include_directories(test_st_targets PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME st_targets COMMAND test_st_targets)
 
 # The 3D texture filters (third_party/texfilter): sizes, the RGB6A5 range, on / off transparency, the soft
 # see-through fallback.
@@ -325,18 +345,31 @@ add_executable(test_texfilter ${NTR_ENGINE_DIR}/tests/test_texfilter.cpp)
 target_link_libraries(test_texfilter PRIVATE ntr_texfilter)
 add_test(NAME texfilter COMMAND test_texfilter)
 
+# Link's multiplayer costumes: format-5 decoder, NSBTX reader, swap matcher, order before texfilter, settings.
+add_executable(test_link_costume ${NTR_ENGINE_DIR}/tests/test_link_costume.cpp
+                                 ${NTR_ENGINE_DIR}/frontend/src/link_costume.cpp
+                                 ${NTR_ENGINE_DIR}/frontend/src/rom_art.cpp)
+target_include_directories(test_link_costume PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+target_link_libraries(test_link_costume PRIVATE ntr_texfilter)
+add_test(NAME link_costume COMMAND test_link_costume)
+
 # Button names in text (frontend/src/st_dialogue_rules.cpp): the rules parse, the INF1 groups' names.
 add_executable(test_st_dialogue test_st_dialogue.cpp ${NTR_GAME_DIR}/frontend/src/st_dialogue_rules.cpp ${NTR_ENGINE_DIR}/frontend/src/bmg_text.cpp)
 target_include_directories(test_st_dialogue PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_dialogue COMMAND test_st_dialogue)
 
 # The action prompt (frontend/src/st_prompt.cpp): the releases, the camera, the verbs and the chooser.
-add_executable(test_st_prompt test_st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp)
+add_executable(test_st_prompt test_st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
 target_include_directories(test_st_prompt PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_prompt COMMAND test_st_prompt)
 
+# Lock-on (frontend/src/st_lock.cpp): which enemy, and when it is let go, on a made-up memory.
+add_executable(test_st_lock test_st_lock.cpp ${NTR_GAME_DIR}/frontend/src/st_lock.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
+target_include_directories(test_st_lock PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME st_lock COMMAND test_st_lock)
+
 # Phantom Zelda's controls (frontend/src/st_zelda.cpp): her path record, the walk step's hooks, the icons, the controls.
-add_executable(test_st_zelda test_st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp
+add_executable(test_st_zelda test_st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp
                ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_st_zelda PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_zelda COMMAND test_st_zelda)
@@ -350,14 +383,14 @@ add_test(NAME phantom_control COMMAND test_phantom_control)
 add_executable(test_phantom_zelda test_phantom_zelda.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/phantom_zelda_st.cpp
                ${NTR_ENGINE_DIR}/remaster/src/phantom_control.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp
                ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp
-               ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+               ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_phantom_zelda PRIVATE ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/remaster/src
                            ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME phantom_zelda COMMAND test_phantom_zelda)
 
 # The shops for the controller's shop selector (frontend/src/st_shop.hpp): the wares and their places, the buttons, the
 # page arrow.
-add_executable(test_st_shop test_st_shop.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp)
+add_executable(test_st_shop test_st_shop.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
 target_include_directories(test_st_shop PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_shop COMMAND test_st_shop)
 
@@ -371,6 +404,11 @@ add_test(NAME st_mic COMMAND test_st_mic)
 add_executable(test_st_block test_st_block.cpp)
 target_include_directories(test_st_block PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_block COMMAND test_st_block)
+
+# Letting go of a two-ringed door's ring (frontend/src/st_door.hpp): B, A, the stick held away, and whose they are.
+add_executable(test_st_door test_st_door.cpp)
+target_include_directories(test_st_door PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME st_door COMMAND test_st_door)
 
 # Layout::Auto (auto_settle.hpp, cameras.hpp, layout.hpp).
 add_executable(test_auto_layout ${NTR_ENGINE_DIR}/tests/test_auto_layout.cpp)
@@ -391,6 +429,12 @@ add_executable(test_st_fast_travel test_st_fast_travel.cpp ${NTR_GAME_DIR}/front
 target_include_directories(test_st_fast_travel PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
                                                        ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME st_fast_travel COMMAND test_st_fast_travel)
+
+# Link's outfit override (frontend/src/st_outfit.hpp): pure rule, setting parsing, release caller tables.
+add_executable(test_st_outfit test_st_outfit.cpp ${NTR_GAME_DIR}/frontend/src/st_outfit.cpp)
+target_include_directories(test_st_outfit PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
+                                                  ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME st_outfit COMMAND test_st_outfit)
 
 # The recompiled ARM7's core around code that was not recompiled, and its hand-over to melonDS (runtime/src/arm7core.cpp).
 # Only with melonDS and the runtime: the tooling checks (preset tools-check) build the tests without them.
@@ -418,9 +462,40 @@ add_executable(test_settings_file ${NTR_ENGINE_DIR}/tests/test_settings_file.cpp
 target_include_directories(test_settings_file PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME settings_file COMMAND test_settings_file)
 
+# Enhanced audio: the mixer on its own, and its channels against melonDS's sound chip, sample by sample.
+add_executable(test_audio_remaster ${NTR_ENGINE_DIR}/tests/test_audio_remaster.cpp)
+target_link_libraries(test_audio_remaster PRIVATE pt_remaster_audio)
+add_test(NAME audio_remaster COMMAND test_audio_remaster)
+# The player's own music: the songs of a made-up ROM, a pack of files for them, playing them, and the sound driver's memory.
+add_executable(test_own_music ${NTR_ENGINE_DIR}/tests/test_own_music.cpp)
+target_include_directories(test_own_music PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+target_link_libraries(test_own_music PRIVATE pt_remaster_audio)
+add_test(NAME own_music COMMAND test_own_music)
+add_executable(test_enhanced_music_contract ${NTR_ENGINE_DIR}/tests/test_enhanced_music_contract.cpp)
+target_include_directories(test_enhanced_music_contract PRIVATE ${NTR_ENGINE_DIR}/runtime/src ${NTR_ENGINE_DIR}/remaster/audio)
+target_link_libraries(test_enhanced_music_contract PRIVATE pt_remaster_audio)
+add_test(NAME enhanced_music_contract COMMAND test_enhanced_music_contract)
+if(TARGET ntr_runtime AND TARGET melonds_core)
+  add_executable(test_audio_spu ${NTR_ENGINE_DIR}/tests/test_audio_spu.cpp)
+  target_include_directories(test_audio_spu PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+  target_link_libraries(test_audio_spu PRIVATE ntr_runtime ntr_common)
+  if(NOT MSVC)
+    target_link_libraries(test_audio_spu PRIVATE "$<LINK_GROUP:RESCAN,ntr_runtime,melonds_core>")
+  endif()
+  if(WIN32)
+    target_link_libraries(test_audio_spu PRIVATE opengl32 user32 advapi32 shell32 ws2_32 iphlpapi)
+  endif()
+  add_test(NAME audio_spu COMMAND test_audio_spu)
+endif()
+
 add_executable(test_screen_filter ${NTR_ENGINE_DIR}/tests/test_screen_filter.cpp ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp)
 target_include_directories(test_screen_filter PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME screen_filter COMMAND test_screen_filter)
+
+add_executable(test_upscaler ${NTR_ENGINE_DIR}/tests/test_upscaler.cpp ${NTR_ENGINE_DIR}/frontend/src/upscaler.cpp)
+target_include_directories(test_upscaler PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_compile_definitions(test_upscaler PRIVATE NTR_UPSCALER_NO_GL)
+add_test(NAME upscaler COMMAND test_upscaler)
 
 add_executable(test_realtime_light ${NTR_ENGINE_DIR}/tests/test_realtime_light.cpp ${NTR_ENGINE_DIR}/remaster/realtime_light.cpp)
 target_include_directories(test_realtime_light PRIVATE ${NTR_ENGINE_DIR}/remaster)
@@ -446,15 +521,51 @@ if(TARGET SDL3::Headers)
   add_test(NAME hitch_guard COMMAND test_hitch_guard)
 endif()
 
+add_executable(test_boss_rush ${NTR_ENGINE_DIR}/tests/test_boss_rush.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp)
+target_include_directories(test_boss_rush PRIVATE ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME boss_rush COMMAND test_boss_rush)
+set_tests_properties(boss_rush PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
+
+add_executable(test_boss_rush_host ${NTR_ENGINE_DIR}/tests/test_boss_rush_host.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/boss_rush_host.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp)
+target_include_directories(test_boss_rush_host PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME boss_rush_host COMMAND test_boss_rush_host)
+set_tests_properties(boss_rush_host PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
+
+add_executable(test_st_boss_rush test_st_boss_rush.cpp
+               ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp)
+target_include_directories(test_st_boss_rush PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME st_boss_rush COMMAND test_st_boss_rush)
+set_tests_properties(st_boss_rush PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
+
 # Spirit Flute per-pipe buttons, staff note replacement, song stone tracker and layout mapping (st_flute_buttons.hpp).
 add_executable(test_flute_buttons test_flute_buttons.cpp ${NTR_ENGINE_DIR}/frontend/src/pad_input.cpp
                ${NTR_GAME_DIR}/frontend/src/st_flute_buttons.cpp
                ${NTR_GAME_DIR}/frontend/src/st_actions.cpp
                ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp
                ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp ${NTR_ENGINE_DIR}/frontend/src/upscaler.cpp
                ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp
                ${ICONS_TEST_SRC})
+target_compile_definitions(test_flute_buttons PRIVATE NTR_UPSCALER_NO_GL)
 target_include_directories(test_flute_buttons PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
                            ${NTR_ENGINE_DIR}/runtime/include ${NTR_ENGINE_DIR}/third_party/stb)
 add_test(NAME flute_buttons COMMAND test_flute_buttons)

@@ -139,6 +139,34 @@ int main() {
         CHECK(c.get(m.peek(), out));  // (the real one, whatever was kept)
     }
 
+    // One view over two screens, a camera for each half side by side with one eye: the lower half's, whichever was noted and
+    // whichever was drawn last; also while the Whirlwind's drawing leaves no camera.
+    for (const int step : {0, 1, -1}) {  // (where the lower one is: the noted one itself, after it, before it)
+        constexpr uint32_t noted = 0x02264184, size = 0x5BC;
+        for (const float other_eye : {0.0f, 3.0f}) {  // (another eye: no pair, the noted one stays)
+            Mem m;
+            p::Camera c;
+            p::Matrices out;
+            const auto view = [&](uint32_t at, float pitch, float ey, float ez) {
+                top_down(m, pitch);
+                m.set(at, 0x020B2494);
+                for (uint32_t i = 0; i < 9; i++) m.set(at + 0x58 + 4 * i, m(p::kG3dGlb + 0x4C + 4 * i));
+                const float s = std::sin(pitch), k = std::cos(pitch);
+                m.set(at + 0x7C, q(0)), m.set(at + 0x80, q(-(ey * k - ez * s))), m.set(at + 0x84, q(-(ey * s + ez * k)));
+            };
+            view(noted + (step ? step : 1) * int(size), step ? 0.62f : 0.16f, 8.2f + other_eye, 16.7f);
+            view(noted, step ? 0.16f : 0.62f, 8.2f, 16.7f);
+            const float want = std::sin(other_eye == 0 || !step ? 0.62f : 0.16f);
+            top_down(m, 0.16f);  // (the upper half drawn last)
+            c.note(m.peek(), noted);
+            if (other_eye == 0) CHECK(c.get(m.peek(), out) && std::fabs(out.c[5] - std::sin(0.62f)) < 0.01f);  // (the upper one is still the drawn one)
+            identity_camera(m);
+            if (other_eye == 0) CHECK(c.get(m.peek(), out) && std::fabs(out.c[5] - std::sin(0.62f)) < 0.01f);
+            c.note(m.peek(), noted);
+            CHECK(c.get(m.peek(), out) && std::fabs(out.c[5] - want) < 0.01f);
+        }
+    }
+
     // Actors' verbs.
     {
         Mem m;
@@ -173,6 +201,11 @@ int main() {
         CHECK(std::fabs(tap - 0.5f) < 0.01f);
         CHECK(p::obj_verb(m.peek(), object(m, 11, fcc('G', 'E', 'L', 'G'), 0, 0, 1, 7), head, tap) == Verb::None);
         CHECK(p::obj_verb(m.peek(), object(m, 12, fcc('G', 'E', 'L', 'G'), 0, 0, 1, 8), head, tap) == Verb::None);
+        // a two-ringed door's ring: free (0), held (1), open (5)
+        CHECK(p::obj_verb(m.peek(), object(m, 13, fcc('D', 'R', 'T', 'W'), 0, 0, 1, 0), head, tap) == Verb::Grab);
+        CHECK(tap == 0.7f);
+        CHECK(p::obj_verb(m.peek(), object(m, 14, fcc('D', 'R', 'T', 'W'), 0, 0, 1, 1), head, tap) == Verb::None);
+        CHECK(p::obj_verb(m.peek(), object(m, 15, fcc('D', 'R', 'T', 'W'), 0, 0, 1, 5), head, tap) == Verb::None);
         const uint32_t door = object(m, 8, fcc('D', 'O', 'P', 'A'), 0, 0, 1);
         CHECK(p::obj_verb(m.peek(), door, head, tap) == Verb::Check);
         m.set(door + 0x50, 1);

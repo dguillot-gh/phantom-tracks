@@ -20,6 +20,23 @@ constexpr Look kSea{0xF0165C3Au, 0xFFD6B054u, 0xFFFFFAE8u};    // Phantom Hourgl
 constexpr Look kRails{0xF04A2C1Cu, 0xFFDEAA4Cu, 0xFFFFFAE8u};  // Spirit Tracks: brown and gold
 constexpr uint32_t kEdge = 0xFF1E160Eu;                        // (the dark line around either)
 
+// The look of the key hints (single_draw.hpp's hint_pill, vehicle_hints_draw.hpp): the game running's, set as it starts.
+inline Look& hint_look() {
+    static Look look = kSea;
+    return look;
+}
+
+// The box alone, `h` high, times `alpha`: a key hint's (the message's own is `draw`'s; its lines are as thick at its height).
+template <class G>
+void plate(G& gl, float x, float y, float w, float h, const Look& look, float alpha = 1.0f) {
+    const auto a = [&](uint32_t argb) { return (uint32_t(float(argb >> 24) * alpha) << 24) | (argb & 0xFFFFFFu); };
+    const float ui = h / 34, r = 10 * ui, edge = std::max(1.0f, 1.5f * ui), line = std::max(1.0f, 1.75f * ui);
+    gl.round_rect({x - edge, y - edge + 2 * ui, w + 2 * edge, h + 2 * edge}, r + edge, a(0x50000000u));  // the shadow
+    gl.round_rect({x, y, w, h}, r, a(look.box));
+    gl.round_rect({x - edge, y - edge, w + 2 * edge, h + 2 * edge}, r + edge, a(kEdge), edge);
+    gl.round_rect({x, y, w, h}, r, a(look.line), line);
+}
+
 // `s` in lines no wider than `room` (`width` measures one), broken at spaces; a word wider than that stays whole.
 template <class Width>
 std::vector<std::string> wrap(const std::string& s, float room, const Width& width) {

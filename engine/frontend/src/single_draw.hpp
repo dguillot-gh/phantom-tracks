@@ -15,6 +15,8 @@
 #include "single_layers.hpp"
 #include "single_screen.hpp"
 #include "vehicle_hints.hpp"
+#include "aim_hint.hpp"
+#include "notice.hpp"
 
 namespace ntr {
 
@@ -138,7 +140,7 @@ inline bool hide_relocated_boxes(GlPresenter& gl, const Frame& frame, const Rect
 // `unit`: the window's height; `alpha`: see MiniMapFade. `left_out`: the game drew that screen without the message in
 // the first place, so there is no box to take out.
 inline void draw_single_minimap(GlPresenter& gl, const Frame& frame, const Rect& r, bool subtitles, float unit,
-                                float alpha, bool left_out = false) {
+                                float alpha, bool left_out = false, float labels = 0.5f) {
     const Rect whole = single_map_screen_rect(r);
     std::vector<DialogueBox> boxes;
     const int index = subtitles && !left_out ? relocated_boxes(frame, boxes) : -1;
@@ -152,11 +154,11 @@ inline void draw_single_minimap(GlPresenter& gl, const Frame& frame, const Rect&
     }
     gl.framed_screen(frame, 0, r, unit, alpha, false, false, kSingleMapV0, kSingleMapV1, kSingleMapU0, kSingleMapU1,
                      index >= 0 ? &inside : nullptr, index);
-    if (alpha < 0.5f) return;  // (its labels are not faded)
+    if (alpha < labels) return;  // (its labels are not faded: fainter than this it has none)
     if (index < 0 && !left_out) gl.draw_hd_text(0, whole, 0, nullptr, 0, &r);
 }
 
-// A key hint (his pill): a dark rounded box `h` high with the control's keycap (`key`; none when empty: a tap on it)
+// A key hint: the small messages' box (notice.hpp) in the game's colours, `h` high, with the control's keycap (`key`; none when empty: a tap on it)
 // and what it does; a button's icon (button_icons.hpp) is drawn as it is, without the keycap. Returns the width (with
 // `draw` false, only that).
 // `key2`: a second keycap after the word.
@@ -173,7 +175,8 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
     const float w = pad + (kw > 0 ? kw + pad : 0.0f) + ww + pad + (kw2 > 0 ? kw2 + pad : 0.0f);
     if (!draw || ww <= 0) return ww > 0 ? w : 0.0f;
     const auto a = [&](uint32_t argb) { return (uint32_t(float(argb >> 24) * alpha) << 24) | (argb & 0xFFFFFFu); };
-    gl.round_box({x, y, w, h}, h * 0.3f, a(0xC81B1D24u));
+    const notice::Look& look = notice::hint_look();
+    notice::plate(gl, x, y, w, h, look, alpha);
     const auto keycap = [&](float at, float width, const std::string& name) {
         const float ky = y + (h - kh) / 2;
         gl.round_box({at, ky + kh * 0.08f, width, kh}, kh * 0.22f, a(0xBE15130Fu));
@@ -182,15 +185,37 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
     };
     float cx = x + pad;
     if (kw > 0 && icon) {
-        gl.label(cx, y + (h - icap) / 2, icap, key, 0xFFEDE6D2u, 0, 0, 0, alpha);
+        gl.label(cx, y + (h - icap) / 2, icap, key, look.ink, 0, 0, 0, alpha);
         cx += kw + pad;
     } else if (kw > 0) {
         keycap(cx, kw, key);
         cx += kw + pad;
     }
-    gl.label(cx, y + (h - cap) / 2, cap, word, 0xFFF6F1E4u, 0, 0, 0, alpha);
+    gl.label(cx, y + (h - cap) / 2, cap, word, look.ink, 0, 0, 0, alpha);
     if (kw2 > 0) keycap(cx + ww + pad, kw2, key2);
     return w;
+}
+
+// What the buttons do while an item is aimed (aim_hint.hpp): a row of these key hints, as high as the minimap's.
+inline void draw_aim_hint(GlPresenter& gl, const Rect& picture, const std::vector<AimHintPart>& parts, const Rect& keep_off) {
+    if (parts.empty()) return;
+    float h = std::min(picture.h, picture.w * 0.75f) * 0.062f;  // (a phone held upright: by its width)
+    const auto wide = [&](float high) {
+        float w = -high * 0.25f;
+        for (const AimHintPart& p : parts) {
+            const float one = hint_pill(gl, 0, 0, high, p.key, p.word, 1, false);
+            if (one <= 0) return 0.0f;  // (no HD font)
+            w += one + high * 0.25f;
+        }
+        return w;
+    };
+    float w = wide(h);
+    if (w <= 0) return;
+    if (const float most = picture.w * 0.92f; w > most) h *= most / w, w = wide(h);
+    const Rect r = aim_hint_rect(picture, w, h, keep_off);
+    if (r.w <= 0) return;
+    float x = r.x;
+    for (const AimHintPart& p : parts) x += hint_pill(gl, x, r.y, h, p.key, p.word, 0.9f) + h * 0.25f;
 }
 
 // The controls the key hints name (the window's thread works them out, as the title's Start): "" for none (touch:
@@ -198,11 +223,14 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
 // Spirit Tracks' Phantom Zelda key, with a controller its LT too ("R/LT"). With Button icons each is its icon.
 struct HintKeys {
     std::string map, hide, act, back, zelda;
+    std::string call, call_word;  // Spirit Tracks: how Zelda is called, "LT" and "+ Down: call" ("" when it cannot be)
+    std::string stay, stay_word;  // ...and told to stay, "LT" and "+ Up: stay"
     std::string place;  // (not the Single layout's: the minimap's edit mode, its whole line, minimap_draw.hpp)
     std::string floors;  // Phantom Hourglass: what opens the temple hall's floors ("" on a phone without a controller:
                          // arrows to tap)
     MenuKeys menu;           // (nor these: the Adventure menu's and the quick wheel's, menu_keys.hpp)
     VehicleHintKeys vehicle; // (nor these: the ship's and the train's, vehicle_hints.hpp)
+    AimHintKeys aim;         // (nor these: a boomerang aimed at several targets, aim_hint.hpp)
     bool hide_hold = false;  // `hide` is held, not pressed (a controller's L3: a tap is the map, a hold the minimap)
     bool operator==(const HintKeys&) const = default;
 };
@@ -211,7 +239,7 @@ struct HintKeys {
 // added to `hits`, and the minimap's own (a tap on it swaps to the map). `mini_on`: the player's minimap setting.
 // `shown`, 0..1: less while they step aside for the game's words (text_over_map). `pills`: the Minimap hints setting;
 // off, the minimap itself is still tapped. `item`: the equipped item as shown, kept clear (place_mini_hints).
-// `aside`: the minimap is out of the way for the aim (MiniMapFade::aside), so not there to tap; the pills stay.
+// `aside`: the minimap is out of the way (MiniMapFade::aside), so not there to tap, nor are its pills, which go with it.
 inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on, const HintKeys& keys, HintHits& hits,
                             float shown = 1.0f, bool pills = true, const Rect& item = {}, bool aside = false) {
     const float h = s.picture.h * 0.062f;
@@ -226,6 +254,7 @@ inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on,
     const float alpha = (mini_on && s.mini_shown ? 0.9f : 0.75f) * shown;
     hint_pill(gl, r.map.x, r.map.y, h, keys.map, "Map", alpha);
     hint_pill(gl, r.hide.x, r.hide.y, h, keys.hide, word, alpha);
+    if (aside && s.mini_shown) return;
     hits.add(r.map, HintAction::Map);
     hits.add(r.hide, HintAction::Hide);
 }
@@ -627,7 +656,7 @@ public:
     // scene is up or may come; off forgets what was kept).
     void want(LayerWants& wants, bool on) {
         if (!on) {
-            if (on_) held_.clear(), hud_.clear(), box_[0].shown = box_[1].shown = false;
+            if (on_) held_.clear(), hud_.clear(), field_.clear(), field_px_.clear(), box_[0].shown = box_[1].shown = false;
             on_ = false;
             return;
         }
@@ -636,8 +665,11 @@ public:
     }
     // Once a game frame: keeps each screen's 2D from the pictures this frame brought (of the frame before or an older
     // one: each says which screen engine A was on then, and the HUD's moves).
-    void judge(const Frame& f, bool count_game_frame) {
+    // `objs`: the touch screen's sprites, `on_field`: whether one marks a place on the floor (FieldSprites).
+    void judge(const Frame& f, bool count_game_frame, const std::vector<ObjRect>* objs = nullptr,
+               bool (*on_field)(const ObjRect&) = nullptr) {
         if (!on_ || !count_game_frame) return;
+        if (objs && on_field) field_.frame(*objs, on_field);
         for (int e = 0; e < 2; e++) {
             const Frame::LayerPicture* p = find_layer_read(f, k2d_[e]);
             if (!p || !p->pixels_new || !p->from) continue;
@@ -652,8 +684,11 @@ public:
             }
             if (e != 0 || p->from->wide_layer != 1) continue;
             // (the touch screen's HUD: where its pixels are, its moves)
+            std::vector<uint32_t>& own = held_.at(1, 0).px;
+            field_.lift(own, w, field_px_);
+            field_dirty_ = true;
             hud_.opaque.resize(size_t(w) * 192u);
-            for (size_t i = 0; i < hud_.opaque.size(); i++) hud_.opaque[i] = (p->pixels[i] >> 24) != 0;
+            for (size_t i = 0; i < hud_.opaque.size(); i++) hud_.opaque[i] = (own[i] >> 24) != 0;
             hud_.width = w;
             hud_.moves_count = std::min(p->from->hud_moves, int(hud_.moves.size()));
             for (int i = 0; i < hud_.moves_count; i++) {
@@ -667,6 +702,7 @@ public:
         for (int screen = 0; screen < 2; screen++)
             for (int e = 0; e < 2; e++) held_.at(screen, e).dirty = held_.at(screen, e).width > 0;
         for (Box& b : box_) b.dirty = b.shown;
+        field_dirty_ = true;
     }
     // The touch screen's own 2D (engine A's: a boss's name) over another screen's picture at `r`, as wide as that is.
     void draw_touch_2d(GlPresenter& gl, const Frame& f, const Rect& r, bool smooth) {
@@ -708,6 +744,14 @@ public:
                 // (a 256-pixel picture is the screen's DS pixels, the middle of its wide place)
                 const float side = (width - float(p.width)) * 0.5f / width;
                 const Rect where{r.x + r.w * side, r.y, r.w * float(p.width) / width, r.h};
+                if (screen == 1 && e == 0 && s.hud.w > 0 && field_px_.size() == p.px.size()) {
+                    // (what marks a place on the floor: under the HUD, where the touch screen is in the view. Image 3 is
+                    // free: engine B's picture of this screen is not shown with the HUD)
+                    const Rect& b = s.views.bottom;
+                    gl.image(3, field_dirty_ ? field_px_.data() : nullptr, p.width, 192,
+                             {b.x + b.w * side, b.y, b.w * float(p.width) / width, b.h}, smooth);
+                    field_dirty_ = false;
+                }
                 if (room && screen == 0) {
                     const float q = where.w * 0.25f, mid = s.picture.x + s.picture.w * 0.5f, u = s.picture.h / 192.0f;
                     const float out = room->hud > 0 ? std::min(room->hud * u, s.picture.w * 0.5f) : s.picture.w * 0.5f;
@@ -784,6 +828,9 @@ private:
     bool on_ = false;
     Box box_[2];  // (the top screen's message box, on either engine)
     HeldScreens2D held_;
+    FieldSprites field_;
+    std::vector<uint32_t> field_px_;  // (their pixels, as large as the HUD's picture)
+    bool field_dirty_ = false;
     OneCameraHud hud_;  // (the touch screen's HUD as kept: its pixels and moves; `where` set when drawn)
     // The 3D (engine A's BG0, its backdrop where it is clear) and each engine's 2D without bitmaps, read back.
     const LayerJob k3d_{0, LayerJob::BG0, true, false, false};

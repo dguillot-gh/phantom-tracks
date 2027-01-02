@@ -47,4 +47,14 @@ std::string armed_text();  // "warp armed: ... (take any exit)", empty if none
 // Returns true if it did.
 bool take(NtrCpu* c, uint32_t out);
 
+// Go there at once: queued for ph_camera_planes, calling the game's exit handler (func_ov005_02100ae0).
+// Disarms any armed warp; a normal armed warp never uses this path.
+void go(int course, int map, int entrance);
+bool go_pending();
+bool peek_go(int& course, int& map, int& entrance);
+void complete_go();
+// From ph_camera_planes: calls the exit handler at `handler` once its overlay is resident in RAM.
+// Returns true when accepted (otherwise stays pending and retries next frame).
+bool go_now(NtrCpu* c, uint32_t handler);
+
 }  // namespace ph::warp

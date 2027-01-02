@@ -4,6 +4,7 @@
 // time base as melonDS's ARM9Timestamp) and calls ntr_poll() once that passes the next scheduled event. poll()
 // then lets melonDS catch up: timers, the 3D engine, the ARM7 interpreter and every scheduled event up to now.
 // IRQs are delivered by emulating the BIOS IRQ entry at a high level on top of the recompiled game handler.
+#include <atomic>
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -21,9 +22,14 @@
 #include "NDSCart.h"
 #include "SPU.h"
 #include "gx_hook.hpp"
+#include "ntr/hd_art.hpp"
+#include "ntr/link_sprites.hpp"
+#include "ntr/clock_date.hpp"
 #include "ntr/hash.hpp"
 #include "ntr/log_redaction.hpp"
 #include "ntr/rom.hpp"
+#include "music_swap.hpp"
+#include "remaster_tap.hpp"
 #include "runtime_internal.hpp"
 #include "sched_owner.hpp"
 #include "sched_shadow.hpp"
@@ -53,6 +59,10 @@ extern void (*FfccAudioKeyOnHook)(void*, int ch, u32 src_addr);
 }
 
 namespace ntr {
+void set_hd_art(const HdArtSheet* sheet) {
+    std::atomic_thread_fence(std::memory_order_release);  // (the sheet before its address: the renderer may be running)
+    melonDS::FfccHdArt = sheet;
+}
 
 using melonDS::CPUExecuteMode;
 
@@ -184,7 +194,11 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         static_cast<RuntimeImpl*>(self)->audio_gain_.tick(
             melonDS::FfccAudioMasterGainQ16, melonDS::FfccAudioPerChannel, melonDS::FfccAudioChannelGainQ16);
     };
-    melonDS::FfccAudioKeyOnHook = [](void* self, int ch, u32) { static_cast<RuntimeImpl*>(self)->sound_starts(ch); };
+    melonDS::FfccAudioKeyOnHook = [](void* self, int ch, u32) {
+        RuntimeImpl& rt = *static_cast<RuntimeImpl*>(self);
+        rt.sound_starts(ch);
+        if (rt.music_) rt.music_->key_on(uint32_t(ch));
+    };
     melonDS::NDSArgs args;
     args.JIT = std::nullopt;
     args.OutputSampleRate = 48000.0;
@@ -217,6 +231,10 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         args.Firmware.UpdateChecksums();
     }
     nds = std::make_unique<RecompNDS>(std::move(args), this);
+    remaster_ = std::make_unique<RemasterTap>(*nds);
+    remaster_->request(options.audio);
+    music_ = std::make_unique<MusicSwap>(*nds);
+    music_->request(options.audio);
 
     melonDS::NDSCart::NDSCartArgs cart_args;
     if (!options.save_data.empty()) {
@@ -293,7 +311,7 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     bank_svc_[2] = bank_irq_[2] = bank_abt_[2] = bank_und_[2] = bank_fiq_[7] = 0x10;
 
     cpu.cycles = int64_t(nds->ARM9Timestamp);
-    apply_clock(options.clock);
+    apply_clock(options.clock, options.clock_days);
     nds->GPU.StartFrame();
     nds->ARM9Target = nds->next_target() << nds->ARM9ClockShift;
     cpu.next_event = int64_t(nds->ARM9Target);
@@ -305,6 +323,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         if (arm7_->check_bios(bios7.data(), bios7.size())) {
             arm7_swi_hle_check_bios(bios7.data(), bios7.size());
             log("arm7: recompiled ARM7 enabled (%zu functions)\n", code.arm7_function_count);
+            arm7_->set_sound_tap(remaster_.get());
+            remaster_->set_native(true);
         } else {
             log("arm7: this ARM7 BIOS handles interrupts in a way recompiled code does not know; using melonDS interpreter\n");
             arm7_.reset();
@@ -509,6 +529,7 @@ void RuntimeImpl::advance() {
                 if (arm7_->handed_over()) {  // (melonDS has its state, and runs it from now on)
                     arm7_.reset();
                     arm7_recomp_ = false;
+                    remaster_->set_native(false);
                 }
             } else {
                 n.ARM7.Execute<CPUExecuteMode::Interpreter>();
@@ -627,17 +648,30 @@ void RuntimeImpl::mic_fast_frame() {
             (unsigned long long)mic_fast_frames_);
 }
 
+void RuntimeImpl::set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) {
+    remaster_->request(config);
+    music_->request(config);
+}
+
+Runtime::MusicProgress RuntimeImpl::music_progress() const { return {music_->made(), music_->to_make()}; }
+
 void RuntimeImpl::end_frame() {
     melonDS::NDS& n = *nds;
     frames_++;
     vblank_gate_.frame_end(vblank_count());
     const auto emulated_until = std::chrono::steady_clock::now();
 
+    music_->end_frame(remaster_->recorded() == pt::remaster::audio::RemasterAudioMixer::Recorded::Mono);
+    const uint32_t music_gain_q16 = audio_gain_.gain(SoundGroup::Music);
+    const bool enhanced = remaster_->end_frame(host, music_.get(), music_gain_q16);
     int avail = n.SPU.GetOutputSize();
     if (avail > 0) {
         audio_buf_.resize(size_t(avail) * 2);
         int got = n.SPU.ReadOutput(audio_buf_.data(), avail);
-        if (got > 0) host.on_audio(audio_buf_.data(), size_t(got));
+        if (!enhanced && got > 0) {
+            music_->mix(audio_buf_.data(), uint32_t(got), music_gain_q16);
+            host.on_audio(audio_buf_.data(), size_t(got));
+        }
     }
 
     if (options.sync_after_frame && frames_ == options.sync_after_frame) {
@@ -758,7 +792,7 @@ void RuntimeImpl::end_frame() {
         apply_cpu_speed(pending_cpu_speed_);
         pending_cpu_speed_ = 0;
     }
-    if (const int hour = pending_clock_.exchange(kNoClock); hour != kNoClock) apply_clock(hour);
+    if (const int64_t c = pending_clock_.exchange(kNoClock); c != kNoClock) apply_clock(int(c % 256) + kClockLeft, int(c / 256));
     perf_mark_ = std::chrono::steady_clock::now();  // the frontend's frame pacing is not emulation time
     age_save_request();
     if (load_requested_) {
@@ -1323,7 +1357,7 @@ int RuntimeImpl::run() {
         if (!ok) log("state: not loaded: %s\n", error.c_str());
         if (ok && gx_) gx_->reset();  // (3D interpolation: nothing from before the load is blended or put back)
         if (ok) vblank_gate_.reset();
-        if (ok) apply_clock(clock_);  // (the state's own time is that of when it was taken)
+        if (ok) apply_clock(clock_, clock_days_);  // (the state's own time is that of when it was taken)
         if (ok) sort_playing_sounds();
         host.on_state_loaded(ok, error);
         fiber_switch(root_fiber_, fibers_[current_fiber_].fiber);  // the loaded state's first thread, or the same one
@@ -1374,15 +1408,14 @@ void RuntimeImpl::set_fast_cart(bool on) {
     melonDS::FfccFastCart = on;  // (read when a transfer starts)
 }
 
-void RuntimeImpl::apply_clock(int hour) {
+void RuntimeImpl::apply_clock(int hour, int days) {
     if (hour < kClockLeft || hour > 23) return;
-    clock_ = hour;
+    clock_ = hour, clock_days_ = days;
     if (hour == kClockLeft) return;
     const std::time_t now = std::time(nullptr);
     const std::tm* local = std::localtime(&now);
     if (!local) return;
-    std::tm t = *local;
-    if (hour >= 0) t.tm_hour = hour, t.tm_min = 0, t.tm_sec = 0;
+    const std::tm t = ntr::ds_clock::wanted(hour, days, *local);
     nds->RTC.SetDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
     log("clock: %04d-%02d-%02d %02d:%02d\n", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min);
 }
@@ -1442,6 +1475,8 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     melonDS::FfccStableUV = s.stable_textures;
     // (a change empties the texture cache, which decodes and filters each texture again: GPU3D_Texcache.h's patch)
     melonDS::FfccTexFilter = s.renderer == Renderer::OpenGL ? std::clamp(int(s.tex_filter), 0, 7) : 0;
+    melonDS::FfccHdSprites = s.hd_sprites && s.renderer != Renderer::Software;
+    melonDS::FfccLinkCostume = s.renderer != Renderer::Software ? std::clamp(s.link_clothes, 0, 3) : 0;
     s.hud_scale = std::clamp(s.hud_scale, 50, 200);
     melonDS::FfccHudEdges = s.hud_edges && s.wide_extra;
     melonDS::FfccHudScale = s.hud_scale;
@@ -1475,6 +1510,7 @@ void RuntimeImpl::apply_video(VideoSettings s) {
             if (s.renderer == Renderer::Software)
                 s.wide_extra = 0, melonDS::FfccWideExtra = 0, melonDS::FfccHudEdges = 0, melonDS::FfccHudSides = 0;
             melonDS::FfccTexFilter = s.renderer == Renderer::OpenGL ? std::clamp(int(s.tex_filter), 0, 7) : 0;
+            melonDS::FfccLinkCostume = s.renderer != Renderer::Software ? std::clamp(s.link_clothes, 0, 3) : 0;
         }
     }
     melonDS::RendererSettings rs{s.scale, s.threaded, s.hires_coordinates, s.better_polygons};
@@ -1590,6 +1626,12 @@ unsigned RuntimeImpl::render_shown() {
     return between_->last();  // (just after a state was loaded: what was shown until now, for this one frame)
 }
 
+void set_link_costume_swap(void (*fn)(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice)) {
+    melonDS::FfccLinkCostumeSwap = fn;
+}
+
+void set_link_sprites(const LinkSprites* sprites) { melonDS::FfccLinkSprites = sprites; }
+
 const char* renderer_name(Renderer r) {
     switch (r) {
     case Renderer::Software: return "software";
@@ -1632,6 +1674,10 @@ bool RuntimeImpl::poke32(uint32_t a, uint32_t v) {
     if (page >= write_pages_.size() || !write_pages_[page]) return false;
     std::memcpy(write_pages_[page] + (a & 0xFFCu), &v, 4);
     return true;
+}
+
+void RuntimeImpl::camera_by_hand() {
+    if (gx_) gx_->camera_by_hand();
 }
 
 bool RuntimeImpl::engine_a_on_top() const { return nds && nds->GPU.ScreenSwap; }

@@ -16,7 +16,7 @@
 // on the main thread (software renderer only).
 //
 //   SpiritTracks.exe <rom.nds> [--save-file F] [--data-dir D] [--input-script S] [--exit-after-frames N]
-//                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|compute|opengl]
+//                        [--fullscreen] [--stretch 0|1] [--unpaced] [--module M] [--read-only-save] [--renderer software|compute|opengl]
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures off|smooth|xbr2|xbr3|xbr4|hq2|hq3|hq4]
 //                        [--fixes 0-3] [--hd-text] [--language auto|en|fr|de|it|es] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--zelda-move path|free|direct] [--virtual-stylus off|fallback|always] [--interpolate] [--frame-rate off|60|120|144|165|240] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
@@ -67,6 +67,9 @@
 #include "cpu_info.hpp"
 #include "dev_menu.hpp"
 #include "hold_back.hpp"
+#include "boss_rush_host.hpp"
+#include "boss_rush_ui.hpp"
+#include "st_boss_rush.hpp"
 #include "save_sink.hpp"
 #include "dev_save.hpp"
 #include "dev_states.hpp"
@@ -76,6 +79,7 @@
 #include "game_info.hpp"  // (NTR_GAME_SHORT)
 #include "game.hpp"
 #include "game_module.hpp"
+#include "hd_art.hpp"
 #include "layout.hpp"
 #include "auto_settle.hpp"
 #include "autosave.hpp"
@@ -99,6 +103,7 @@
 #include "pad_triggers.hpp"
 #include "input_mode.hpp"
 #include "stylus.hpp"
+#include "game_audio.hpp"
 #include "perf_log.hpp"
 #include "sound_queue.hpp"
 #include "fast_cores.hpp"
@@ -121,17 +126,21 @@
 #include "st_rail_route.hpp"
 #include "st_train.hpp"
 #include "st_block.hpp"
+#include "st_door.hpp"
 #include "st_shop.hpp"
 #include "st_sounds.hpp"
 #include "st_warp.hpp"
 #include "../../../engine/remaster/realtime_light.hpp"
 #include "st_dialogue.hpp"
+#include "st_lock.hpp"
 #include "st_prompt.hpp"
 #include "st_showcase.hpp"
 #include "st_showcase_art.hpp"
 #include "st_showcase_draw.hpp"
 #include "phantom_zelda_st.hpp"
 #include "st_zelda.hpp"
+#include "st_zelda_hints.hpp"
+#include "st_outfit.hpp"
 #include "continue_capture.hpp"
 #include "png.hpp"
 #include "gl_present.hpp"
@@ -141,6 +150,8 @@
 #include "vehicle_hints_draw.hpp"
 #include "vsync.hpp"
 #include "panel_clock.hpp"
+#include "ntr/clock_date.hpp"
+#include "st_clock.hpp"
 #include "aim_hud.hpp"
 #include "cannon_aim.hpp"
 #include "touch_seq.hpp"
@@ -162,10 +173,13 @@
 #include "st_actions.hpp"
 #include "st_flute_buttons.hpp"
 #include "item_aim.hpp"
+#include "item_targets.hpp"
+#include "one_button.hpp"
 #include "text_speed.hpp"
 #include "st_aim.hpp"
 #include "menu.hpp"
 #include "rom_art.hpp"
+#include "link_costume.hpp"
 #ifndef __ANDROID__
 #include "background.hpp"
 #include "bug_report.hpp"
@@ -397,6 +411,8 @@ uint8_t resolve_language(int lang, bool europe) {
 struct Settings {
     Layout layout = Layout::Bottom;
     bool fullscreen = false;
+    bool stretch = false;  // fill the whole window instead of keeping the DS's shape
+    bool dual_boss = false;  // two displays: boss fights / two-screen scenes joined on main display
     bool smooth = false;  // linear filtering instead of sharp pixels
     bool fps = false;
     bool gpu = true;       // the GPU (OpenGL) renderer, else the software one
@@ -409,11 +425,13 @@ struct Settings {
     bool wide = false;    // widescreen, 16:9 (a test; GPU and Compute renderers)
     int wide_mode = 1;    // 1: 16:9, 2: 21:9, 3: 16:10
     int tex_filter = 0;   // 3D texture filter (GPU/Compute): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x
+    int link_clothes = 0; // Link's multiplayer costume (GPU/Compute): 0 Original, 1 Red, 2 Blue, 3 Purple
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
-    bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
+    bool hd_text = false; // HD text and menus: the dialogue in a vector font; with OpenGL, hearts, icons and menus as our own drawings
     bool subtitles = false; // replicate top-screen dialogue as subtitles on touch screen
     bool button_text = false;  // the game's text names the bound keys or buttons (st_dialogue.hpp; shown once it has rules)
     bool button_icons = true;  // the buttons and keys shown as icons, not their names (button_icons.hpp)
+    bool lock_on = false;        // LT held keeps Link facing an enemy (st_lock.hpp)
     bool action_prompt = false;  // "Speak", "Read", ... above what Link would act on (st_prompt.hpp)
     int prompt_style = 0;  // ... its look (prompt::Style, action_prompt.hpp)
     int pad_mode = 0;      // the Controls: 0 Auto, 1 Controller, 2 Touch (menu.hpp)
@@ -423,7 +441,7 @@ struct Settings {
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
     bool free_cam = false;      // on foot the right stick turns the camera (st_freecam.hpp)
     bool adventure_menu = true;  // ST Adventure Menu Showcase / Collection panel (st_showcase.hpp)
-    int aim_mode = 0;  // an item held ready (L / R): 0 aimed its own way (item_aim.hpp), 1 the Classic pointer
+    int aim_mode = 0;  // an item held ready (L / R): 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp), 3 One button (one_button.hpp)
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
     int text_speed = 0;     // the game's messages: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
@@ -432,6 +450,7 @@ struct Settings {
     bool quick_cycle = true;  // D-pad Left/Right tapped quick-cycle unlocked items on foot (quick_wheel.hpp)
     int wheel_cycle = 0;      // Mouse wheel picks items on foot: 0 Off, 1 On, 2 Reversed (quick_wheel.hpp)
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
+    int train_speed = 0;   // Train speed: 0 Normal, 1 1.5x, 2 2x (st_train.hpp, speeds)
     int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
@@ -442,7 +461,9 @@ struct Settings {
     // are the train's, not the DS buttons the On foot map makes them.
     ntr::VehicleBinds train_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Train);
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
-    int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
+    int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 at that hour
+    int clock_days = 0;        // that many days after today (with an hour only)
+    bool clock_moved = false;  // days were ever chosen: the game's dates may be ahead of the real one (kept)
     int autosave = ntr::kAutosaveDefault;  // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
@@ -459,9 +480,13 @@ struct Settings {
     int glow = 0;             // glow / bloom (0 Off, 1 Soft, 2 Strong)
     int screen_filter = 0;     // post-processing screen filter (ScreenFilter, screen_filter.hpp)
     int filter_strength = 100; // screen filter intensity percent (0..100)
+    int upscaler = 0;          // spatial upscaler (Upscaler, upscaler.hpp): 0 Off, 1 FSR, 2 GSR
+    int upscaler_sharpness = 50; // upscaler sharpness percent (0..100)
+    int link_outfit = 0;       // Link's outfit (st_outfit.hpp): 0 As in the story, 1 Green clothes, 2 Engineer's uniform
     int master_volume = 100;   // host master audio volume percent (0..100)
     int music_volume = 100, sfx_volume = 100, beep_volume = 100;  // the same for the songs, the effects, the low health beep
     bool mute_background = false;  // no sound while another program has the keyboard (PC)
+    pt::remaster::audio::AudioRemasterConfig audio;  // enhanced audio (audio_* keys; default off)
     bool perf_log = false;  // developer option: the frame timing log in log.txt too (perf_log.hpp)
     bool minimap = true;      // PC: the screen not shown, small in a corner (minimap.hpp; the phone has its own)
     bool minimap_hints = true;  // Single: the hints beside it ("Map", "Hide")
@@ -481,7 +506,7 @@ Settings load_settings(const fs::path& p) {
     int legacy_textures = 0;
     bool has_frame_rate = false, has_legacy_interp = false;
     bool legacy_interp = false;
-    std::string cursor_key;
+    std::string cursor_key, center_key;
     std::string item_keys;
     std::array<std::string, ntr::kPadSlots> optional_pads;  // (cursor_pad, save_pad... by their PadSlot)
     while (std::getline(f, line)) {
@@ -496,6 +521,7 @@ Settings load_settings(const fs::path& p) {
         v.erase(0, v0 == std::string::npos ? v.size() : v0);
         if (k == "layout") s.layout = v == "top" ? Layout::Top : v == "both" ? Layout::Both : v == "single" ? Layout::Single : v == "auto" ? Layout::Auto : Layout::Bottom;
         else if (k == "fullscreen") s.fullscreen = v == "1";
+        else if (k == "stretch") s.stretch = v == "1";
         else if (k == "smooth") s.smooth = v == "1";
         else if (k == "fps") s.fps = v == "1";
         else if (k == "renderer") {  // ("compute", the old default, is OpenGL now: renderer_choice.hpp)
@@ -515,6 +541,7 @@ Settings load_settings(const fs::path& p) {
             legacy_textures = std::clamp(std::atoi(v.c_str()), 0, 3);
             has_legacy_textures = true;
         }
+        else if (k == "link_clothes") s.link_clothes = ntr::parse_link_clothes(v, /*allow_purple=*/true);
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "hd_text") s.hd_text = v == "1";
         else if (k == "frame_rate") {
@@ -538,6 +565,12 @@ Settings load_settings(const fs::path& p) {
             s.screen_filter = int(ntr::parse_screen_filter(v));
         } else if (k == "filter_strength") {
             s.filter_strength = std::clamp(std::atoi(v.c_str()), 0, 100);
+        } else if (k == "upscaler") {
+            s.upscaler = int(ntr::parse_upscaler(v));
+        } else if (k == "upscaler_sharpness") {
+            s.upscaler_sharpness = ntr::clamp_upscaler_sharpness(std::atoi(v.c_str()));
+        } else if (k == "link_outfit") {
+            s.link_outfit = st::outfit::to_index(st::outfit::parse_setting(v));
         } else if (k == "master_volume") {
             s.master_volume = std::clamp(std::atoi(v.c_str()), 0, 100);
         } else if (k == "music_volume") {
@@ -548,6 +581,8 @@ Settings load_settings(const fs::path& p) {
             s.beep_volume = std::clamp(std::atoi(v.c_str()), 0, 100);
         } else if (k == "mute_background") {
             s.mute_background = v == "1";
+        } else if (pt::remaster::audio::readAudioSetting(s.audio, k, v)) {
+            // (enhanced audio)
         } else if (k == "interpolate") {
             legacy_interp = v == "1";
             has_legacy_interp = true;
@@ -560,11 +595,13 @@ Settings load_settings(const fs::path& p) {
         else if (k == "action_prompt") s.action_prompt = v == "1";
         else if (k == "prompt_style") s.prompt_style = std::clamp(std::atoi(v.c_str()), 0, ntr::prompt::kStyles - 1);
         else if (k == "pad_play") s.pad_play = v == "1";
+        else if (k == "lock_on") s.lock_on = v == "1";
         else if (k == "train_controls") s.train = (s.train & ~1) | (v == "1" ? 1 : 0);
         else if (k == "auto_duet") s.auto_duet = v == "1";
         else if (k == "auto_blow") s.auto_blow = v == "1";
         else if (k == "flute_buttons") s.flute_buttons = st::flute_buttons::parse_setting(v);
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "train_speed") s.train_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
         else if (k == "queued_switches") s.train = (s.train & ~4) | (v == "1" ? 4 : 0);
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -574,7 +611,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "start_hold") s.start_hold = v != "0";
         else if (k == "free_cam") s.free_cam = v == "1";
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
-        else if (k == "aim_mode") s.aim_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
+        else if (k == "aim_mode") s.aim_mode = static_cast<int>(ntr::parse_aim_mode(v));
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
         else if (k == "item_hold") s.item_hold = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "text_speed") s.text_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -610,6 +647,8 @@ Settings load_settings(const fs::path& p) {
             s.mouse_cursor = v == "1";
         } else if (k == "cursor_key") {
             cursor_key = v;
+        } else if (k == "center_key") {
+            center_key = v;
         } else if (k == "item_keys") {
             item_keys = v;
         } else if (const int slot = ntr::optional_slot(k); slot >= 0) {
@@ -622,10 +661,15 @@ Settings load_settings(const fs::path& p) {
             if (parsed >= kLangAuto) s.language = parsed;
         } else if (k == "clock") {
             s.clock = v == "real" ? -1 : std::clamp(std::atoi(v.c_str()), 0, 23);
+        } else if (k == "clock_days") {
+            s.clock_days = std::clamp(std::atoi(v.c_str()), 0, 36524);
+        } else if (k == "clock_moved") {
+            s.clock_moved = v == "1";
         }
     }
     // Settings from before tex_filter / frame_rate: the old 3D textures (2 sharp -> Smooth, 3 xBR -> xBR 2x) and 60 fps 3D.
     ntr::parse_cursor_key(cursor_key, s.buttons);  // (after the maps)
+    ntr::parse_center_key(center_key, s.buttons);
     ntr::parse_item_keys(item_keys, s.buttons);
     for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++) ntr::parse_optional_pad(slot, optional_pads[size_t(slot)], s.buttons);
     if (!has_tex_filter && has_legacy_textures) {
@@ -648,6 +692,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "# Spirit Tracks recomp settings\n";
     f << "layout=" << (s.layout == Layout::Top ? "top" : s.layout == Layout::Both ? "both" : s.layout == Layout::Single ? "single" : s.layout == Layout::Auto ? "auto" : "bottom") << "\n";
     f << "fullscreen=" << (s.fullscreen ? 1 : 0) << "\n";
+    f << "stretch=" << (s.stretch ? 1 : 0) << "\n";
     f << "smooth=" << (s.smooth ? 1 : 0) << "\n";
     f << "fps=" << (s.fps ? 1 : 0) << "\n";
     f << "renderer=" << ntr::renderer_choice::to_setting({s.gpu, s.compute}, "opengl") << "\n";
@@ -658,6 +703,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "wide=" << (s.wide ? 1 : 0) << "\n";
     f << "wide_mode=" << s.wide_mode << "\n";
     f << "tex_filter=" << s.tex_filter << "\n";
+    f << "link_clothes=" << ntr::link_clothes_name(s.link_clothes, /*allow_purple=*/true) << "\n";
     f << "fixes=" << s.fixes << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "frame_rate=" << s.frame_rate << "\n";
@@ -670,11 +716,15 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "glow=" << std::clamp(s.glow, 0, 2) << "\n";
     f << "screen_filter=" << s.screen_filter << "\n";
     f << "filter_strength=" << s.filter_strength << "\n";
+    f << "upscaler=" << ntr::upscaler_key(ntr::Upscaler(std::clamp(s.upscaler, 0, ntr::kUpscalerCount - 1))) << "\n";
+    f << "upscaler_sharpness=" << ntr::clamp_upscaler_sharpness(s.upscaler_sharpness) << "\n";
+    f << "link_outfit=" << st::outfit::setting_name(st::outfit::from_index(s.link_outfit)) << "\n";
     f << "master_volume=" << s.master_volume << "\n";
     f << "music_volume=" << s.music_volume << "\n";
     f << "sfx_volume=" << s.sfx_volume << "\n";
     f << "beep_volume=" << s.beep_volume << "\n";
     f << "mute_background=" << (s.mute_background ? 1 : 0) << "\n";
+    f << pt::remaster::audio::writeAudioSettings(s.audio);
     f << "perf_log=" << (s.perf_log ? 1 : 0) << "\n";
     f << "subtitles=" << (s.subtitles ? 1 : 0) << "\n";
     f << "button_text=" << (s.button_text ? 1 : 0) << "\n";
@@ -682,11 +732,13 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "action_prompt=" << (s.action_prompt ? 1 : 0) << "\n";
     f << "prompt_style=" << s.prompt_style << "\n";
     f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
+    f << "lock_on=" << (s.lock_on ? 1 : 0) << "\n";
     f << "train_controls=" << (s.train & 1) << "\n";
     f << "auto_duet=" << (s.auto_duet ? 1 : 0) << "\n";
     f << "auto_blow=" << (s.auto_blow ? 1 : 0) << "\n";
     f << "flute_buttons=" << st::flute_buttons::format_setting(s.flute_buttons) << "\n";
     f << "zelda_move=" << s.zelda_move << "\n";
+    f << "train_speed=" << s.train_speed << "\n";
     f << "reverse_detent=" << ((s.train >> 1) & 1) << "\n";
     f << "queued_switches=" << ((s.train >> 2) & 1) << "\n";
     f << "pad_mode=" << s.pad_mode << "\n";
@@ -696,7 +748,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "start_hold=" << (s.start_hold ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
-    f << "aim_mode=" << s.aim_mode << "\n";
+    f << "aim_mode=" << ntr::aim_mode_to_ini(ntr::clamp_aim_mode(s.aim_mode)) << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
     f << "item_hold=" << s.item_hold << "\n";
     f << "text_speed=" << s.text_speed << "\n";
@@ -712,6 +764,8 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "zelda_key=" << s.buttons.zelda_key << "\n";
     f << "language=" << language_name(s.language) << "\n";
     f << "clock=" << (s.clock < 0 ? std::string("real") : std::to_string(s.clock)) << "\n";
+    f << "clock_days=" << (s.clock < 0 ? 0 : s.clock_days) << "\n";
+    f << "clock_moved=" << (s.clock_moved || (s.clock >= 0 && s.clock_days > 0) ? 1 : 0) << "\n";
     f << "autosave=" << s.autosave << "\n";
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
     f << "mouse=" << (s.mouse == 0 ? "free" : s.mouse == 1 ? "drag" : "lock") << "\n";
@@ -719,6 +773,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++)
         f << ntr::optional_pad_id(slot) << "=" << ntr::pad_id(ntr::slot_pad(s.buttons, slot)) << "\n";
     f << "cursor_key=" << s.buttons.cursor_key << "\n";
+    f << "center_key=" << s.buttons.center_key << "\n";
     f << "item_keys=" << ntr::item_keys_string(s.buttons) << "\n";
 #ifndef __ANDROID__
     f << "minimap=" << (s.minimap ? 1 : 0) << "\n";
@@ -752,6 +807,10 @@ ntr::VideoSettings video_for(const Settings& s) {
     v.hud_profile.hanging_from_top = true;  // (the train's horn cord)
     v.wide_follow_scene = true;  // (the game sets its full-screen viewport once per scene)
     v.tex_filter = ntr::TextureFilter(std::clamp(s.tex_filter, 0, 7));  // (OpenGL only: apply_video)
+    v.hd_sprites = s.hd_text;  // (HD text and menus: the 2D sprites with the letters)
+    v.link_clothes = ntr::global_link_costumes().ready()
+                         ? ntr::clamp_link_clothes(s.link_clothes, /*allow_purple=*/true)
+                         : 0;
     v.better_polygons = (s.fixes & 1) != 0;  // (seams between polygons in upscaled 3D)
     v.stable_textures = (s.fixes & 2) != 0;  // (textures the DS bends with the view, smeared)
     v.interpolate = s.frame_rate > 0;  // (all renderers: the 3D's matrices are blended before it is drawn)
@@ -764,8 +823,9 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> press A+Up [frames]   <frame> touch x,y [frames]   <frame> blow [frames]   <frame> shot file.png
 //   <frame> rclick x,y [frames]   (the right mouse button, over the touch screen)   <frame> rstick x,y [frames]   (-100..100)
 //   <frame> shout [frames]   <frame> lid [frames]   (the lid closed for that many frames, default 30, then open)
-//   <frame> savestate N   <frame> loadstate N   <frame> quit
+//   <frame> savestate N   <frame> loadstate N   <frame> audio N (enhanced audio, 0-4)   <frame> music 0|1|2   <frame> quit
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
+//   <frame> clock HOUR [DAYS]   (the DS clock setting, as the menu's: -1 Real, or that hour, so many days after today)
 //   <frame> autosave SECONDS   (an autosave every so many seconds of play from there on; 0: none)
 //   <frame> camera DEGREES HEIGHT   (the free camera on, turned that far and at that height, -1..1: st_freecam.hpp)
 //   <frame> warp SCENE ROOM SPAWN   (there now, as the developer warp's Go: st_warp.hpp)
@@ -785,9 +845,12 @@ struct ScriptStep {
     bool shout = false;  // ...or a shout
     bool lid = false;  // the lid closed for `frames` frames (ntr::pulse_lid_close)
     int save_slot = 0, load_slot = 0;  // savestate N / loadstate N
+    int audio_mode = -1;  // enhanced audio (0 Off .. 4 7.1)
+    int music = -1;       // the music (0 the game's, 1 enhanced, 2 the player's files)
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
     double autosave = -1;  // autosave SECONDS
+    int clock = -2, clock_days = 0;  // clock HOUR [DAYS] (-2: none)
     bool camera = false;  // camera: the free camera on, at this view
     float cam_yaw = 0, cam_h = 0;
     float rx = 0, ry = 0;  // rstick
@@ -797,6 +860,10 @@ struct ScriptStep {
     float wheel_y = 0;
     bool wheel_flipped = false;
     int item_key = -1;    // itemkey SLOT: one item key event (0..kMaxItemKeys-1)
+    bool aim_mouse = false, aim_keys = false;  // aimmouse X,Y[,1 left|2 right|3 both] / aimkeys X,Y: an item's aiming (item_aim.hpp)
+    float aim_x = 0, aim_y = 0;
+    int aim_buttons = 0;
+    std::string ram;    // ram PATH: the game's memory as it is (4 MB from 0x02000000, then the 16 KB at 0x027E0000)
 };
 
 // (a script's "press padup" and so on: a controller's own D-pad, 16 bits up from the DS's; "press lt": its LT; and
@@ -845,11 +912,21 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             (cmd == "blow" ? s.blow : s.shout) = true;
             uint64_t frames;
             if (ss >> frames) s.frames = frames;
+        } else if (cmd == "music") {
+            if (!(ss >> s.music) || s.music < 0 || s.music >= pt::remaster::audio::kMusicChoices)
+                return error = p.string() + ":" + std::to_string(n) + ": music needs 0, 1 or 2", false;
+        } else if (cmd == "audio") {
+            if (!(ss >> s.audio_mode) || s.audio_mode < 0 || s.audio_mode >= pt::remaster::audio::kAudioModes)
+                return error = p.string() + ":" + std::to_string(n) + ": audio needs a mode 0-4", false;
         } else if (cmd == "savestate" || cmd == "loadstate") {
             int slot = 0;
             if (!(ss >> slot) || slot < 1 || slot > kSlots)
                 return error = p.string() + ":" + std::to_string(n) + ": " + cmd + " needs a slot 1-12", false;
             (cmd == "savestate" ? s.save_slot : s.load_slot) = slot;
+        } else if (cmd == "clock") {
+            if (!(ss >> s.clock) || s.clock < -1 || s.clock > 23)
+                return error = p.string() + ":" + std::to_string(n) + ": clock needs an hour, or -1", false;
+            if (!(ss >> s.clock_days) || s.clock_days < 0) s.clock_days = 0;
         } else if (cmd == "autosave") {
             if (!(ss >> s.autosave) || s.autosave < 0)
                 return error = p.string() + ":" + std::to_string(n) + ": autosave needs seconds", false;
@@ -883,6 +960,15 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (std::sscanf(arg.c_str(), "%f,%f", &s.rx, &s.ry) != 2)
                 return error = p.string() + ":" + std::to_string(n) + ": rstick needs x,y", false;
             if (std::hypot(s.rx, s.ry) > 1.5f) s.rx /= 100.0f, s.ry /= 100.0f;  // (or in hundredths)
+            uint64_t frames;
+            if (ss >> frames) s.frames = frames;
+        } else if (cmd == "ram") {
+            std::getline(ss >> std::ws, s.ram);
+        } else if (cmd == "aimmouse" || cmd == "aimkeys") {
+            ss >> arg;
+            if (std::sscanf(arg.c_str(), "%f,%f,%d", &s.aim_x, &s.aim_y, &s.aim_buttons) < 2)
+                return error = p.string() + ":" + std::to_string(n) + ": " + cmd + " needs x,y", false;
+            (cmd == "aimmouse" ? s.aim_mouse : s.aim_keys) = true;
             uint64_t frames;
             if (ss >> frames) s.frames = frames;
         } else if (cmd == "shot") {
@@ -934,6 +1020,7 @@ constexpr bool kHasKeyboard = true;
 
 struct Shared {
     bool europe = false;  // a BKIP (Europe) ROM: the menu also offers German and Italian
+    bool link_clothes_ok = false;
     bool rom_patched = false;  // a game built from a D-pad patched ROM: its own code plays Link (no Button actions)
     // Input, written by the main thread.
     std::atomic<uint32_t> held{0};
@@ -951,6 +1038,7 @@ struct Shared {
     std::atomic<bool> shout{false};  // the player's "shout into the mic" input is held (not a blow)
     std::atomic<bool> stick_on{false};       // the analog stick moves Link (st_stick.hpp)
     std::atomic<int> stick_x{0}, stick_y{0};  // where it is, -1000..1000 (y down)
+    std::atomic<bool> lock_on{false};        // LT locks on (Settings::lock_on, and LT is no DS button of the player's)
     std::atomic<bool> pad_play{false};       // Button actions (st_actions.hpp): on, and the ROM not patched
     std::atomic<int> pointer_stick_x{0}, pointer_stick_y{0};  // the stick for the pointer (always, -1000..1000)
     // Vehicle controls (vehicle_input.hpp): the pads' other axes and the mouse's motion, read for the vehicle modules.
@@ -958,10 +1046,12 @@ struct Shared {
     std::atomic<int> trigger_l{0}, trigger_r{0};  // 0..1000, the farthest pulled
     std::atomic<int> mouse_dx{0}, mouse_dy{0};    // relative mouse motion not yet taken by the game thread, 1/256 px
     std::atomic<bool> mouse_right{false};         // the right mouse button held (the mouse turns the train's view then)
+    std::atomic<int> train_speed{0};              // Settings::train_speed (-1: a patched ROM, its own)
     std::atomic<int> train{7};                    // the Train controls settings (Settings::train)
     // Phantom Zelda (st_zelda.hpp): the release has her controls, the setting, the Zelda key held (the keyboard's or
     // the phone's), a controller's D-pad Up held (the key while she is there), and the keyboard key (for the hint).
     std::atomic<bool> zelda_ok{false};
+    std::atomic<bool> link_outfit_ok{false};
     std::atomic<bool> shop_ok{false};  // the shop selector's addresses (st_shop.hpp): the USA release's
     std::atomic<bool> rail_ok{false};   // the Rail Map's stations by button (st_rail_route.hpp): the USA release
     std::atomic<bool> menus_ok{false};  // the menu bars' (st_menus.hpp): the USA release's too
@@ -972,6 +1062,7 @@ struct Shared {
     // ...and Direct's own keys: left Shift (her shield), G (Call; with Shift: Stay); she is there, so the right mouse
     // button is hers.
     std::atomic<bool> zelda_shift{false}, zelda_call{false}, zelda_mouse{false};
+    std::atomic<bool> zelda_no_down{false};  // a controller's D-pad Down has another job: LT held calls her, as with no D-pad
     std::atomic<uint32_t> train_buttons{0};       // the train's actions held (VehicleButton bits; the main loop, by train_map)
     ntr::VehicleTouchLink vtouch;                 // the vehicle's touch zones: the main loop's fingers (touch_zones.hpp)
     std::atomic<int> train_hud_gear{0}, train_hud_target{0}, train_hud_queued{0};
@@ -1025,7 +1116,7 @@ struct Shared {
     std::atomic<bool> choice_select{true};  // the Choices with D-pad setting (choice_select.hpp)
     std::atomic<bool> free_cam{false};      // Settings::free_cam (st_freecam.hpp)
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
-    std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer
+    std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer, 2 Targets, 3 One button
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
     std::atomic<int> item_hold{0};  // the Item hold setting: 0 Hold, 1 Toggle (item_aim.hpp, ItemHold)
     std::atomic<bool> dizziness{true};  // the Dizziness setting
@@ -1052,13 +1143,14 @@ struct Shared {
     std::atomic<bool> single_peek{false};
     std::atomic<float> touch_bend{0.0f};  // how much the screen filter bends the frame shown (GlPresenter::screen_bend)
     std::atomic<bool> single_now{false};  // the frame was laid out as Single (the layout, or a boss fight's one camera)
+    std::atomic<bool> dual_boss_active{false};  // two displays: main display shows joined halves, second display shows touch
     std::atomic<int> auto_mode{int(ntr::AutoView::BigSmall)}, auto_main{1};
     std::atomic<bool> auto_swapped{false};
     ntr::AutoView auto_view() const {
         ntr::AutoView v;
         v.mode = ntr::AutoView::Mode(auto_mode.load());
         v.main = auto_main.load();
-        if (v.mode == ntr::AutoView::BigSmall && auto_swapped.load()) v.main = 1 - v.main;
+        if (v.mode == ntr::AutoView::BigSmall && auto_swapped.load() && !aim_active.load()) v.main = 1 - v.main;  // (an item aimed: the game stays big)
         return v;
     }
     std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ntr::to_ds)
@@ -1091,6 +1183,8 @@ struct Shared {
 #endif
     bool video_dirty = false;
     std::atomic<bool> gpu_failed{false};  // the GPU renderer could not start
+    uint64_t gpu_reset_at = 0;  // testing (gpu-reset.txt): the frame at which the graphics context is lost; 0: never
+    bool gpu_reset_hang = false;
     // A renderer that could not start at launch, for the main thread to note once and remember (renderer_choice.hpp):
     // 1 OpenGL (or Compute and then OpenGL) -> Software, 2 Compute -> OpenGL.
     std::atomic<int> fallback{0};
@@ -1119,6 +1213,12 @@ struct Shared {
 #endif
     // Developer debug: the overlay and its fixed lines (ROM, build), the speed, the pause and frame advance.
     std::atomic<bool> debug_overlay{false}, debug_hold{false}, debug_step{false};
+    std::atomic<ntr::boss_rush_host::BossRushHost*> boss_rush{nullptr};
+    std::atomic<ntr::boss_rush_ui::BossRushUi*> boss_rush_ui{nullptr};
+    std::atomic<bool> br_ui_blocks{false};
+    std::atomic<st::boss_rush::StBossStateAdapter*> boss_rush_adapter{nullptr};
+    std::mutex boss_rush_sandbox_mutex;
+    fs::path boss_rush_sandbox_file;
     std::atomic<int> debug_speed{0};
     std::string debug_about;  // (set before the game thread starts)
     std::mutex note_mutex;
@@ -1183,17 +1283,27 @@ bool SDLCALL watch_android_lifecycle(void* userdata, SDL_Event* event) {
 
 class Host final : public ntr::Host {
 public:
-    Host(Shared& s, SDL_Window* window, SDL_AudioStream* audio, std::vector<ScriptStep> script, uint64_t exit_after,
+    Host(Shared& s, SDL_Window* window, ntr::GameAudio& audio, std::vector<ScriptStep> script, uint64_t exit_after,
          bool unpaced)
         : s_(s), window_(window), audio_(audio), script_(std::move(script)), exit_after_(exit_after), unpaced_(unpaced) {}
 
-    void attach(ntr::Runtime* rt) { rt_ = rt; }
-    void set_clock(int start, int chosen) { clock_live_ = start != ntr::Runtime::kClockLeft, clock_chosen_ = chosen; }
+    void attach(ntr::Runtime* rt) {
+        rt_ = rt;
+        if (auto* ad = s_.boss_rush_adapter.load(std::memory_order_acquire)) {
+            ad->set_memory_callbacks(
+                [rt](uint32_t a) { return rt ? rt->peek32(a) : 0u; },
+                [rt](uint32_t a, uint32_t v) { return rt ? rt->poke32(a, v) : false; });
+        }
+    }
+    void set_clock(int start, const Settings& s) {
+        clock_live_ = start != ntr::Runtime::kClockLeft, clock_chosen_ = s.clock, clock_days_ = s.clock_days;
+        clock_moved_ = clock_live_ && (s.clock_moved || (s.clock >= 0 && s.clock_days > 0));
+    }
     // Continue: load the resume state as soon as the game runs. `resume`: write one when the app quits or goes to the
     // background (not in scripted test runs).
     void set_resume(bool continue_at_start, bool resume) { continue_ = continue_at_start, resume_ = resume; }
     void set_start_slot(int slot) { start_slot_ = slot; }  // (Migrate: that slot as soon as the game runs)
-    void set_gl(ntr::GlPresenter* gl) { gl_ = gl; }
+    void set_gl(ntr::GlPresenter* gl) { gl_ = gl, ntr::notice::hint_look() = ntr::notice::kRails; }  // (and its colours)
     ~Host() override {
         if (autosave_writer_.joinable()) autosave_writer_.join();  // (its files whole before the program ends)
     }
@@ -1204,9 +1314,9 @@ public:
         resume_pending_ = false;
         have_last_ = false;
         st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
-        prompt_chooser_.reset(), prompt_ = {};
+        prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
         shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-        direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+        direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = zelda_can_stay_ = false, zelda_call_wait_ = 0;
     }
 
     // Android, back from the background: the window has a new surface, and the presenter takes it (its old one is gone:
@@ -1218,13 +1328,33 @@ public:
         swap_due_ = false;  // (gone with the surface)
         ntr::second::release();
         gl_->release();
-        if (gl_->acquire()) return;
+        if (!gl_->acquire()) lose_gpu();  // (gone with the surface: rebuild_display)
+    }
+
+    // The graphics context is lost: Android resets it when the GPU hangs or the driver fails, and takes it in the
+    // background. The software renderer for the rest of this run, whatever the settings say (draw() sees gpu_lost_):
+    // the settings asked for again would bring OpenGL back. They are not changed: the next start tries it again.
+    void lose_gpu() {
+        if (!std::exchange(gpu_lost_, true)) {
+            std::fprintf(stderr, "video: Android renderer resources were lost; using software renderer for this run\n");
+            s_.say("Graphics reset: software renderer until the next start", 6000);
+        }
+        s_.gpu_failed = true;
+        rt_->set_video(ntr::VideoSettings{});
+    }
+
+    // Between two frames: a lost display is made again in a new context. Not before the runtime has the software
+    // renderer: the OpenGL one deletes its objects as it goes, and in the new context their names are the display's own.
+    void rebuild_display(const ntr::Frame& frame) {
+        if (!gpu_lost_ || frame.gl_texture || rt_->video().renderer != ntr::Renderer::Software) return lose_gpu();
+        swap_due_ = false;
+        showcase_uploaded_ = false;  // (the presenter's pictures went with its context)
+        ntr::second::release();
         std::string error;
         if (gl_->recover(error)) {
-            std::fprintf(stderr, "video: Android GL context recovered; using software renderer for this run\n");
-            rt_->set_video(ntr::VideoSettings{});
-            s_.gpu_failed = true;
-        } else {
+            rebuild_tries_ = 0;
+            std::fprintf(stderr, "video: Android GL context recovered (frame %llu)\n", (unsigned long long)frames_);
+        } else if (++rebuild_tries_ >= 120) {  // (some two seconds: the driver may still be starting again)
             std::fprintf(stderr, "video: could not recover Android GL context: %s\n", error.c_str());
             s_.quit = true;
         }
@@ -1253,6 +1383,9 @@ public:
             const uint64_t draw_start = SDL_GetTicksNS();
             swap_sum_ = 0;
             hand_over();
+            if (s_.gpu_reset_at && f >= s_.gpu_reset_at)  // (testing: gpu-reset.txt)
+                s_.gpu_reset_at = 0, gl_->lose_for_test(s_.gpu_reset_hang);
+            if (gl_->lost()) rebuild_display(frame);
             if (!panel_present(frame)) present(frame, frame_x(), true);  // (in the background the window may be gone)
             perf_.swap = swap_sum_;
             perf_.draw = std::max(0.0, double(SDL_GetTicksNS() - draw_start) / 1e6 - perf_.swap);
@@ -1279,6 +1412,7 @@ public:
                 if (st.sandbox) s_.sandbox_req = st.sandbox;
                 if (st.dev_state) s_.dev_state_req = st.dev_state;
                 if (st.autosave >= 0) script_autosave_ = st.autosave;
+                if (st.clock >= -1) clock_live_ = script_clock_ = true, choose_clock(st.clock, st.clock_days);
                 if (st.warp[0] >= 0) st::warp::go(st.warp[0], st.warp[1], st.warp[2]);
                 if (st.camera) script_cam_ = true, st::freecam::state().set_view(st.cam_yaw * 0.0174533f, st.cam_h);
                 if (st.wheel_mode >= 0) script_wheel_mode_ = st.wheel_mode, script_wheel_.reset();
@@ -1290,11 +1424,14 @@ public:
                 if (st.item_key >= 0) s_.item_equip_slot.store(st.item_key);
                 if (!st.shot.empty()) shot(st.shot);
                 if (!st.wshot.empty()) window_shot_ = st.wshot;
+                if (!st.ram.empty()) write_ram(st.ram);
                 if (st.go_to[0] >= 0) st::warp::go(st.go_to[0], st.go_to[1], st.go_to[2]);
                 if (st.map) s_.single_peek = !s_.single_peek.load();
                 if (st.save_slot) s_.state_save = st.save_slot;
                 if (st.lid) ntr::pulse_lid_close(int(std::min<uint64_t>(st.frames, 36000)));
                 if (st.load_slot) s_.state_load = st.load_slot;
+                if (st.audio_mode >= 0) ntr::pad::audio_mode = st.audio_mode;
+                if (st.music >= 0) ntr::pad::music = st.music;
             }
             if (f >= st.frame && f < st.frame + st.frames) {
                 held |= st.buttons, held_buttons |= st.buttons;
@@ -1400,8 +1537,38 @@ public:
         last_touch_mode_ = touch_mode, last_link_free_ = link_free;
         // (B or the map key went down: the log's line, below)
         const bool screen_b = (pressed & ntr::KeyB) != 0, screen_map = (pressed & ntr::KeyDown) && (held & ntr::KeySelect);
+        // Item aiming "One button" (one_button.hpp): L or R (the player's own buttons for them) is the item's alone: it
+        // readies it, aims it and, let go, uses it.
+        {
+            ntr::OneButton::In oi;
+            oi.on = pad_play && s_.pad_mode.load() != 2 && s_.aim_mode.load() == int(ntr::AimMode::OneButton);
+            if (oi.on) {
+                oi.free = link_free, oi.stop = last_cutscene_;
+                one_keys_.take(held, pressed, one_.busy(), oi.held, oi.pressed);
+                oi.touch = touching;
+                oi.b_held = held & ntr::KeyB, oi.b_pressed = pressed & ntr::KeyB;
+                oi.use = (!s_.rt_mapped.load() && vraw_.rt >= 0.5f) || (held & ntr::KeyA) || (live && s_.aim_mouse_valid.load() && s_.aim_mouse_l.load());
+                oi.toggle = s_.item_hold.load() == 1;
+                oi.busy = aim_.pen_down() || aim_.routing() || targets_.throwing();
+                oi.takes_back = targets_.takes_back(), oi.by_hand = targets_.by_hand();
+                const int eq = st::aim::equipped([this](uint32_t a) { return rt_->peek32(a); });
+                oi.path = st::aim::profile_of(eq) == ntr::AimProfile::Path;
+                // (not while Zelda has the stick or her path is being drawn: st::zelda::Out::steering)
+                const bool hers = zelda_out_.steering == 1 || zelda_out_.steering == 3;
+                if (!hers && !s_.flute_active.load()) oi.way = ntr::OneButton::way_of(st::aim::profile_of(eq), eq == st::aim::kBombs);
+            }
+            const bool was = one_.active();
+            const ntr::OneButton::Out oo = one_.step(oi);
+            if (oi.on) one_keys_.hide(oo.mine, one_.busy(), held, pressed);
+            else one_keys_.reset();
+            if (oo.ready) held |= ntr::KeyR, pressed |= was ? 0u : uint32_t(ntr::KeyR);
+            if (oo.eat_b) held &= ~ntr::KeyB, pressed &= ~ntr::KeyB;
+            // (nothing of the arrows walks him while he aims; A is a use button then)
+            if (one_.stands()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;
+        }
         // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again)
-        hold_.step(live && pad_play && s_.item_hold.load() == 1, link_free, ntr::KeyL | ntr::KeyR, held, pressed);
+        hold_.step(pad_play && s_.item_hold.load() == 1, link_free,
+                   one_.active() ? 0u : ntr::KeyL | ntr::KeyR, held, pressed);
         // The controller's pointer (pointer.hpp): a stylus, on any ROM and with or without Button actions. Up by
         // itself where Link cannot move (the game's screens, a conversation, the train), not in a cutscene (nothing
         // to touch); the right stick brings it up anywhere, a cutscene too (not on the train: there it is the
@@ -1439,9 +1606,16 @@ public:
             loaded[i] = rt_->peek32(st::addresses().overlay_manager + 4u * uint32_t(i));
         ntr::AimCtx actx = st::aim::context([this](uint32_t a) { return rt_->peek32(a); }, ready,
                                                   pad_play && link_free, loaded, st::actions::kOverlaySlots);
+        // (in the Pirate Hideout he turns with the bow and never walks: the heading of his walk stays where it was, so a tap
+        // goes the way he himself faces)
+        if (s_.aim_mode.load() == 3 && st::warp::current_course() == 59) {
+            float a = 0;
+            if (st::prompt::link_heading([this](uint32_t at) { return rt_->peek32(at); }, a)) actx.facing_x = std::sin(a), actx.facing_y = std::cos(a);
+        }
         actx.range_px = st::aim::reach(st::warp::current_course(), actx.item, actx.range_px);
+        if (lock_.on()) actx.lock = true, actx.lock_x = lock_.middle_x(), actx.lock_y = lock_.middle_y();  // (just off the picture too)
         s_.link_x = int(actx.anchor_x), s_.link_y = int(actx.anchor_y);
-        const bool aiming = item && mode != 2 && s_.aim_mode.load() == 0 && ntr::ItemAim::supports(actx.profile);
+        const bool aiming = item && mode != 2 && s_.aim_mode.load() != 1 && ntr::ItemAim::supports(actx.profile);
         // (The right stick that aimed rests until it is let go: it would turn the free camera as the item is put away.)
         if (item) aim_stick_rest_ = std::hypot(overlay_raw.rx, overlay_raw.ry) >= 0.3f;
         else if (std::hypot(overlay_raw.rx, overlay_raw.ry) < 0.3f) aim_stick_rest_ = false;
@@ -1455,15 +1629,31 @@ public:
         ntr::AimOut aim;
         if (aiming) {
             ntr::AimRaw ar;
-            ar.lx = vraw_.lx, ar.ly = vraw_.ly, ar.rx = vraw_.rx, ar.ry = vraw_.ry, ar.lt = s_.lt_mapped.load() ? 0.0f : vraw_.lt, ar.rt = s_.rt_mapped.load() ? 0.0f : vraw_.rt;
+            ar.lx = vraw_.lx, ar.ly = vraw_.ly, ar.rx = vraw_.rx, ar.ry = vraw_.ry, ar.lt = lock_held_ || s_.lt_mapped.load() ? 0.0f : vraw_.lt, ar.rt = s_.rt_mapped.load() ? 0.0f : vraw_.rt;
             ar.a_held = held & ntr::KeyA, ar.b_pressed = pressed & ntr::KeyB;
             if (live) {
                 ar.mouse_valid = s_.aim_mouse_valid.load();
                 ar.mouse_x = float(s_.aim_mouse_x.load()) / 16.0f, ar.mouse_y = float(s_.aim_mouse_y.load()) / 16.0f;
                 ar.mouse_left = s_.aim_mouse_l.load(), ar.mouse_right = s_.aim_mouse_r.load();
                 ar.kx = float(s_.aim_key_x.load()), ar.ky = float(s_.aim_key_y.load());
+            } else {
+                for (const ScriptStep& st : script_) {
+                    if (f < st.frame || f >= st.frame + st.frames) continue;
+                    if (st.aim_mouse) ar.mouse_valid = true, ar.mouse_x = st.aim_x, ar.mouse_y = st.aim_y, ar.mouse_left = st.aim_buttons & 1, ar.mouse_right = st.aim_buttons & 2;
+                    if (st.aim_keys) ar.kx = st.aim_x, ar.ky = st.aim_y;
+                }
             }
+            const bool threw = targets_.throwing();
+            if (one_.drop()) aim_.reset(), targets_.reset();
+            targets_.set_one_button(one_.active());
+            if (one_.active()) one_.shape(ar), actx.stand = one_.stands();
+            actx.blowing = blow || blow_sample, actx.camera_turned = st::camera_turned();
+            if (ntr::aims_at_targets(s_.aim_mode.load())) aim_targeted_ = aim_at_target(actx, ar, touching);
+            else targets_.reset(), aim_targeted_ = false;
+            // (Item ready: Toggle - a boomerang thrown at its targets is out of his hands: the next press readies it again)
+            if (threw && !targets_.throwing()) hold_.let_go();
             aim = aim_.step(actx, ar, aim_tuning());
+            if (aim_targeted_ && !targets_.throwing()) aim.hud.shown = false;  // (its own marks instead)
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
                 const int mx = int(std::floor(ar.mouse_x)), my = int(std::floor(ar.mouse_y));
@@ -1474,7 +1664,7 @@ public:
                 else if (!aim_touched_) {
                     int x = aim.touch.x, y = aim.touch.y;
                     if (on != mx) x = std::clamp(on, 0, 255), y = std::clamp(my, 0, 191);
-                    else ntr::clear_of_moved_hud(x, y, s_.hud.data(), s_.hud_count);
+                    else ntr::clear_of_moved_buttons(x, y, s_.hud.data(), s_.hud_count);
                     aim_shift_x_ = x - aim.touch.x, aim_shift_y_ = y - aim.touch.y;
                 }
                 aim_touched_ = aim.touch.on;
@@ -1494,16 +1684,21 @@ public:
             // (Only a supported profile counts as a change: the adapter reads the equipped item from
             // the game every frame, and a flicker of that read to no item must not reset either.)
             const bool put_away = !pad_play || !(ready & (ntr::KeyL | ntr::KeyR)) || mode == 2 ||
-                                  s_.aim_mode.load() != 0;
+                                  s_.aim_mode.load() == 1;
             const bool changed = actx.item_out && ntr::ItemAim::supports(actx.profile) &&
                                  actx.profile != aim_.profile();
             if (put_away || changed) aim_.reset(), aim_dip_ = 0;
             else if (aim_dip_ > 0) aim_dip_--;  // (a gap inside the window ages: the pen's hold runs out)
         }
-        if (aim_.by_keys()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;  // (they aim: they do not walk Link)
+        if (aim_.by_keys() || targets_.by_keys()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;  // (they aim: they do not walk Link)
+        if (!aiming && aim_.profile() == ntr::AimProfile::None) targets_.reset();
+        if (!aiming) aim_targeted_ = false;
         aim_hud_ = aim.hud, aim_active_ = aiming;
         ntr::set_no_letterbox(one_cam_up_ || single_far_);  // (the one camera fills the window: no cutscene bars, its two screens have one each)
         s_.aim_active = aiming;
+        // (An item taken out closes Single's big map: it would hide what is aimed at. The map's key opens it again.)
+        if (item && !item_out_was_) s_.single_peek = false;
+        item_out_was_ = item;
         if (item && !pointer_.shown())
             if (int lx = 0, ly = 0; st::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
         // The screen (st_actions.hpp, screen_of): on the train B touches nothing (the corner is "Route" there); on
@@ -1537,13 +1732,18 @@ public:
         bool wordless = false;                   // (PlayerDemo 3 with no words up)
         if (!link_free) {
             bool text = false, message = false;
-            int wide = 0;
+            int wide = 0, names = 0;  // (names: of those, a boss's name as he comes in, nothing to tap)
             for (int layer = 0; layer < 2; layer++) {
                 std::vector<st::TextBox> shown;
                 st::text_boxes(layer, shown);
                 for (const st::TextBox& b : shown) {
                     if (train && layer == 1 && st::menus::place_banner(b.x0, b.y0, b.x1, b.y1)) continue;  // (the train is driven under it)
                     text = true, wide += layer == 1 && b.x1 - b.x0 >= 160.0f;
+                    const bool name = layer == 1 && st::menus::name_plate(b.x0, b.y0, b.x1, b.y1);
+                    names += name;
+                    if (layer == 1 && b.x1 - b.x0 >= 160.0f && !last_wide_ && st::pad_debug())
+                        std::fprintf(stderr, "pad: wide box (%.0f,%.0f)-(%.0f,%.0f)%s (frame %llu)\n", b.x0, b.y0, b.x1, b.y1,
+                                     name ? ", a name" : "", (unsigned long long)f);
                 }
             }
             message = wide > 0, plates = game_over && wide >= 2;
@@ -1552,9 +1752,11 @@ public:
             talking = (state == kDemo3 || state == kDemo4) && !map_open();
             // (the Collection's letters are text boxes too)
             dialogue = text && (talking || (train && message)) && !map_open() && !st::menus::ui_back_arrow(touch_mode) && !game_over;
-            message_box = message && !map_open();
+            message_box = wide > names && !map_open();
+            last_wide_ = message;
             wordless = state == kDemo3 && !text && !train && !map_open();
         }
+        if (link_free) last_wide_ = false;
         listen_frames_ = wordless ? listen_frames_ + 1 : 0;
         if (dialogue != last_dialogue_ && st::pad_debug())
             std::fprintf(stderr, "pad: dialogue %s (frame %llu)\n", dialogue ? "on" : "off", (unsigned long long)f);
@@ -1572,6 +1774,7 @@ public:
         const bool game_bar = bar.panel != nullptr;
         const bool left_handed = st::left_handed([this](uint32_t a) { return rt_->peek32(a); });
         s_.left_handed = left_handed;
+        ntr::pad::ship_left.store(left_handed);  // (the phone's minimap keeps off the train's button in the corner: DsPad)
         if (const auto did = bar_press_.step(seq_, bar); did != st::menus::BarPress::Did::Nothing) {
             using Did = st::menus::BarPress::Did;
             std::fprintf(stderr, "showcase: %s (frame %llu)\n", did == Did::Tapped ? "the Menu bar's button tapped"
@@ -1628,9 +1831,13 @@ public:
             if (zi.on) {
                 std::vector<ntr::ObjRect> objs;
                 uint32_t oseq = 0;
-                st::touch_objs(1, objs, oseq);
+                const bool two_halves = st::zelda::steer().still = st::touch_objs_3d(objs);  // (two-screen 3D: the last battle, Byrne's)
+                if (!two_halves) st::touch_objs(1, objs, oseq);
                 zi.icons = st::zelda::find_icons(objs);
                 zi.cam.ok = st::prompt::camera().get(peek, zi.cam.m);  // (the action prompt's camera: st_prompt.hpp)
+                float hx = 0, hy = 0, hz = 0;
+                if (two_halves && st::zelda::her_world(mem, hx, hy, hz)) zi.cam = zelda_half_.pick(zi.cam, hx, hy, hz);
+                else zelda_half_.reset();
             }
             // (the way the player steers: the analog stick, else the arrow keys or the phone's D-pad)
             float sx = live && s_.stick_on.load() ? float(s_.stick_x.load()) / 1000.0f : 0.0f;
@@ -1647,13 +1854,38 @@ public:
             zi.touching = live && s_.touching.load();
             int lx = 0, ly = 0;
             zi.link_screen = st::link_on_screen(lx, ly), zi.link_x = float(lx), zi.link_y = float(ly);
+            // Call and stay, each on its own: LT held and the D-pad, or G (what a press of G is, its Shift says as it goes down).
+            // The key held alone calls her only where the D-pad cannot: D-pad Up is the key itself, or Down has another job.
+            {
+                const bool g = live ? s_.zelda_call.load() : script_call_;
+                if (g && !last_zelda_g_) zelda_g_stays_ = live ? s_.zelda_shift.load() : script_shift_;
+                last_zelda_g_ = g;
+                const uint32_t with_key = zi.key && !(held & ntr::KeySelect) ? pad_dpad : 0;
+                zi.call = !flute_active && ((g && !zelda_g_stays_) || (with_key & ntr::KeyDown));
+                zi.stay = !flute_active && ((g && zelda_g_stays_) || (lt && (with_key & ntr::KeyUp)));
+                zi.hold_calls = lt ? live && s_.zelda_no_down.load() : zelda_up && !s_.zelda_key.load();
+            }
             if (s_.zelda_move.load() == 2)
                 zelda_direct(mem, zi, {live, lt, zi.on && !item && !map_open() && !question_ && !choice_.active && !menu_.active &&
                                                  !shop_.active && !overlay_input,
                                        !train && !flute_active, cutscene, dialogue || talking || covered || question_},
                              held, pressed, pad_dpad);
-            else
+            else {
                 direct_reset(), zelda_out_ = zelda_.frame(mem, zi, seq_);
+                if (zelda_out_.stay) st::zelda::PhantomAdapter::order_stay(mem);
+                // (asked for until she takes it, as Direct does; any order of the player's ends it)
+                if (zelda_out_.call) zelda_call_wait_ = st::zelda::PhantomAdapter::kWant;
+                else if (!zelda_out_.active || zelda_out_.stay || zelda_out_.steering == 1 || zelda_out_.steering == 3) zelda_call_wait_ = 0;
+                if (zelda_call_wait_ > 0 && st::zelda::PhantomAdapter::order_call(mem, zelda_out_.call)) zelda_call_wait_ = 0;
+                else if (zelda_call_wait_ > 0) zelda_call_wait_--;
+                // (the D-pad with her key held is hers, until it is let go: no menu opens, and nobody walks by it)
+                zelda_dpad_ = (zelda_dpad_ | (zi.key && zelda_out_.active && !(held & ntr::KeySelect) ? pad_dpad : 0u)) & pad_dpad;
+                if (zelda_dpad_ & ntr::KeyUp) pad_up_down = false;
+                held &= ~zelda_dpad_, pressed &= ~zelda_dpad_, pad_dpad &= ~zelda_dpad_;
+            }
+            zelda_can_stay_ = zi.on && !item && !flute_active && st::zelda::PhantomAdapter::can_stay(mem);
+            st::zelda::settle(st::zelda::steer());
+            st::freecam::set_shift(st::zelda::steer().view_x, st::zelda::steer().view_z);
             zelda_here_ = zelda_out_.active;
             zelda_stands = zelda_out_.link_stands;
             if (zelda_out_.toast) s_.say(zelda_out_.toast);
@@ -1680,7 +1912,8 @@ public:
         {
             std::vector<ntr::ObjRect> objs;
             uint32_t skip_seq = 0;
-            if (cutscene) st::touch_objs(1, objs, skip_seq);
+            if (cutscene)
+                objs = ntr::skip_objs([&](int layer, std::vector<ntr::ObjRect>& o) { st::touch_objs(layer, o, skip_seq); });
             skip = scene_skip_.step(cutscene, objs, held, pressed);
             held &= ~skip.keys, pressed &= ~skip.keys;
         }
@@ -1745,7 +1978,8 @@ public:
             // (erasing a file, or copying over one, starts on "No")
             const bool last_first = !answers.empty() && st::dialogue::may_lose_a_file() &&
                                     st::game_mode_file_select([this](uint32_t a) { return rt_->peek32(a); });
-            choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr, last_first);
+            choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr, last_first,
+                                        !pointer_.shown());
             held &= ~choice_.keys, pressed &= ~choice_.keys;
             // The shop's selector (shop_select.hpp, st_shop.hpp).
             shop_ = shop_sel_.step(choice_.active ? std::vector<ntr::ShopWare>{} : wares, held, pressed, stick_x, stick_y);
@@ -1801,12 +2035,80 @@ public:
                              bo.x, bo.y, (unsigned long long)f);
             last_block_ = bo.active;
         }
+        // A two-ringed door's ring (st_door.hpp): while Link holds one, B or A, or the stick held away from it, lets go by a tap on
+        // the floor behind him, the DS's only way. Not while Zelda is steered: those are hers then.
+        {
+            const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+            st::door::Hold::In di;
+            st::prompt::Ring at;
+            std::vector<ntr::ObjRect> objs;
+            std::vector<st::door::Box> avoid;
+            di.held = buttons_on && link_free && !cutscene && !train && st::prompt::held_ring(peek, at);
+            if (di.held) {
+                di.link = !zelda_stands && !zelda_up && !(live && s_.zelda_key.load()) && !script_zelda_ && !dialogue && !talking && !item &&
+                          !aiming && !flute_active && !choice_.active && !shop_.active && !pointer_.shown() && !question_ && !overlay_input;
+                int lx = 0, ly = 0;
+                di.place = st::link_on_screen(lx, ly) && st::link_facing(di.fx, di.fy), di.lx = float(lx), di.ly = float(ly);
+                di.sx = live && s_.stick_on.load() ? float(s_.stick_x.load()) / 1000.0f : 0.0f;
+                di.sy = live && s_.stick_on.load() ? float(s_.stick_y.load()) / 1000.0f : 0.0f;
+                if (std::hypot(di.sx, di.sy) <= 0.3f) {
+                    di.sx = float(((held & ntr::KeyRight) ? 1 : 0) - ((held & ntr::KeyLeft) ? 1 : 0));
+                    di.sy = float(((held & ntr::KeyDown) ? 1 : 0) - ((held & ntr::KeyUp) ? 1 : 0));
+                }
+                di.a = (pressed & ntr::KeyA) != 0, di.b = (pressed & ntr::KeyB) != 0, di.busy = seq_busy;
+                uint32_t oseq = 0;
+                st::touch_objs(1, objs, oseq);
+                if (st::prompt::Matrices cam; st::prompt::aim_camera().get(peek, cam) || st::prompt::camera().get(peek, cam)) {
+                    // (the way to the door: to the ring. Link's own heading follows the stick, though he stays as he is)
+                    float x0, y0, x1, y1;
+                    if (st::prompt::project(cam, at.lx, at.ly, at.lz, x0, y0) && st::prompt::project(cam, at.x, at.ly, at.z, x1, y1))
+                        if (const float d = std::hypot(x1 - x0, y1 - y0); d > 1) di.fx = (x1 - x0) / d, di.fy = (y1 - y0) / d;
+                    const auto keep_off = [&](float x, float y, float z, float high, float half) {
+                        float bx, by, tx, ty;
+                        if (st::prompt::project(cam, x, y, z, bx, by) && st::prompt::project(cam, x, y + high, z, tx, ty))
+                            avoid.push_back({bx - half, std::min(ty, by) - 4, bx + half, std::max(ty, by) + 14});
+                    };
+                    const auto q = [&](uint32_t a) { return float(int32_t(peek(a))) / 4096.0f; };
+                    if (const uint32_t z = peek(st::zelda::kLand + 0x328); s_.zelda_ok.load() && in_ram(z))
+                        keep_off(q(z), q(z + 4), q(z + 8), 2.4f, 18.0f);
+                    st::prompt::Here here;
+                    std::vector<st::prompt::Foe> foes;
+                    if (st::prompt::foes(peek, st::prompt::release(), here, foes))
+                        for (const st::prompt::Foe& e : foes) keep_off(e.x, e.y, e.z, 1.5f, 16.0f);
+                }
+                di.objs = &objs, di.avoid = &avoid;
+            }
+            const st::door::Hold::Out ring = ring_.frame(di);
+            ring_hint_ = ring.hint, ring_x_ = di.lx, ring_y_ = di.ly;
+            if (ring.active) held &= ~(ntr::KeyA | ntr::KeyB), pressed &= ~(ntr::KeyA | ntr::KeyB);
+            if (ring.touch) {
+                seq_.tap(int(std::lround(ring.x)), int(std::lround(ring.y)), st::door::Hold::kTap);
+                if (st::pad_debug())
+                    std::fprintf(stderr, "pad: door ring let go: tap %.0f,%.0f (frame %llu)\n", ring.x, ring.y, (unsigned long long)f);
+            }
+        }
+        // Lock-on (st_lock.hpp): a controller's LT, pulled with no item out (then it is the item's quick action), on foot with
+        // Button actions, and with Zelda not there (then it is her key). It stays while he takes an item out, and aims it.
+        {
+            const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+            const bool able = s_.lock_on.load() && pad_play && !zelda_here_ && !dialogue && !talking && !cutscene && !train &&
+                              !flute_active && !overlay_input && st::ui_mode(peek) == 1 && !st::warp::joined_minigame(st::warp::current_course());
+            lock_held_ = lock_lt_.step(script_lt_ ? 1.0f : vraw_.lt, able && link_free && !item);
+            st::prompt::Matrices cam;
+            // (with an item out Link's walk rests, and its camera with it: the aiming's own then)
+            const bool have_cam = (lock_held_ || lock_.on()) && (st::prompt::camera().get(peek, cam) || st::prompt::aim_camera().get(peek, cam));
+            const uint32_t was = lock_.actor();
+            lock_.frame(peek, st::prompt::release(), have_cam ? &cam : nullptr, {lock_held_, able, float(bot_extra), item}, f);
+            if (lock_.actor() != was && st::pad_debug()) std::fprintf(stderr, "pad: lock %08x (frame %llu)\n", lock_.actor(), (unsigned long long)f);
+            const st::Locked to{lock_.angle(), lock_.distance(), !item};
+            st::set_lock(lock_.on() ? &to : nullptr);
+        }
         // The action prompt (st_prompt.hpp): with the setting on, where Link is the player's - not in a conversation,
         // a cutscene, on the train, aiming an item, or with a selector up - the label above what he would act on.
         {
             st::prompt::Shown shown;
             if (s_.action_prompt.load() && link_free && !cutscene && !train && !dialogue && !talking && !aiming &&
-                !choice_.active && !shop_.active && !last_block_) {
+                !choice_.active && !shop_.active && !last_block_ && !ring_hint_) {
                 const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
                 if (st::prompt::Matrices cam; st::prompt::camera().get(peek, cam))
                     shown = prompt_chooser_.frame(peek, st::prompt::release(), cam,
@@ -1848,6 +2150,10 @@ public:
             st::freecam::state().frame(enabled, on, free_cam_steer, vraw_.rx, vraw_.ry, 0, dialogue || cutscene,
                                        st::freecam::limits_for(st::warp::course_name(st::warp::current_course()),
                                                                st::warp::current_map()));
+            // (3D between the game's pictures: a quick turn by the player is no camera cut)
+            const ntr::freecam::FreeCam& turned = st::freecam::state();
+            if (turned.yaw() != cam_yaw_was_ || turned.height() != cam_height_was_) rt_->camera_by_hand();
+            cam_yaw_was_ = turned.yaw(), cam_height_was_ = turned.height();
         }
         bool menu_bar = false;       // (a bar is open that the selector may play)
         {
@@ -1855,7 +2161,7 @@ public:
             // (Zelda's icons; the train lever's side; a block's arrows)
             const bool debug = st::pad_debug();
             const bool fb_on = ntr::pad::flute_buttons.load() && s_.flute_buttons_ok.load();
-            st::set_touch_objs((look && debug) || s_.zelda_ok.load() || train_on || (buttons_on && link_free) || cutscene || st::menus::ui_shop_page(touch_mode) || (single_hints_ && s_.single_now.load()) || (fb_on && flute_active));
+            st::set_touch_objs((look && debug) || s_.zelda_ok.load() || train_on || (buttons_on && link_free) || cutscene || st::menus::ui_shop_page(touch_mode) || (single_hints_ && s_.single_now.load()) || one_cam_up_ || (fb_on && flute_active));
             const bool lr_ready = link_free && !train && (held & (ntr::KeyL | ntr::KeyR));
             const bool can = look && (link_free || game_bar) && !cutscene && !dialogue && !item && !lr_ready && !aiming &&
                              !seq_busy && !shop_.active && !flute_active;
@@ -1972,6 +2278,7 @@ public:
                                                          st::menus::ui_back_arrow(touch_mode) || train_map,  // (the Rail Map while driving: 3)
                                                          st::menus::ui_collection(touch_mode) || plates);
         pin.needed = want.needed, pin.can_summon = want.can_summon && (!door || msig.main_menu), pin.back_only = want.back_only;
+        pin.unseen = st::game_mode_title(mode_peek);  // (not over the opening film: A there is its tap with no pointer drawn)
         // (Link's stick puts a pointer brought up on demand away)
         pin.walks = link_free && !cutscene && !train && !flute_active && !block_.active();
         if (st::menus::ui_shop_page(touch_mode)) {
@@ -2104,6 +2411,7 @@ public:
         }
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
+        st::set_train_speed(s_.train_speed.load());
         s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
         if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
         if (choice_.touch && !touching) touching = true, tx = choice_.x, ty = choice_.y;  // (DS pixels already)
@@ -2147,6 +2455,7 @@ public:
         // (a rabbit's field: no train controls there, a touch anywhere throws the net - the direction keys and A too)
         const bool rabbit = train_driving && st::ui_mode([this](uint32_t a) { return rt_->peek32(a); }) == st::menus::kUiRabbit;
         s_.rabbit_field = rabbit;
+        if (!rabbit) net_hint_ = false;
         if (train_driving) {
             train_gone_ = 0;
             vraw_.buttons |= train_buttons;
@@ -2216,8 +2525,10 @@ public:
                     train_.options().left_handed = left;
                 }
                 // (the names beside the controls go with them; a frame or two without its sprites is nothing)
-                if (st::train::lever_shown(objs, train_.options().left_handed)) train_lever_frames_ = 8;
+                if (rabbit) train_lever_frames_ = 0;
+                else if (st::train::lever_shown(objs, train_.options().left_handed)) train_lever_frames_ = 4;
                 else if (train_lever_frames_ > 0) train_lever_frames_--;
+                net_hint_ = rabbit && st::train::rabbit_clock_shown(objs);
             }
             ntr::TouchPoint look;
             train_.step(in, rb, seq_, look);
@@ -2336,6 +2647,11 @@ public:
         }
         // (developer: where Link is, for the debug overlay; dev_menu.hpp)
         ntr::game::dev_tools()->frame([this](uint32_t a) { return rt_->peek32(a); });
+        if (auto* br = s_.boss_rush.load(std::memory_order_relaxed); br && br->is_active()) {
+            br->set_host_paused(s_.debug_hold.load() || ntr::pad::menu_hold.load() ||
+                                s_.br_ui_blocks.load(std::memory_order_relaxed));
+            br->tick_frame();
+        }
         if (!s_.dizziness.load())
             st::no_dizziness([this](uint32_t a) { return rt_->peek32(a); }, [this](uint32_t a, uint32_t v) { return rt_->poke32(a, v); });
         if (blow != last_blow_ && st::pad_debug()) std::fprintf(stderr, "pad: blow %s\n", blow ? "on" : "off");
@@ -2675,7 +2991,8 @@ public:
         wheel_input_.begin(last | kWalk);
         std::fprintf(stderr, "quick wheel: open, %d (frame %llu)\n", count, (unsigned long long)frames_);
         const auto busy = [this] {
-            return s_.quit.load() || s_.paused.load() || s_.restart.load() || s_.state_save.load() || s_.state_load.load();
+            return s_.quit.load() || s_.paused.load() || s_.restart.load() || s_.state_save.load() || s_.state_load.load() ||
+                   (gl_ && gl_->lost());  // (made again between two frames of the game)
         };
         const uint64_t began = SDL_GetTicks();
         ntr::QuickWheelOut out;
@@ -2762,7 +3079,8 @@ public:
         constexpr uint32_t kDirs = ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight;
         uint32_t opener = kDirs;
         const auto busy = [this] {
-            return s_.quit.load() || s_.paused.load() || s_.restart.load() || s_.state_save.load() || s_.state_load.load();
+            return s_.quit.load() || s_.paused.load() || s_.restart.load() || s_.state_save.load() || s_.state_load.load() ||
+                   (gl_ && gl_->lost());  // (made again between two frames of the game)
         };
         std::fprintf(stderr, "showcase: open on %s%s\n", sc::tab_name(tab), showcase_from_bar_ ? " (the Menu bar)" : "");
         int potion_slot = -1;  // (DrinkPotion: which)
@@ -2877,9 +3195,15 @@ public:
         showcase_from_bar_ = false;
     }
 
+    // No sound while the game runs at another speed than its own.
+    bool sound_off() const {
+        return unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() != 0;
+    }
     void on_audio(const int16_t* samples, size_t frames) override {
-        if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() != 0) return;
-        ntr::sound_queue::put(audio_, samples, frames);
+        if (!sound_off()) audio_.classic(samples, frames);
+    }
+    void on_audio_enhanced(const float* samples, size_t frames, int rate, int channels) override {
+        if (!sound_off()) audio_.enhanced(samples, frames, rate, channels);
     }
 
     // The answers the game shows on the touch screen now (Yes first), and whether a message box is up.
@@ -2988,15 +3312,17 @@ public:
         if (ok) autosave_.restart();
         if (ok) {
             st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset(), door_.reset();
-            prompt_chooser_.reset(), prompt_ = {};
+            prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-            direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+            direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = zelda_can_stay_ = false, zelda_call_wait_ = 0;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
             train_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel();
             cannon_shown_ = false, s_.cannon_active = false;
             on_train_ = train_readback_ = train_switch_known_ = false, train_gone_ = 0;
             if (!load_hd_text_.empty()) st::hd_text_restore(load_hd_text_);
         }
+        // (the state's own time is that of when it was taken; with Real, and days never chosen, it is left at that)
+        if (ok && clock_live_ && (clock_chosen_ >= 0 || clock_moved_)) set_game_clock();
         load_hd_text_.clear();
         std::string why = error;
 #ifdef ST_PC_SETUP
@@ -3033,7 +3359,7 @@ private:
         if (!direct_on_) return;
         phantom_.reset(), phantom_game_.reset(), phantom_out_ = {}, st::zelda::steer() = {}, zelda_.reset();
         st::hide_zelda_icons(false);
-        direct_on_ = false, direct_drop_ = direct_dpad_ = 0, direct_health_ = direct_state_ = -1;
+        direct_on_ = direct_call_ = false, direct_drop_ = direct_dpad_ = 0, direct_health_ = direct_state_ = -1;
         s_.zelda_mouse = false;
     }
     void zelda_direct(const st::zelda::Mem& mem, const st::zelda::In& zi, const DirectNow& now, uint32_t& held, uint32_t& pressed,
@@ -3053,11 +3379,11 @@ private:
 
         ntr::remaster::PhantomInput in;
         in.lx = zi.sx, in.ly = zi.sy, in.rx = now.live ? vraw_.rx : script_rx_, in.ry = now.live ? vraw_.ry : script_ry_;
-        const bool shift = now.live ? s_.zelda_shift.load() : script_shift_, g = now.live ? s_.zelda_call.load() : script_call_;
+        const bool shift = now.live ? s_.zelda_shift.load() : script_shift_;
         in.swap = zi.key, in.swap_is_shield = now.lt || ntr::pad::zelda_key.load(), in.shield = shift;  // (held LT, or the phone's ZELDA button)
         in.attack = zi.slash, in.action = zi.action, in.eyes = (held & ntr::KeyY) != 0;
-        in.call = (g && !shift) || (zi.key && (pad_dpad & ntr::KeyDown));
-        in.stay = (g && shift) || (zi.key && now.lt && (pad_dpad & ntr::KeyUp));
+        direct_call_ = (zi.icons.call && !zi.icons.on_her) || st::hidden_call();
+        in.call = zi.call, in.stay = zi.stay, in.hold_call = zi.hold_calls && direct_call_;
         in.go = zi.key && (pad_dpad & ntr::KeyRight);
         if (now.live && s_.aim_mouse_valid.load()) {
             in.mouse = true, in.right_button = s_.aim_mouse_r.load();
@@ -3100,7 +3426,7 @@ private:
         direct_state_ = int(o.state);
     }
     // ...and what it shows: who has the stick and her Phantom's kind, and the thing A, a send or the path would use.
-    void draw_direct(const ntr::Rect& bottom, int extra, const std::string& key, const ntr::HudMove* moves, int count) {
+    void draw_direct(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
         using Kind = ntr::remaster::PhantomTargetKind;
         using ntr::remaster::PhantomState;
         const auto& o = phantom_out_;
@@ -3129,36 +3455,57 @@ private:
             }
         }
         const bool hers = o.state != PhantomState::LinkActive;
-        const std::string who = hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
+        const std::string who = hers && o.form == ntr::remaster::PhantomForm::Herself ? std::string("Zelda")
+                                : hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
+        const std::string& key = keys.zelda;
+        const bool call = !hers && direct_call_ && !keys.call_word.empty();  // (she is away: how to call her)
+        const bool stay = !call && !keys.stay_word.empty() && st::zelda::stay_hint_shows(zelda_out_, direct_call_, zelda_can_stay_);
         // Where the DS's icons were, or beside them: at the picture's edge, as they are in widescreen. While they slide in
         // or out, beside their last place.
-        if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 180, who, false, key, &who_badge_);
+        if (s_.single_now.load() && !s_.touch_only.load()) {
+            if (call) draw_label(bottom, extra, left + 6, 166, keys.call_word, false, keys.call, &call_badge_);
+            if (stay) draw_label(bottom, extra, left + 6, 166, keys.stay_word, false, keys.stay, &stay_badge_);
+            return draw_label(bottom, extra, left + 6, 180, who, false, key, &who_badge_);
+        }
         if (zelda_out_.icons.view) {
             direct_icon_ = zelda_out_.icons.view_box;
             const int cx = int(direct_icon_.cx());
             direct_icon_dx_ = ntr::move_hud_x(cx, int(direct_icon_.cy()), moves, count) - cx;
         }
+        if (const auto& i = zelda_out_.icons; call && i.call)
+            draw_label(bottom, extra, i.call_box.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), i.call_box.cy(), keys.call_word, false,
+                       keys.call, &call_badge_);
+        if (stay)
+            draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy() - st::zelda::kStayAbove,
+                       keys.stay_word, false, keys.stay, &stay_badge_);
         draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy(), who, false, key, &who_badge_);
     }
-    void draw_zelda(const ntr::Rect& bottom, int extra, const std::string& key, const ntr::HudMove* moves, int count) {
-        if (direct_on_) return draw_direct(bottom, extra, key, moves, count);
+    void draw_zelda(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
+        if (direct_on_) return draw_direct(bottom, extra, keys, moves, count);
         const st::zelda::Out& z = zelda_out_;
         if (!z.active) return;
         if (z.marker && z.verb) draw_label(bottom, extra, z.mx, z.my, z.verb, true);
+        // (beside the icons where widescreen has them, as draw_direct)
+        const auto beside = [&](const st::zelda::Box& b) {
+            return b.x1 + 2 + float(std::max(ntr::move_hud_x(int(b.cx()), int(b.cy()), moves, count) - int(b.cx()), -extra));
+        };
+        // (on a phone only a controller's: without one the game's Call is tapped)
+        if (z.icons.call && !z.viewed && (z.steering == 0 || z.steering == 2) && !keys.call_word.empty())
+            draw_label(bottom, extra, beside(z.icons.call_box), z.icons.call_box.cy(), keys.call_word, false, keys.call, &call_badge_);
+        if (z.icons.view && !keys.stay_word.empty() && st::zelda::stay_hint_shows(z, z.icons.call, zelda_can_stay_))
+            draw_label(bottom, extra, beside(z.icons.view_box), z.icons.view_box.cy() - st::zelda::kStayAbove, keys.stay_word, false,
+                       keys.stay, &stay_badge_);
 #ifndef __ANDROID__
+        const std::string& key = keys.zelda;
         if (key.empty()) return;
         const char* what = z.steering == 0 ? "Zelda"
                          : z.steering == 1 ? "Link"
-                         : z.steering == 2 ? "+ steer: her path"
-                         : z.steering == 3 ? "let go: she walks"
+                         : z.steering == 2 ? ntr::tr_c("+ steer: her path", "+ mover: su ruta")
+                         : z.steering == 3 ? ntr::tr_c("let go: she walks", "suelta: camina")
                                            : nullptr;
         if (what && z.icons.view)
-            draw_label(bottom, extra, z.icons.view_box.x1 + 2, z.icons.view_box.cy(), what, false, key, &who_badge_);
-        if (z.icons.call && !z.viewed && (z.steering == 0 || z.steering == 2))
-            draw_label(bottom, extra, z.icons.call_box.x1 + 2, z.icons.call_box.cy(), "hold: call", false, key, &call_badge_);
-#else
-        (void)key;  // (the phone's ZELDA button says it on itself)
-#endif
+            draw_label(bottom, extra, beside(z.icons.view_box), z.icons.view_box.cy(), what, false, key, &who_badge_);
+#endif  // (the phone's ZELDA button says it on itself)
     }
 
     void draw_pointer(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys,
@@ -3173,27 +3520,32 @@ private:
                                     ntr::prompt::label_key(s_.pad_play.load(), keys.act), ntr::prompt::verb_name(p.verb),
                                     s_.prompt_style.load(), s_.menu_pictures.bubble, prompt_bubble_);
         };
+        if (lock_.shown()) {  // (locked on: its mark)
+            float x = lock_.middle_x(), y = lock_.middle_y(), tx = lock_.top_x(), ty = lock_.top_y();
+            ntr::unbend_ds(bottom, extra, gl_->screen_bend(), x, y);
+            ntr::unbend_ds(bottom, extra, gl_->screen_bend(), tx, ty);
+            ntr::draw_lock_mark(*gl_, bottom, extra, x, y, tx, ty, 0.5f + 0.5f * std::sin(float(frames_ % 60) * 0.10472f));
+        }
         if (!draw_marks(bottom, extra, keys, moves, count)) label();
     }
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
     bool draw_marks(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
-        draw_zelda(bottom, extra, keys.zelda, moves, count);  // (its boxes are not bent: only moved, draw_label)
+        if (ring_hint_ && !keys.back.empty())
+            draw_label(bottom, extra, ring_x_, std::min(180.0f, ring_y_ + 26.0f), "Let go", true, keys.back, &ring_badge_);  // (at his feet: the minimap's hints are above him in 4:3)
+        draw_zelda(bottom, extra, keys, moves, count);  // (its boxes are not bent: only moved, draw_label)
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
         ntr::ChoiceBox b;
-        const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
+        const bool lit = (choice_.active && choice_sel_.highlighted_bubble(b)) || (menu_.active && menu_sel_.highlighted(b));
         if (lit) {
-            ntr::HighlightRect rects[ntr::kHighlightRects];
-            const int n = ntr::choice_highlight(b, bottom, extra, rects, moves, count);
-            draw_choice(rects, n);
+            draw_choice(ntr::choice_place(b, bottom, extra, moves, count), bottom);
             return true;
         }
         if (ntr::ChoiceBox w; shop_.active && shop_sel_.highlighted(w)) {
-            ntr::HighlightRect rects[ntr::kHighlightRects];
             const bool flat = shop_sel_.highlighted_flat();
-            const int n = ntr::choice_highlight(w, bottom, extra, rects, flat ? moves : nullptr, flat ? count : 0);
-            draw_choice(rects, n);
+            draw_choice(ntr::choice_place(w, bottom, extra, flat ? moves : nullptr, flat ? count : 0), bottom);
             return true;
         }
+        if (aim_active_ && aim_targeted_) ntr::draw_target_hud(*gl_, bottom, extra, targets_.hud());
         if (aim_active_) return ntr::draw_aim_hud(*gl_, bottom, extra, aim_hud_), true;  // (the item-aware aiming's marks)
         if (cannon_shown_) return ntr::draw_cannon_reticle(*gl_, bottom, extra, cannon_x_, cannon_y_, cannon_on_target_), true;
         if (!s_.pointer_shown.load()) return false;
@@ -3236,6 +3588,19 @@ private:
              }});
     }
 
+    // The DS clock setting into the game's own time, which it keeps itself once started (st_clock.hpp).
+    void set_game_clock() {
+        const std::time_t now = std::time(nullptr);
+        const std::tm* local = std::localtime(&now);
+        if (!local) return;
+        st::clock::set(ntr::ds_clock::wanted(clock_chosen_, clock_days_, *local), s_.europe ? st::clock::kEurope : st::clock::kUsa,
+                       [this](uint32_t a) { return rt_->peek32(a); }, [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); });
+    }
+    void choose_clock(int hour, int days) {
+        clock_chosen_ = hour, clock_days_ = hour < 0 ? 0 : days, clock_moved_ |= clock_days_ > 0;
+        rt_->set_clock(clock_chosen_, clock_days_);
+        set_game_clock();
+    }
     // Autosave (autosave.hpp): counts the time played, and takes a state when one is due.
     void autosave_step(const ntr::Frame& frame) {
         if (const int mins = ntr::pad::autosave_minutes.exchange(-1); mins >= 0) autosave_phone_ = mins;
@@ -3462,6 +3827,7 @@ private:
             video_dirty = s_.video_dirty;
             s_.video_dirty = false;
         }
+        if (gpu_lost_) view.gpu = view.compute = false;
         {  // The frame timing log's context: what draws, and whether a cutscene plays (perf_log.hpp).
             std::string r = !frame.gl_texture ? std::string("Software") : std::string(view.compute ? "Compute " : "OpenGL ") +
                             std::to_string(frame.scale) + "x" + (frame.wide_extra ? " wide" : "") + (display_hz_ > 0 ? " " + std::to_string(int(display_hz_)) + "fps-3D" : view.frame_rate > 0 || view.interp ? " 60fps-3D" : "");
@@ -3470,16 +3836,14 @@ private:
                 ntr::perf::set_context(r, perf_cutscene_);
             }
         }
-        if (clock_live_ && view.clock != clock_chosen_) rt_->set_clock(clock_chosen_ = view.clock);
+        if (clock_live_ && !script_clock_ && (view.clock != clock_chosen_ || (view.clock >= 0 && view.clock_days != clock_days_)))
+            choose_clock(view.clock, view.clock_days);
         if (video_dirty) {
             set_scene_video(view);
             video_asked_ = frames_;
         }
         if (!gl_->can_display(frame)) {
-            if (!s_.gpu_failed.exchange(true)) {
-                std::fprintf(stderr, "video: Android renderer resources were lost; using software renderer for this run\n");
-                rt_->set_video(ntr::VideoSettings{});
-            }
+            if (!gpu_lost_) lose_gpu();
             return;
         }
         // A GPU renderer that could not start falls back to software: say so in the menu. (The runtime switches
@@ -3533,6 +3897,14 @@ private:
                 audio_sent_ = levels;
                 rt_->set_audio_gains(levels[0], levels[1], levels[2], levels[3]);
             }
+            if (view.audio.music == pt::remaster::audio::MusicChoice::Enhanced) {
+                const auto p = rt_->music_progress();
+                ntr::pad::music_made = p.made, ntr::pad::music_all = p.all;
+            }
+            if (view.audio != enhanced_sent_) {
+                enhanced_sent_ = view.audio;
+                rt_->set_enhanced_audio(audio_.fit(view.audio));
+            }
         }
         st::set_dual_screen_3d(dual_3d_);
         ffcc_join_screens = dual_3d_ ? 1 : 0;  // (closes the gap the game leaves between the two halves: third_party)
@@ -3582,7 +3954,7 @@ private:
         // renders), whatever the Screen setting but Both: the Single layout's one-camera scene then fills the window.
         // With the union (ntr/seam_union.h: what only the top screen's list has, added): halves that are not one
         // camera fall back to the Screen setting's view until a good fit, play beginning again, or a course change.
-        bool boss_cam = false, want_boss_cam = false;
+        bool boss_cam = false, want_boss_cam = false, dual_boss_now = false;
         {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             const char* course = st::warp::course_name(st::warp::current_course());
@@ -3610,12 +3982,16 @@ private:
             const bool joined = view.gpu && dual_3d_ && frame.gl_texture && !two_displays && !boss_cam && playing &&
                                 view.layout != Layout::Both && (st::warp::joined_minigame(st::warp::current_course()) ||
                                                                 st::warp::joined_tower(st::warp::current_course()));
+            const bool dual_boss_scene = play && (ntr::single_one_camera_st(course) ||
+                                                  st::warp::joined_minigame(st::warp::current_course()) ||
+                                                  st::warp::joined_tower(st::warp::current_course()));
+            dual_boss_now = ntr::dual_boss_on(view.dual_boss, dual_boss_scene, dual_3d_, view.gpu && frame.gl_texture != 0, two_displays);
             // (Single: as wide as the window for every scene, SceneWidth; the scene is the last frame's)
             const bool single_width = in_single && view.gpu && frame.gl_texture && !two_displays;
-            if (!single_width && !joined) scene_width_.reset();
+            if (!single_width && !joined && !dual_boss_now) scene_width_.reset();
             const int want_cam_extra = boss_cam && !single_width ? ntr::one_camera_wide_extra(w, h)
                                        : boss_cam ? scene_width_.frame(ntr::SingleScene::OneCamera, w, h, view.wide)
-                                       : joined   ? scene_width_.frame(ntr::SingleScene::Stitched, w, h, view.wide)
+                                       : (joined || dual_boss_now) ? scene_width_.frame(ntr::SingleScene::Stitched, w, h, view.wide)
                                        : single_width ? scene_width_.frame(single_scene_, w, h, view.wide)
                                                       : 0;
             const bool want_joined = joined && want_cam_extra > 0;
@@ -3645,11 +4021,23 @@ private:
             }
             one_cam_why_ = boss ? why : 0;
         }
+        const bool split_displays = two_displays && !dual_boss_now;
+        s_.dual_boss_active.store(dual_boss_now);
+        ring_light_ = ntr::screen_fade(frame, 1);
         if (two_displays) {
+            const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
-                                                           ntr::second::layer(), false, extra,
+                                                           sl_want, view.stretch, extra,
                                                            dual_3d_ ? 2 : frame.wide_layer);
-            v = d.views;
+            if (split_displays) {
+                v = d.views;
+            } else {
+                single_scene_ = ntr::SingleScene::Stitched;
+                s_.single_scene.store(int(single_scene_));
+                single_ = ntr::compute_single_views(float(w), float(h), single_scene_, extra, 2, false, false, false,
+                                                    view.stretch);
+                v = single_.views;
+            }
             const int sl = d.second_layer;
             if (!ntr::second::skipped()) {
             gl_->begin(second_w, second_h);
@@ -3693,7 +4081,7 @@ private:
             flute_single = s_.flute_active.load() && (ntr::pad::flute_single.load() != 0) && shown != Layout::Both &&
                            !dual_3d_;
             if (flute_single) {
-                v = ntr::compute_flute_views(float(w), float(h), false, extra, frame.wide_layer);
+                v = ntr::compute_flute_views(float(w), float(h), view.stretch, extra, frame.wide_layer);
             } else if (view.layout == Layout::Single || boss_cam || joined_wide_) {
                 // The Single screen layout (single_screen.hpp; LinkFarore's single-screen design). The scene from the
                 // frame and the game's mode (gGame's GameMode object by its vtable, per release: st_hooks.hpp,
@@ -3732,7 +4120,9 @@ private:
                 // Two-screen 3D as one picture: boss_cam (above). (His also frames the title so; here the title keeps
                 // its joined view, TitleJoined, which comes first.)
                 one_cam_.want(layer_want_, boss_cam);
-                one_cam_.judge(frame, count_game_frame);
+                std::vector<ntr::ObjRect> touch_sprites;
+                if (boss_cam) st::touch_objs_3d(touch_sprites);
+                one_cam_.judge(frame, count_game_frame, &touch_sprites, st::zelda::floor_sprite);
                 sf.one_camera = boss_cam;
                 sf.peek = s_.single_peek.load();
                 if (ntr::single_scene_of(sf) != ntr::SingleScene::Field) s_.single_peek = false;  // (the field's)
@@ -3774,7 +4164,7 @@ private:
                     corner_item_.frame(objs);
                 }
                 single_ = ntr::compute_single_views(float(w), float(h), scene, extra, dual_3d_ ? 2 : frame.wide_layer,
-                                                    map_ok, false, train);
+                                                    map_ok, false, train, view.stretch);
                 // Unmoved, on the train: the corner minimap clear of the drawn touch controls where there is room
                 // (touch_zones.hpp). A place the player dragged or resized to wins, below. Not the map peek's big map.
                 if (train && scene == ntr::SingleScene::Field && single_.mini.w > 0) {
@@ -3789,16 +4179,23 @@ private:
                         }
                     }
                 }
+                // On foot: down under the equipped item's picture, its count and "Put Away", clear of a phone's buttons.
+                if (train || view.single_map_place.custom) {
+                    under_item_.reset();
+                } else {
+                    under_item_.place(single_, corner_item_.rect(single_.views.bottom, layer_wide(1) ? extra : 0, touch_moves, touch_move_count),
+                                      ntr::pad::shown_boxes(), count_game_frame);
+                }
                 // Dragged before: where the player put it, not the scene corner (minimap.hpp, PlacedMap).
                 ntr::place_single_minimap(single_, view.single_map_place, float(w), float(h));
                 v = single_.views;
             } else if (shown == Layout::Auto) {
-                v = ntr::auto_views(float(w), float(h), s_.auto_view(), false, extra, dual_3d_ ? 2 : frame.wide_layer);
+                v = ntr::auto_views(float(w), float(h), s_.auto_view(), view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
             } else {
-                v = ntr::compute_views(float(w), float(h), shown, false, extra, dual_3d_ ? 2 : frame.wide_layer);
+                v = ntr::compute_views(float(w), float(h), shown, view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
             }
         }
-        const bool single = (view.layout == Layout::Single || boss_cam || joined_wide_) && !two_displays && !flute_single;
+        const bool single = dual_boss_now || ((view.layout == Layout::Single || boss_cam || joined_wide_) && !two_displays && !flute_single);
         s_.single_now = single;
         {  // (the phone's buttons step aside over the file list, DsPad)
             const ntr::Rect list = single && single_.scene == ntr::SingleScene::FileSelect ? single_.views.bottom : ntr::Rect{};
@@ -3854,13 +4251,16 @@ private:
             if ((single || layer_want_.count() > 0) && frame.gl_texture) layer_req_.send(*rt_, layer_want_);
             else layer_req_.stop(*rt_);
         }
-        halves_joined_ = dual_3d_ && !two_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
+        halves_joined_ = dual_3d_ && !split_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
                          (!single || single_.scene == ntr::SingleScene::Stitched) &&
                          ntr::halves_wait_st(st::warp::course_name(st::warp::current_course()));
         gl_->begin(w, h);
         gl_->set_screen_filter(
             ntr::ScreenFilter(std::clamp(view.screen_filter, 0, ntr::kScreenFilterCount - 1)),
             float(std::clamp(view.filter_strength, 0, 100)) / 100.0f, single && single_.custom);
+        gl_->set_upscaler(
+            ntr::Upscaler(std::clamp(view.upscaler, 0, ntr::kUpscalerCount - 1)),
+            ntr::clamp_upscaler_sharpness(view.upscaler_sharpness));
         s_.touch_bend = gl_->screen_bend();
         ntr::HintKeys hint_keys;  // (the key hints' controls, from the window's thread)
         ntr::HintHits hint_hits;  // (where this frame's key hints are)
@@ -3924,16 +4324,28 @@ private:
                                                   single && single_.scene == ntr::SingleScene::Field ? -0.035f : 0.0f);
             }
             const int train_extra = layer_wide(1) ? extra : 0;
-            if (view.vehicle_hints && train_hints_ && train_lever_frames_ > 0 && !flute_single) {  // (the buttons' names beside the train's own controls)
-                const float px = v.bottom.h / 192.0f;
+            const bool hints_lit = view.vehicle_hints && ntr::vehicle_hints_lit(ntr::screen_fade(frame, 1));
+            if (hints_lit && net_hint_ && !hint_keys.vehicle.net.empty()) {  // (beside the clock's frame, DS x 80..176 at the bottom)
+                const float s = v.bottom.h / 192.0f, mid = v.bottom.x + v.bottom.w / 2;
+                ntr::draw_aim_hint(*gl_, v.bottom, {{hint_keys.vehicle.net, ntr::tr("Throw", "Lanzar")}}, {mid - 48 * s, v.bottom.y + 150 * s, 96 * s, 42 * s});
+            }
+            if (hints_lit && train_hints_ && train_lever_frames_ > 0 && !flute_single) {  // (the buttons' names beside the train's own controls)
+                const float sx = v.bottom.w / (256.0f + 2.0f * float(train_extra)), sy = v.bottom.h / 192.0f;
                 const ntr::Rect keep[3] = {
                     single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
                            : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())},
-                    cannon_shown_ ? ntr::Rect{v.bottom.x + (cannon_x_ + float(train_extra) - 9) * px, v.bottom.y + (cannon_y_ - 9) * px, 18 * px, 18 * px} : ntr::Rect{},
-                    s_.pointer_shown.load() && !cannon_shown_ ? ntr::Rect{v.bottom.x + (pointer_.x() + float(train_extra) - 9) * px, v.bottom.y + (pointer_.y() - 9) * px, 18 * px, 18 * px} : ntr::Rect{}};
-                ntr::draw_vehicle_hints(*gl_, st::train::hint_spots(hint_keys.vehicle, train_.options().left_handed, train_switch_shown_), v.bottom, train_extra,
+                    cannon_shown_ ? ntr::Rect{v.bottom.x + (cannon_x_ + float(train_extra)) * sx - 9 * sy, v.bottom.y + (cannon_y_ - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{},
+                    s_.pointer_shown.load() && !cannon_shown_ ? ntr::Rect{v.bottom.x + (pointer_.x() + float(train_extra)) * sx - 9 * sy, v.bottom.y + (pointer_.y() - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{}};
+                ntr::draw_vehicle_hints(*gl_, st::train::hint_spots(hint_keys.vehicle, train_.options().left_handed, train_switch_shown_, train_hud_.gear != st::train::kStop), v.bottom, train_extra,
                                         hud_moves, hud_move_count, keep, 3);
             }
+            const ntr::AimHint aim_hint = !aim_active_ ? ntr::AimHint::None
+                                          : one_.aiming() ? !aim_targeted_ ? ntr::AimHint::OneFree : targets_.chaining() ? ntr::AimHint::OneChain : ntr::AimHint::OneMark
+                                          : !one_.active() && aim_targeted_ && targets_.chaining() ? ntr::AimHint::Chain : ntr::AimHint::None;
+            if (view.vehicle_hints && aim_hint != ntr::AimHint::None)  // (what the buttons do: a boomerang's targets, the one button)
+                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, one_.active() && one_keys_.left() ? hint_keys.aim.with_left() : hint_keys.aim, s_.item_hold.load() == 1),
+                                   single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
+                                          : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())});
             if (!flute_single)
                 draw_pointer(v.bottom, layer_wide(1) ? text_extra : 0, hint_keys, hud_moves, hud_move_count);
         }
@@ -4010,8 +4422,9 @@ private:
             }
         }
         for (size_t i = 0; i < flute_spots.size(); i++) ntr::pad::flute_spots[i] = flute_spots[i];
-        if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
-            ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,
+        if (single && single_hints_ && !s_.menu_bar_open.load())  // (the key hints beside the minimap: "Map", "Hide")
+            ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits,
+                                  (single_.mini_shown ? hint_fade_.shown() : 1.0f) * ntr::mini_hints_light(frame, single_.mini_shown),
                                   view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count),
                                   mini_fade_.aside());
         if (single && single_.scene == ntr::SingleScene::Peek) {  // (the map peek: the big map over the darkened scene)
@@ -4092,14 +4505,16 @@ private:
                 const bool named = ntr::text_over_map(single_, v.bottom, float(extra), words);
                 if (named) over = ntr::MiniMapFade::Aside;
                 mini_fade_.frame(over);
-                hint_fade_.frame(named || choice_.active ? ntr::MiniMapFade::Aside : ntr::MiniMapFade::Clear);
+                // (the hints go and come back with the map)
+                hint_fade_.frame(over == ntr::MiniMapFade::Aside ? over : ntr::MiniMapFade::Clear);
             }
             ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles || map_message_.on(), float(h),
                                      mini_fade_.now() * ntr::master_fade(frame, ntr::engine_of_screen(0, frame.wide_layer)));
         }
         if (single && single_hints_ && !on_train_)  // (the Tears of Light and small keys, which the DS has on the map screen)
             st::showcase::draw_counts(*gl_, s_.adventure_art, showcase_uploaded_,
-                                      st::showcase::read_counts([this](uint32_t a) { return rt_->peek32(a); }), v.bottom, v.bottom.h / 192.0f,
+                                      st::showcase::read_counts([this](uint32_t a) { return rt_->peek32(a); }), v.bottom,
+                                      v.bottom.w / (256.0f + 2.0f * float(extra)), v.bottom.h / 192.0f,
                                       ntr::master_fade(frame, ntr::engine_of_screen(1, frame.wide_layer)));
         if (!single && !flute_single && v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && !map_off) {
             const int layer = v.top_shown ? 1 : 0;
@@ -4173,7 +4588,8 @@ private:
             gl_->fill({bx, by, bw, bh}, 0xA0000000);
             gl_->text(bx + 4 * ui, by + 4 * ui, size, text, 0xFFFFFFFF);
         }
-        if (s_.sandboxed.load()) {  // Developer: the game is on the sandbox's save, not the player's (always shown)
+        auto* br_ptr = s_.boss_rush.load(std::memory_order_relaxed);
+        if (s_.sandboxed.load() && !(br_ptr && br_ptr->is_active())) {  // Developer: the game is on the sandbox's save, not the player's (hidden during Boss Rush)
             const char* const label = "DEV SANDBOX SAVE";
             const float size = 12 * ui, bw = size * float(std::strlen(label)) + 12 * ui, bh = size + 8 * ui;
             const float bx = (float(w) - bw) / 2, by = 6 * ui;  // (top centre: the phone's buttons are in the corners)
@@ -4206,6 +4622,11 @@ private:
             };
             if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
             if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
+        }
+        if (auto* br = s_.boss_rush.load(std::memory_order_relaxed)) {
+            if (auto* brui = s_.boss_rush_ui.load(std::memory_order_relaxed)) {
+                brui->draw(*gl_, *br, float(w), float(h), v.top_shown && v.bottom_shown, SDL_GetTicks());
+            }
         }
         if (const std::string note = s_.current_note(); !note.empty())  // "Saved to slot 3"
             ntr::notice::draw(*gl_, float(w), float(h), ui, note, ntr::notice::kRails);
@@ -4258,11 +4679,14 @@ private:
             ms.wide = view.wide;
             ms.wide_mode = view.wide_mode;
             ms.textures = view.tex_filter;
+            ms.link_clothes = view.link_clothes;
+            ms.link_clothes_ok = s_.link_clothes_ok;
             ms.fixes = view.fixes;
             ms.frame_rate = view.frame_rate;
             ms.interp = view.frame_rate > 0 || view.interp;
             ms.vsync = view.vsync;
             ms.smooth_cuts = view.smooth_cuts;
+            ms.stretch = view.stretch;
             ms.cinema_bars = view.cinema_bars;
             ms.cinema_dof = view.cinema_dof;
             ms.rt_light = view.rt_light;
@@ -4270,11 +4694,18 @@ private:
             ms.glow = view.glow;
             ms.screen_filter = view.screen_filter;
             ms.filter_strength = view.filter_strength;
+            ms.upscaler = view.upscaler;
+            ms.upscaler_sharpness = view.upscaler_sharpness;
+            ms.link_outfit = view.link_outfit, ms.link_outfit_ok = s_.link_outfit_ok.load();
             ms.master_volume = view.master_volume;
             ms.music_volume = view.music_volume;
             ms.sfx_volume = view.sfx_volume;
             ms.beep_volume = view.beep_volume;
             ms.mute_background = view.mute_background;
+            ms.audio_mode = pt::remaster::audio::audioMode(view.audio);
+            ms.audio_quality = pt::remaster::audio::audioQuality(view.audio);
+            ms.music = int(view.audio.music);
+            ms.music_made = ntr::pad::music_made, ms.music_all = ntr::pad::music_all;
             ms.compute = view.compute;
             ms.hd_text = view.hd_text;
             ms.subtitles = view.subtitles;
@@ -4289,7 +4720,9 @@ private:
             ms.buttons = view.buttons;
             ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
             ms.pad_play = view.pad_play;
+            ms.lock_on = view.lock_on;
             ms.train = view.train;
+            ms.train_speed = view.train_speed;
             ms.pad_mode = view.pad_mode;
             ms.pointer_speed = view.pointer_speed;
             ms.virtual_stylus = view.virtual_stylus;
@@ -4314,6 +4747,7 @@ private:
             ms.unpaced = ntr::pad::unpaced.load();
             ms.language = view.language;
             ms.clock = view.clock;
+            ms.clock_days = view.clock_days;
             ms.menu_pause = view.menu_pause;
             ms.autosave = view.autosave;
             ms.mouse = view.mouse;
@@ -4409,7 +4843,8 @@ private:
         // over it (still inside on_frame, so the frame's pictures are the runtime's still).
         // A state saved or loaded from the menu, or a save under way, lets the game run on to do it.
         const auto hold = [this] {
-            return ntr::pad::menu_hold.load() && !s_.quit.load() && !s_.paused.load() && !save_slot_ && !load_slot_ &&
+            return ((ntr::pad::menu_hold.load() && !(gl_ && gl_->lost())) || s_.br_ui_blocks.load(std::memory_order_relaxed)) &&
+                   !s_.quit.load() && !s_.paused.load() && !save_slot_ && !load_slot_ &&
                    !s_.state_save.load() && !s_.state_load.load() && !s_.restart.load();
         };
         if (hold() && have_last_) {
@@ -4511,15 +4946,14 @@ private:
         // And in step the sound keeps kSoundQueue waiting, by up to 0.5% (a twelfth of a semitone): frames of uneven length
         // would find it empty, and nothing else would ever fill it again.
         double ratio = 1.0;
-        if (audio_ && locked_) {
+        if (locked_) {
             constexpr double kSoundQueue = 0.060;  // s
-            const double queued = double(SDL_GetAudioStreamQueued(audio_)) / (48000.0 * 4);
-            queued_ += (queued - queued_) * 0.05;
+            if (const double queued = audio_.waiting(); queued >= 0) queued_ += (queued - queued_) * 0.05;
             ratio = kFrameSeconds / panel_.frame * (1.0 + std::round(std::clamp((queued_ - kSoundQueue) * 0.25, -0.005, 0.005) * 2000.0) / 2000.0);
         } else {
             queued_ = 0;
         }
-        if (audio_ && std::fabs(ratio - audio_ratio_) > 1e-4) SDL_SetAudioStreamFrequencyRatio(audio_, float(audio_ratio_ = ratio));
+        if (std::fabs(ratio - audio_ratio_) > 1e-4) audio_.set_speed(audio_ratio_ = ratio);
         return locked_;
     }
 
@@ -4563,6 +4997,7 @@ private:
     int ao_sent_ = 0;
     int glow_sent_ = 0;
     std::array<int, 4> audio_sent_{100, 100, 100, 100};  // master, music, effects, beep
+    pt::remaster::audio::AudioRemasterConfig enhanced_sent_;
     std::chrono::steady_clock::time_point next_sub_{};  // the next picture between frames (present_between)
 
     ntr::perf::Frame perf_;  // this frame's times so far (the frame timing log)
@@ -4578,14 +5013,22 @@ private:
 
     Shared& s_;
     SDL_Window* window_;  // (the window the game thread draws to)
-    SDL_AudioStream* audio_;
+    ntr::GameAudio& audio_;
     std::vector<ScriptStep> script_;
+    void write_ram(const std::string& path) const {
+        std::vector<uint32_t> w;
+        w.reserve(0x101000);
+        for (uint32_t a = 0x02000000; a < 0x02400000; a += 4) w.push_back(rt_->peek32(a));
+        for (uint32_t a = 0x027E0000; a < 0x027E4000; a += 4) w.push_back(rt_->peek32(a));
+        std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(w.data()), std::streamsize(w.size() * 4));
+    }
     uint64_t exit_after_;
     uint64_t bench_start_ns_ = 0;
     bool unpaced_;
     ntr::Runtime* rt_ = nullptr;
-    bool clock_live_ = false;
-    int clock_chosen_ = -1;
+    // The DS clock setting: followed (not in a test, unless its script says), as chosen, and whether days ever were.
+    bool clock_live_ = false, script_clock_ = false, clock_moved_ = false;
+    int clock_chosen_ = -1, clock_days_ = 0;
     ntr::Frame last_{};  // (a copy: the runtime's goes when on_frame returns)
     bool have_last_ = false;
     ntr::AutoSave autosave_;
@@ -4606,6 +5049,8 @@ private:
     std::vector<uint32_t> thumb_;        // the picture of the state being saved
     ntr::continue_capture::Picture resume_picture_;  // the launcher continue picture, the resume slot only
     uint64_t frames_ = 0;
+    bool gpu_lost_ = false;    // the graphics context was lost: the software renderer for this run (lose_gpu)
+    int rebuild_tries_ = 0;
     uint64_t video_asked_ = 0;  // the frame of the last renderer change asked for
     uint64_t fps_since_ = 0, fps_frames_ = 0, fps_pictures_ = 0;  // (the FPS counter)
     std::chrono::steady_clock::time_point next_{};
@@ -4614,7 +5059,11 @@ private:
     bool rub_prompt_ = false;  // the game wants the stylus rubbed (st::rub_asked)
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it
     ntr::TouchSeq seq_;  // the vehicle controls' taps and drags, first in the touch chain (on_frame)
+    st::zelda::LowerHalf zelda_half_;  // (two-screen 3D: the touch screen's camera, zi.cam)
     st::zelda::Controller zelda_;  // Phantom Zelda's controls (st_zelda.hpp), and what they showed this frame
+    st::lock::LockOn lock_;            // Lock-on (st_lock.hpp)
+    st::zelda::TriggerKey lock_lt_;    // ... its LT
+    bool lock_held_ = false;           // ... held for it
     st::zelda::TriggerKey zelda_lt_;  // a controller's LT as her key
     bool script_lt_ = false, script_zelda_ = false, script_shift_ = false, script_call_ = false, script_mouse_ = false;
     int script_mx_ = 0, script_my_ = 0;
@@ -4628,10 +5077,15 @@ private:
     bool direct_on_ = false;
     st::zelda::Box direct_icon_{0, 156, 47, 188};  // the DS's view icon, where last seen, and how far widescreen moved it
     int direct_icon_dx_ = 0;
-    ntr::badge::Timer who_badge_, call_badge_;  // what the Zelda key does, for a moment after it changes
+    ntr::badge::Timer who_badge_, call_badge_, stay_badge_;  // what the Zelda key does, for a moment after it changes
     uint32_t direct_drop_ = 0, direct_dpad_ = 0;  // (presses and D-pad ways taken until they are let go)
     int direct_health_ = -1, direct_state_ = -1;
     bool zelda_here_ = false;
+    bool last_zelda_g_ = false, zelda_g_stays_ = false;  // G held, and its press was with Shift (stay)
+    uint32_t zelda_dpad_ = 0;   // the D-pad's directions pressed with her key held, till they are let go
+    bool zelda_can_stay_ = false;  // she follows Link, and would stay if told to (the hint)
+    int zelda_call_wait_ = 0;   // frames left that she is asked to come (Out::call)
+    bool direct_call_ = false;  // Direct: the game offers its Call, shown or hidden
     int last_zelda_steering_ = -1;
     ntr::VehicleInput vehicle_;     // ...blended into one intent a frame
     st::train::Train train_;        // the train's controls (st_train.hpp)
@@ -4643,6 +5097,7 @@ private:
     bool on_train_ = false;         // the train's controls ran last frame
     bool train_switch_known_ = false, train_switch_shown_ = false;  // the rail switch's handle, as last read
     int train_lever_frames_ = 0;  // above 0 while the lever is on the picture (st_train.hpp, lever_shown)
+    bool net_hint_ = false;     // a rabbit is being caught: the net's button is named (rabbit_clock_shown)
     bool train_hints_ = false;  // the train's controls are up and its own: their buttons' names are drawn
     int train_gone_ = 0;            // frames off the train (a flicker does not reset it)
     uint32_t train_choice_keys_ = 0;  // the lever's Up / Down held for the choice selector last frame (on the train)
@@ -4661,6 +5116,10 @@ private:
     bool last_shop_ = false;
     st::block::Hold block_;    // holding a push block (st_block.hpp)
     bool last_block_ = false;  // ... this frame
+    st::door::Hold ring_;      // holding a two-ringed door's ring (st_door.hpp)
+    bool ring_hint_ = false;   // ... its hint, at Link's feet (on the touch screen)
+    float ring_x_ = 0, ring_y_ = 0;
+    ntr::badge::Timer ring_badge_;
     const char* last_stick_by_ = "";  // (the log: what kept the stick from Link)
     size_t last_choice_boxes_ = 0, last_choice_lines_ = 0, last_choice_answers_ = 0;  // (the debug log's: log_choices)
     ntr::MenuSelect menu_sel_;   // the selector for the touch screen's menu bars (menu_select.hpp, st_menus.hpp)
@@ -4782,10 +5241,40 @@ private:
     bool last_shop_page_ = false, last_shop_on_ = false;
     // The item-aware aiming (item_aim.hpp): on while an item is held ready, its marks drawn instead of the pointer.
     ntr::ItemAim aim_;
+    ntr::OneButton one_;  // Item aiming "One button"
+    ntr::ItemButtons one_keys_{ntr::KeyL, ntr::KeyR};  // ... either of them
     bool aim_touched_ = false;  // (its pen was down last frame; how far this touch went to clear a moved HUD piece)
     int aim_shift_x_ = 0, aim_shift_y_ = 0;
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
     ntr::AimHud aim_hud_;
+    // Item aiming "Targets" (item_targets.hpp): what the item in hand can be aimed at, and the one chosen, given to ItemAim.
+    ntr::TargetAim targets_;
+    bool aim_targeted_ = false;
+    std::vector<st::StWorldEntity> target_things_;
+    ntr::TargetMotion target_motion_;
+    bool aim_at_target(ntr::AimCtx& ctx, ntr::AimRaw& raw, bool touching) {
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        const ntr::TargetItemKind item = st::st_item_to_target_kind(ctx.item);
+        ntr::TargetList list;
+        st::prompt::Matrices cam;
+        st::prompt::Here link;
+        st::prompt::aim_camera().tick();
+        const char* course = st::warp::course_name(st::warp::current_course());
+        const bool boss = course && std::strncmp(course, "b_", 2) == 0;  // (it has its own weak points: only what st_targets.cpp knows, the rest is aimed at by the player)
+        // (the Whip Race and the Pirate Hideout are one view over both screens, and this camera only one half's: a mark would be a
+        // screen too low. There the player aims.)
+        const bool joined = st::warp::joined_minigame(st::warp::current_course());
+        if (!joined && st::prompt::aim_camera().get(peek, cam) &&
+            st::prompt::world_entities(peek, st::prompt::release(), cam, s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
+                                       &target_motion_, st::st_item_lead(item))) {
+            st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list, lock_.actor(), boss);
+            if (!aim_targeted_) list.only_locked(lock_.actor());  // (what is aimed at already stays)
+            list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
+            list.link_x = link.x, list.link_z = link.z;
+            list.ground = [cam, y = link.y + st::prompt::kThrowLevel](float x, float z, float& sx, float& sy) { return st::prompt::project(cam, x, y, z, sx, sy); };
+        }
+        return targets_.step(item, list, touching, aim_.routing(), aim_.pen_down(), aim_tuning(), ctx, raw);
+    }
     bool aim_active_ = false;
     int aim_hold_x_ = 0, aim_hold_y_ = 0;  // the aiming pen's last point, held through a short aiming gap
     int aim_dip_ = 0;                      // frames of that hold left (ItemAim::kDipFrames at most)
@@ -4812,6 +5301,7 @@ private:
     st::showcase::Tab showcase_last_tab_ = st::showcase::Tab::Items;  // (the first time; then the one used last, as in Phantom Hourglass)
     st::rail::Picker rail_picker_;           // the Rail Map with buttons (st_rail_route.hpp)
     bool script_cam_ = false;  // a script's camera step turned the free camera on (a test starts from the defaults)
+    float cam_yaw_was_ = 0, cam_height_was_ = 0;  // the free camera in the frame before
     ntr::WheelCycle script_wheel_;
     int script_wheel_mode_ = -1;
     bool rail_pointer_ = false;              // ... the pointer up there with no controller
@@ -4941,6 +5431,7 @@ private:
     bool last_blow_ = false;         // (the debug log's blow on / off)
     bool last_shout_ = false;
     bool last_cutscene_ = false;  // (the debug log's cutscene on / off: in_cutscene)
+    bool item_out_was_ = false;   // an item was out the frame before (Single's big map closes as it comes out)
     bool train_screen_ = false;  // on the train, the map or the Collection fills the touch screen
     int last_touch_mode_ = 0;  // (the debug log's touch screen: the game's own number for what it shows)
     bool last_link_free_ = false;
@@ -4948,6 +5439,7 @@ private:
     static constexpr int kSceneSettle = 20;  // frames Link is held with no scene before the pointer comes up by itself
     int scene_quiet_ = 0;                    // ... so far
     bool scene_wait_ = false;                // a scene ended: the pointer waits for the D-pad or the stick
+    bool last_wide_ = false;                 // a wide text box was up (the debug log)
     bool scene_box_ = false;                 // ... and its last message box has not gone yet
     ntr::InputMode last_input_mode_ = ntr::InputMode::Unmapped;
     // The debug log (pad-debug.txt): the touch screen's text boxes in a conversation and the answers found among
@@ -4985,14 +5477,17 @@ private:
     ntr::SingleMessage message_;     // the other screen's message box, over the field (single_draw.hpp)
     ntr::MessageOverMap map_message_;  // a message over the other screen's map: its words as subtitles
     ntr::CornerItem corner_item_;    // the equipped item, on foot: the field's key hints are kept clear of it
+    ntr::UnderItem under_item_;      // ... and the minimap
     bool single_hints_ = false;      // the field's key hints are shown (with the HUD, no message)
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)
-    // A selector's highlight: the gold ring in Single (focus_ring.hpp; `rects[0]` is the thing itself), else its frame.
-    void draw_choice(const ntr::HighlightRect* rects, int n) {
-        if (ring_h_ > 0 && n > 0) return ntr::focus_ring(*gl_, rects[0].r, ring_h_, double(SDL_GetTicks()) / 1000.0);
-        for (int i = 0; i < n; i++) gl_->fill(rects[i].r, rects[i].argb);
+    // A selector's highlight, the same for all of them and in every layout (focus_ring.hpp). `place`: the thing chosen,
+    // `screen`: the touch screen, as shown.
+    void draw_choice(const ntr::Rect& place, const ntr::Rect& screen) {
+        ntr::focus_ring(place, ring_h_ > 0 ? ring_h_ : screen.h, double(SDL_GetTicks()) / 1000.0, ring_light_,
+                        [this](const ntr::Rect& r, float radius, uint32_t argb, float border) { gl_->round_rect(r, radius, argb, border); });
     }
     float ring_h_ = 0;  // (the window's height in Single, else 0)
+    float ring_light_ = 1;  // (the touch screen's own fade: 1 lit, 0 dark)
     ntr::SingleOneCamera one_cam_;   // two-screen 3D as one picture (single_draw.hpp, ntr/seam_camera.h)
     bool union_off_ = false;         // its halves were not one camera: the two halves for now (ntr::UnionLatch)
     ntr::UnionLatch union_latch_;
@@ -5277,6 +5772,29 @@ uint32_t key_bit(const ntr::ButtonMap& m, SDL_Scancode sc) { return ntr::key_bit
 
 // Gamepad: by position by default (the DS's A is the right face button, as on a Nintendo pad), else as remapped.
 uint32_t pad_button_bit(const ntr::ButtonMap& m, int button) { return ntr::pad_bits(m, button); }
+
+// A key the player gave no job of their own.
+bool key_unused(const ntr::ButtonMap& m, int sc) {
+    return ntr::key_bits(m, sc) == 0 && m.blow_key != sc && m.lid_key != sc && m.zelda_key != sc && m.cursor_key != sc && m.center_key != sc &&
+           !ntr::has_item_key(m, sc);
+}
+
+// How Zelda is called and told to stay (HintKeys::call, stay and their words; st_zelda_hints.hpp).
+void order_hints(ntr::HintKeys& hk, const ntr::ButtonMap& m, SDL_Gamepad* pad, bool lt_key, bool icons) {
+    st::zelda::HintControls c;
+    c.pad = pad, c.lt = lt_key, c.key = hk.zelda;
+    if (pad) {
+        c.down = pad_button_bit(m, ntr::kPadDown) == ntr::KeyDown, c.up = pad_button_bit(m, ntr::kPadUp) == ntr::KeyUp;
+        if (icons) c.down_icon = ntr::icons::button_icon(pad, ntr::kPadDown), c.up_icon = ntr::icons::button_icon(pad, ntr::kPadUp);
+    } else {
+        c.g = key_unused(m, SDL_SCANCODE_G), c.shift = key_unused(m, SDL_SCANCODE_LSHIFT);
+        c.g_name = key_text_name(SDL_SCANCODE_G, icons);
+        c.shift_name = icons ? ntr::icons::key_icon(SDL_SCANCODE_LSHIFT) : std::string();
+        if (c.shift_name.empty()) c.shift_name = "Shift";
+    }
+    const st::zelda::OrderHint call = st::zelda::call_hint(c), stay = st::zelda::stay_hint(c);
+    hk.call = call.key, hk.call_word = call.word, hk.stay = stay.key, hk.stay_word = stay.word;
+}
 
 // (a controller with sticks: its D-pad is for menus, the left stick walks Link)
 bool has_stick(SDL_Gamepad* pad) { return pad && SDL_GamepadHasAxis(pad, SDL_GAMEPAD_AXIS_LEFTX); }
@@ -5742,12 +6260,17 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
                 : std::vector<std::string>{"Off", "Smooth"},
              gl ? std::clamp(s.tex_filter, 0, 7) : 0,
              gl ? std::vector<bool>(8, true) : std::vector<bool>{true, false}},
+            {s.gpu ? "Link's clothes" : "Link's clothes (GPU)",
+             {"Original", "Red", "Blue", "Purple"},
+             s.gpu ? ntr::clamp_link_clothes(s.link_clothes, true) : 0,
+             {true, s.gpu, s.gpu, s.gpu}},
             {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide, {true, s.gpu, s.gpu, s.gpu}},
             // 3D at 60 fps by blending the game's 30 fps 3D (a test: off until tried; one frame more latency).
             {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, std::clamp(s.frame_rate, 0, 5),
              {true, true, true, true, true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
-            {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
+            {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}},
+            ntr::launcher::with_badge({"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}}, "BETA"),
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
             {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
             // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
@@ -5799,18 +6322,22 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
                         if (c == 0 || (s.gpu && !s.compute)) s.tex_filter = std::clamp(c, 0, 7);
                         break;
                     case 4:
+                        if (c == 0 || s.gpu) s.link_clothes = ntr::clamp_link_clothes(c, true);
+                        break;
+                    case 5:
                         s.wide = c != 0;
                         if (c) s.wide_mode = kWideModes[c];
                         break;
-                    case 5:
+                    case 6:
                         s.frame_rate = std::clamp(c, 0, 5);
                         s.interp = s.frame_rate > 0;
                         break;
-                    case 6: s.fullscreen = c == 1; break;
-                    case 7: s.hd_text = c == 1; break;
-                    case 8: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
-                    case 9: s.perf_log = c == 1; break;
-                    case 10: s.dev = c == 1; break;
+                    case 7: s.fullscreen = c == 1; break;
+                    case 8: s.stretch = c == 1; break;
+                    case 9: s.hd_text = c == 1; break;
+                    case 10: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
+                    case 11: s.perf_log = c == 1; break;
+                    case 12: s.dev = c == 1; break;
                     default: break;
                 }
                 stored = save_settings(settings_path, s);
@@ -5830,9 +6357,12 @@ int main(int argc, char** argv) {
     uint64_t exit_after = 0;
     int pad_mode_arg = -1;  // --pad-mode
     int zelda_move_arg = -1;  // --zelda-move
+    int link_outfit_arg = -1; // --link-outfit
     int virtual_stylus_arg = -1;  // --virtual-stylus
     bool adventure_menu_arg = false;  // --adventure-menu
-    bool fullscreen_arg = false, unpaced = false, dev_arg = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
+    bool fullscreen_arg = false, unpaced = false;
+    int stretch_arg = -1;
+    bool dev_arg = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     int window_arg_w = 0, window_arg_h = 0;  // --window WxH: the window's size at the start
     bool test_settings_arg = false;            // --test-settings: a scripted run reads settings.ini (it never writes it)
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
@@ -5843,14 +6373,17 @@ int main(int argc, char** argv) {
     int vsync_arg = -1;        // -1 unset, 0 off, 1 on
     int smooth_cuts_arg = -1;  // -1 unset, 0 off, 1 on
     uint64_t gx_dump_arg = 0;
-    std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg, screen_filter_arg;
+    std::string renderer_arg, textures_arg, link_clothes_arg, frame_rate_arg, cinema_arg, screen_filter_arg, upscaler_arg;
     bool lighting_arg = false;
     int ao_arg = -1;
     int glow_arg = -1;
     std::string warp_arg;          // --warp SCENE
     int warp_map_arg = 0, warp_entrance_arg = 0;
-    int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1;
     int music_volume_arg = -1, sfx_volume_arg = -1, beep_volume_arg = -1, mute_background_arg = -1;
+    int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, upscaler_sharpness_arg = -1, master_volume_arg = -1, audio_mode_arg = -1, audio_rate_arg = -1;
+    std::string audio_pack_arg;  // --audio-pack <folder> (audio_pack_dir in settings.ini)
+    fs::path music_dir_arg;      // --music-dir <folder>: the player's own music, if not <data dir>/my-music
+    int music_arg = -1;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
         const bool has = i + 1 < argc;
@@ -5862,6 +6395,10 @@ int main(int argc, char** argv) {
         else if (a == "--renderer" && has) renderer_arg = argv[++i];
         else if (a == "--scale" && has) scale_arg = std::atoi(argv[++i]);
         else if (a == "--fullscreen") fullscreen_arg = true;
+        else if (a == "--stretch" && has) {
+            const std::string v = argv[++i];
+            stretch_arg = (v == "1" || v == "on" || v == "true") ? 1 : 0;
+        }
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--dev") dev_arg = true;
         else if (a == "--load-state" && has) load_state_arg = argv[++i];
@@ -5895,16 +6432,24 @@ int main(int argc, char** argv) {
         else if (a == "--glow" && i + 1 < argc) glow_arg = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--screen-filter" && has) screen_filter_arg = argv[++i];
         else if (a == "--filter-strength" && has) filter_strength_arg = std::atoi(argv[++i]);
+        else if (a == "--upscaler" && has) upscaler_arg = argv[++i];
+        else if (a == "--upscaler-sharpness" && has) upscaler_sharpness_arg = std::atoi(argv[++i]);
         else if (a == "--volume" && has) master_volume_arg = std::atoi(argv[++i]);
         else if (a == "--music-volume" && has) music_volume_arg = std::atoi(argv[++i]);
         else if (a == "--sfx-volume" && has) sfx_volume_arg = std::atoi(argv[++i]);
         else if (a == "--beep-volume" && has) beep_volume_arg = std::atoi(argv[++i]);
         else if (a == "--mute-background" && has) mute_background_arg = std::atoi(argv[++i]);
+        else if (a == "--audio-mode" && has) audio_mode_arg = std::atoi(argv[++i]);
+        else if (a == "--audio-rate" && has) audio_rate_arg = std::atoi(argv[++i]);
+        else if (a == "--audio-pack" && has) audio_pack_arg = argv[++i];
+        else if (a == "--music" && has) music_arg = std::atoi(argv[++i]);
+        else if (a == "--music-dir" && has) music_dir_arg = argv[++i];
         else if (a == "--perf-log") perf_log_arg = true;
         else if (a == "--gx-probe") gx_probe_arg = true;
         else if (a == "--gx-check") gx_check_arg = true;
         else if (a == "--gx-dump-at-frame" && has) gx_dump_arg = std::strtoull(argv[++i], nullptr, 10);
         else if (a == "--textures" && has) textures_arg = argv[++i];
+        else if (a == "--link-clothes" && has) link_clothes_arg = argv[++i];
         else if (a == "--adventure-menu") adventure_menu_arg = true;
         else if (a == "--virtual-stylus" && has) {
             const std::string m = argv[++i];
@@ -5930,6 +6475,14 @@ int main(int argc, char** argv) {
                 return 2;
             }
         }
+        else if (a == "--link-outfit" && has) {
+            const std::string m = argv[++i];
+            link_outfit_arg = (m == "story" || m == "0") ? 0 : (m == "green" || m == "1") ? 1 : (m == "uniform" || m == "2") ? 2 : -2;
+            if (link_outfit_arg == -2) {
+                std::fprintf(stderr, "--link-outfit takes story, green or uniform, not %s\n", m.c_str());
+                return 2;
+            }
+        }
         else if (a == "--fixes" && has) fixes_arg = std::atoi(argv[++i]);
         else if (a == "--hd-text") hd_text_arg = true;
         else if (a == "--no-launcher") no_launcher_arg = true;
@@ -5942,6 +6495,7 @@ int main(int argc, char** argv) {
             }
         }
         else if (a == "--no-settings") {}  // (accepted: tests never write settings anyway, see below)
+        else if (ntr::boss_rush_host::is_boss_rush_cli_arg(a)) {}  // parsed by parse_cli_args below
         else if (!a.empty() && a[0] != '-' && rom_path.empty()) rom_path = a;
         else {
             std::fprintf(stderr, "unknown option %s\n", a.c_str());
@@ -6046,6 +6600,8 @@ int main(int argc, char** argv) {
     st::train::set_release(known->game_code, known->revision);
     st::prompt::set_release(known->game_code, known->revision);
     const bool zelda_ok = st::zelda::usable(known->game_code, known->revision);  // (Phantom Zelda: the USA release's)
+    const bool link_outfit_ok = st::outfit::set_release(known->game_code, known->revision);
+    ntr::pad::link_outfit_ok.store(link_outfit_ok);
     const bool flute_buttons_ok = st::flute_buttons::flute_hooks_available(known->game_code, known->revision);
     st::set_ptbr_glyph_remap(known->region && std::strstr(known->region, "PT-BR") != nullptr);
     ntr::GameCode code;
@@ -6096,6 +6652,7 @@ int main(int argc, char** argv) {
     if (testing) settings.language = kLangEn;  // scripted tests stay deterministic unless --language overrides it
     if (testing) settings.adventure_menu = false;  // (and their Start is the game's own, unless --adventure-menu)
     if (fullscreen_arg) settings.fullscreen = true;
+    if (stretch_arg >= 0) settings.stretch = stretch_arg != 0;
     if (wide_arg) settings.wide = true;
     if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
     if (zelda_move_arg >= 0) settings.zelda_move = zelda_move_arg;
@@ -6111,6 +6668,8 @@ int main(int argc, char** argv) {
     else if (textures_arg == "hq2" || textures_arg == "5") settings.tex_filter = 5;
     else if (textures_arg == "hq3" || textures_arg == "6") settings.tex_filter = 6;
     else if (textures_arg == "hq4" || textures_arg == "7") settings.tex_filter = 7;
+    if (!link_clothes_arg.empty())
+        settings.link_clothes = ntr::parse_link_clothes(link_clothes_arg, /*allow_purple=*/true);
     if (fixes_arg >= 0 && fixes_arg <= 3) settings.fixes = fixes_arg;
     if (hd_text_arg) settings.hd_text = true;
     if (interpolate_arg) settings.frame_rate = 1;
@@ -6134,11 +6693,21 @@ int main(int argc, char** argv) {
     }
     if (!screen_filter_arg.empty()) settings.screen_filter = int(ntr::parse_screen_filter(screen_filter_arg));
     if (filter_strength_arg >= 0) settings.filter_strength = std::clamp(filter_strength_arg, 0, 100);
+    if (!upscaler_arg.empty()) settings.upscaler = int(ntr::parse_upscaler(upscaler_arg));
+    if (upscaler_sharpness_arg >= 0)
+        settings.upscaler_sharpness = ntr::clamp_upscaler_sharpness(upscaler_sharpness_arg);
+    if (link_outfit_arg >= 0) settings.link_outfit = link_outfit_arg;
+    st::outfit::set_mode(st::outfit::from_index(settings.link_outfit));
     if (master_volume_arg >= 0) settings.master_volume = std::clamp(master_volume_arg, 0, 100);
     if (music_volume_arg >= 0) settings.music_volume = std::clamp(music_volume_arg, 0, 100);
     if (sfx_volume_arg >= 0) settings.sfx_volume = std::clamp(sfx_volume_arg, 0, 100);
     if (beep_volume_arg >= 0) settings.beep_volume = std::clamp(beep_volume_arg, 0, 100);
     if (mute_background_arg >= 0) settings.mute_background = mute_background_arg == 1;
+    if (audio_mode_arg >= 0) pt::remaster::audio::setAudioMode(settings.audio, audio_mode_arg);
+    if (audio_rate_arg >= 0) settings.audio.outputSampleRate = audio_rate_arg >= 96000 ? 96000 : 48000;
+    if (!audio_pack_arg.empty()) settings.audio.packDirectory = audio_pack_arg;
+    if (music_arg >= 0 && music_arg < pt::remaster::audio::kMusicChoices)
+        settings.audio.music = pt::remaster::audio::MusicChoice(music_arg);
     // The frame timing log (perf_log.hpp): always the summaries in perf.txt; the developer option (or --perf-log)
     // also writes them to the log, with every slow frame and melonDS's render time.
     // (--perf-log is for this run only, not saved. On Android the launcher's switch passes it: settings.ini's is not used.)
@@ -6165,6 +6734,7 @@ int main(int argc, char** argv) {
     ntr::pad::fps = settings.fps;
     ntr::pad::fps_corner = settings.fps_corner;
     st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
+    ntr::load_hd_art(data_dir, settings.hd_text);
 
     // ---- window: the largest whole multiple of the DS screen that fits the desktop with room to spare ----
     SDL_Rect usable{0, 0, 1280, 720};
@@ -6183,16 +6753,16 @@ int main(int argc, char** argv) {
     if (settings.fullscreen) SDL_SetWindowFullscreen(window, true);
 
 
-    // ---- sound: 48 kHz stereo, as the runtime makes it ----
-    const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, 48000};
-    SDL_AudioStream* audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-    if (audio) SDL_ResumeAudioStreamDevice(audio);
-    else std::fprintf(stderr, "audio: %s (playing without sound)\n", SDL_GetError());
+    // ---- sound: 48 kHz stereo, as the runtime makes it, or enhanced audio (game_audio.hpp) ----
+    ntr::GameAudio audio;
+    audio.set_music_folders(music_dir_arg.empty() ? data_dir / "my-music" : music_dir_arg, data_dir / "made-music");
+    audio.open();
 
     // ---- the game, on its own thread with a large stack (the recompiled code nests deeply) ----
     const bool is_europe = std::strcmp(known->game_code, "BKIP") == 0;  // (German and Italian too)
     Shared shared;
     shared.zelda_ok = zelda_ok, shared.zelda_move = settings.zelda_move;
+    shared.link_outfit_ok = link_outfit_ok;
     shared.flute_buttons_ok = flute_buttons_ok;
     shared.flute_buttons = settings.flute_buttons && flute_buttons_ok;
     ntr::pad::flute_buttons_ok.store(flute_buttons_ok);
@@ -6205,6 +6775,15 @@ int main(int argc, char** argv) {
     // The menu's pictures and the action prompt's bubble, from this ROM (nothing of the game's art is in the program:
     // rom_art.hpp).
     shared.menu_pictures = ntr::menu_pictures(rom, ntr::MenuGame::SpiritTracks);
+    {
+        std::string lc_err;
+        shared.link_clothes_ok = ntr::global_link_costumes().load_from_rom(rom, /*spirit_tracks=*/true, &lc_err);
+        if (!shared.link_clothes_ok && !lc_err.empty())
+            std::fprintf(stderr, "st: Link's clothes unavailable (%s)\n", lc_err.c_str());
+        ntr::pad::link_clothes_ok.store(shared.link_clothes_ok);
+        ntr::set_link_costume_swap(shared.link_clothes_ok ? &ntr::link_costume_swap_callback : nullptr);
+        ntr::set_link_sprites(shared.link_clothes_ok ? ntr::link_costume_sprites() : nullptr);
+    }
     if (!is_europe) shared.adventure_art.build(rom);  // (the USA release's file names)
 #ifndef __ANDROID__
     shared.rom_name = std::string(known->region ? known->region : "") + " (" + known->game_code + ")";
@@ -6213,6 +6792,12 @@ int main(int argc, char** argv) {
     ntr::publish_menu_pictures(shared.menu_pictures);  // (the phone's menu: GameMenu.java)
 #endif
     if (std::error_code ec; fs::exists(data_dir / "pad-debug.txt", ec)) st::set_pad_debug(true);  // (testing)
+    // (testing a graphics reset: gpu-reset.txt holds the frame it comes at, then "hang" for a real one)
+    if (std::ifstream reset(data_dir / "gpu-reset.txt"); reset) {
+        std::string how;
+        reset >> shared.gpu_reset_at >> how;
+        shared.gpu_reset_hang = how == "hang";
+    }
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
     shared.dev_state_dir = ntr::dev::dev_states_dir(data_dir);
@@ -6277,7 +6862,8 @@ int main(int argc, char** argv) {
     args.options.language = resolve_language(settings.language, is_europe);
     ntr::set_ui_spanish(args.options.language == kLangEs);
     args.options.clock = testing ? ntr::Runtime::kClockLeft : settings.clock;
-    host.set_clock(args.options.clock, settings.clock);
+    args.options.clock_days = settings.clock_days;
+    host.set_clock(args.options.clock, settings);
     // Elad's performance patches (#138, #139, #140, #141), on by default:
     args.options.spi_instant = true;  // touchscreen/mic SPI transfers complete at once
     args.options.rtc_batch = 32, args.options.spu_batch = 8;  // fewer RTC/SPU scheduler events a frame
@@ -6302,6 +6888,7 @@ int main(int argc, char** argv) {
     args.options.sfx_volume = settings.sfx_volume;
     args.options.beep_volume = settings.beep_volume;
     args.options.sound_rules = st::sound_rules();
+    args.options.audio = audio.fit(settings.audio);
     args.options.video = video_for(settings);
     st::set_wide_extra(args.options.video.wide_extra);
     std::fprintf(stderr, "save: %s (%zu bytes), language: %s\n", save_path.string().c_str(), args.options.save_data.size(),
@@ -6358,6 +6945,79 @@ int main(int argc, char** argv) {
     // Every write of the cartridge's save goes through this: the player's file, or the dev sandbox's (never both).
     ntr::SaveSink save_sink(save_path, data_dir / "dev" / "sandbox.sav", read_only_save,
                             [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); });
+    // Boss Rush host (OFF by default: zero per-frame work until started).
+    // Uses StBossStateAdapter with verified DTCM symbols.
+    st::boss_rush::StBossStateAdapter st_boss_state;
+    st_boss_state.set_scene_resolver([](const std::string& s) { return st::warp::parse_course(s); });
+    st_boss_state.set_in_game_callback([&] {
+        return st_boss_state.is_in_game_for_course(st::warp::current_course());
+    });
+    shared.boss_rush_adapter.store(&st_boss_state, std::memory_order_release);
+    ntr::boss_rush_host::BossRushHost boss_rush(
+        ntr::remaster::boss_rush::BossGame::SpiritTracks, save_sink, *ntr::game::dev_tools(), data_dir,
+        {},
+        [&](bool enter) -> bool {
+            if (!shared.can_restart || shared.restart.load() != 0 || shared.started.load() != 1) return false;
+            shared.sandbox_req.store(enter ? 1 : 2);
+            return true;
+        },
+        &st_boss_state);
+    {
+        ntr::boss_rush_host::HostHooks br_hooks;
+        br_hooks.region_supported = false;
+        br_hooks.region_refusal = "Boss Rush is coming soon for Spirit Tracks";
+        br_hooks.region_supported = true;
+        br_hooks.prepare_sandbox_save = [&](fs::path& copy_path_out, std::string& error_out) -> bool {
+            std::error_code ec;
+            if (!fs::exists(save_path, ec) || !fs::is_regular_file(save_path, ec)) {
+                error_out = "no player save found";
+                return false;
+            }
+            const fs::path dev_dir = data_dir / "dev";
+            fs::create_directories(dev_dir, ec);
+            const fs::path copy_path = dev_dir / "boss_rush_save.sav";
+            fs::copy_file(save_path, copy_path, fs::copy_options::overwrite_existing, ec);
+            if (ec) {
+                error_out = ec.message();
+                return false;
+            }
+            {
+                std::lock_guard<std::mutex> lock(shared.boss_rush_sandbox_mutex);
+                shared.boss_rush_sandbox_file = copy_path;
+            }
+            copy_path_out = copy_path;
+            return true;
+        };
+        br_hooks.can_request_restart = [&] {
+            return shared.can_restart && shared.restart.load() == 0 && shared.started.load() == 1;
+        };
+        br_hooks.restart_state = [&] { return shared.restart.load(); };
+        br_hooks.sandbox_req_state = [&] { return shared.sandbox_req.load(); };
+        br_hooks.is_in_game = [&] { return st_boss_state.is_in_game_for_course(st::warp::current_course()); };
+        br_hooks.clear_defeated_flag = [&](const std::string& id) {
+            return st_boss_state.clear_boss_defeated_flag(id);
+        };
+        br_hooks.on_arena_arrive = [&] { st_boss_state.reapply_health(); };
+        br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
+        boss_rush.set_hooks(std::move(br_hooks));
+    }
+    {
+        std::string br_err;
+        if (!boss_rush.load_default_manifest(base, br_err)) {
+            std::fprintf(stderr, "boss_rush: %s\n", br_err.c_str());
+        }
+    }
+    shared.boss_rush.store(&boss_rush, std::memory_order_release);
+    ntr::boss_rush_ui::BossRushUi boss_rush_ui;
+    shared.boss_rush_ui.store(&boss_rush_ui, std::memory_order_release);
+    const auto br_cli = ntr::boss_rush_host::parse_cli_args(
+        argc, argv, ntr::remaster::boss_rush::BossGame::SpiritTracks);
+    if (!br_cli.disabled_message.empty()) {
+        std::fprintf(stderr, "%s\n", br_cli.disabled_message.c_str());
+    }
+    bool br_cli_started = false;
+#ifdef __ANDROID__
+#endif
     auto flush_save = [&] {
         std::vector<uint8_t> data;
         bool backup = false;
@@ -6434,6 +7094,7 @@ int main(int argc, char** argv) {
         if (video) shared.video_dirty = true;
     };
 #ifndef __ANDROID__
+    bool center_mouse = false;  // the "Recenter mouse" button or key: done below, where the screens' places are known
     // The "Show / hide mouse cursor" button or key: the Mouse cursor setting, kept.
     auto flip_mouse_cursor = [&] {
         settings.mouse_cursor = settings.mouse_cursor ? 0 : 1;
@@ -6453,11 +7114,14 @@ int main(int argc, char** argv) {
                          settings.fullscreen, shared.gpu_failed.load(),
                          settings.autosave_card ? kSlots + settings.autosave_card : settings.slot, slot_times(shared.state_dir)};
         ms.fps_corner = settings.fps_corner;
+        ms.stretch = settings.stretch;
         ms.resume_time = resume_time(shared.state_dir);
         ms.stick = settings.stick;
         ms.wide = settings.wide;
         ms.wide_mode = settings.wide_mode;
         ms.textures = settings.tex_filter;
+        ms.link_clothes = settings.link_clothes;
+        ms.link_clothes_ok = shared.link_clothes_ok;
         ms.fixes = settings.fixes;
         ms.frame_rate = settings.frame_rate;
         ms.interp = settings.frame_rate > 0 || settings.interp;
@@ -6470,11 +7134,18 @@ int main(int argc, char** argv) {
         ms.glow = settings.glow;
         ms.screen_filter = settings.screen_filter;
         ms.filter_strength = settings.filter_strength;
+        ms.upscaler = settings.upscaler;
+        ms.upscaler_sharpness = settings.upscaler_sharpness;
+        ms.link_outfit = settings.link_outfit;
+        ms.link_outfit_ok = link_outfit_ok;
         ms.master_volume = settings.master_volume;
         ms.music_volume = settings.music_volume;
         ms.sfx_volume = settings.sfx_volume;
         ms.beep_volume = settings.beep_volume;
         ms.mute_background = settings.mute_background;
+        ms.audio_mode = pt::remaster::audio::audioMode(settings.audio);
+        ms.audio_quality = pt::remaster::audio::audioQuality(settings.audio);
+        ms.music = int(settings.audio.music);
         ms.compute = settings.compute;
         ms.hd_text = settings.hd_text;
         ms.subtitles = settings.subtitles;
@@ -6488,7 +7159,9 @@ int main(int argc, char** argv) {
         ms.buttons = settings.buttons;
         ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
         ms.pad_play = settings.pad_play;
+        ms.lock_on = settings.lock_on;
         ms.train = settings.train;
+        ms.train_speed = settings.train_speed;
         ms.auto_duet = settings.auto_duet;
         ms.auto_blow = settings.auto_blow;
         ms.flute_buttons = settings.flute_buttons;
@@ -6515,6 +7188,7 @@ int main(int argc, char** argv) {
         ms.unpaced = ntr::pad::unpaced.load();
         ms.language = settings.language;
         ms.clock = settings.clock;
+        ms.clock_days = settings.clock_days;
         ms.menu_pause = settings.menu_pause;
         ms.autosave = settings.autosave;
         ms.mouse = settings.mouse;
@@ -6564,13 +7238,14 @@ int main(int argc, char** argv) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
                            ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
                            ((ms.layout == Layout::Both) != (settings.layout == Layout::Both) && (settings.wide || ms.wide)) ||
-                           ms.textures != settings.tex_filter || ms.fixes != settings.fixes ||
+                           ms.textures != settings.tex_filter || ms.link_clothes != settings.link_clothes ||
+                           ms.fixes != settings.fixes || ms.hd_text != settings.hd_text ||
                            ms.frame_rate != settings.frame_rate || ms.interp != settings.interp ||
                            ms.smooth_cuts != settings.smooth_cuts;
         const bool lang_changed = ms.language != settings.language;
         if (r == ntr::MenuResult::Quit) request_quit();
         settings.layout = ms.layout, settings.gpu = ms.gpu, settings.scale = ms.scale;
-        settings.smooth = ms.smooth, settings.fps = ms.fps;
+        settings.smooth = ms.smooth, settings.stretch = ms.stretch, settings.fps = ms.fps;
         // (an autosave chosen in States is not the slot F5 saves to)
         settings.autosave_card = std::clamp(ms.slot - kSlots, 0, ntr::kAutosaves);
         if (!settings.autosave_card) settings.slot = ms.slot;
@@ -6579,7 +7254,9 @@ int main(int argc, char** argv) {
         settings.buttons = ms.buttons;
         if (ms.vehicle_reset) settings.train_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Train);
         settings.pad_play = ms.pad_play;
+        settings.lock_on = ms.lock_on;
         settings.train = ms.train;
+        settings.train_speed = std::clamp(ms.train_speed, 0, 2);
         flute_song_pick = ms.flute_song;
 #ifndef __ANDROID__  // (the phone's SONGS drawer has its own Auto Duet switch)
         if (settings.auto_duet != ms.auto_duet) ntr::pad::flute_auto_duet.store(ms.auto_duet);
@@ -6617,6 +7294,7 @@ int main(int argc, char** argv) {
         settings.wide = ms.wide;
         if (ms.wide) settings.wide_mode = ms.wide_mode;
         settings.tex_filter = std::clamp(ms.textures, 0, 7);
+        settings.link_clothes = ntr::clamp_link_clothes(ms.link_clothes, /*allow_purple=*/true);
         settings.fixes = ms.fixes;
         settings.frame_rate = std::clamp(ms.frame_rate, 0, 5);
         settings.interp = settings.frame_rate > 0;
@@ -6629,15 +7307,24 @@ int main(int argc, char** argv) {
         settings.glow = ms.glow;
         settings.screen_filter = std::clamp(ms.screen_filter, 0, ntr::kScreenFilterCount - 1);
         settings.filter_strength = std::clamp(ms.filter_strength, 0, 100);
+        settings.upscaler = std::clamp(ms.upscaler, 0, ntr::kUpscalerCount - 1);
+        settings.upscaler_sharpness = ntr::clamp_upscaler_sharpness(ms.upscaler_sharpness);
+        settings.link_outfit = std::clamp(ms.link_outfit, 0, 2);
+        st::outfit::set_mode(st::outfit::from_index(settings.link_outfit));
         settings.master_volume = std::clamp(ms.master_volume, 0, 100);
         settings.music_volume = std::clamp(ms.music_volume, 0, 100);
         settings.sfx_volume = std::clamp(ms.sfx_volume, 0, 100);
         settings.beep_volume = std::clamp(ms.beep_volume, 0, 100);
         settings.mute_background = ms.mute_background;
+        pt::remaster::audio::setAudioMode(settings.audio, ms.audio_mode);
+        pt::remaster::audio::setAudioQuality(settings.audio, ms.audio_quality);
+        settings.audio.music = pt::remaster::audio::MusicChoice(std::clamp(ms.music, 0, pt::remaster::audio::kMusicChoices - 1));
         settings.compute = ms.compute;
         settings.language = ms.language;
         if (lang_changed) ntr::set_ui_spanish(resolve_language(settings.language, is_europe) == kLangEs);
         settings.clock = ms.clock;
+        settings.clock_days = ms.clock_days;
+        settings.clock_moved |= ms.clock_days > 0;
         settings.menu_pause = ms.menu_pause;
         settings.autosave = ms.autosave;
         settings.mouse = ms.mouse;
@@ -6667,6 +7354,7 @@ int main(int argc, char** argv) {
         if (ms.hd_text != settings.hd_text || ms.subtitles != settings.subtitles) {
             settings.hd_text = ms.hd_text;
             settings.subtitles = ms.subtitles;
+            ntr::load_hd_art({}, settings.hd_text);  // (switched on: our drawings, read the first time only)
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
         }
         if (ms.fullscreen != settings.fullscreen) set_fullscreen(ms.fullscreen);
@@ -6968,11 +7656,11 @@ int main(int argc, char** argv) {
         shared.has_focus = SDL_GetKeyboardFocus() != nullptr;
 #ifdef __ANDROID__
         if (shared.background_event.exchange(false)) {
-            if (audio) SDL_PauseAudioStreamDevice(audio);
+            audio.pause();
             flush_save();
         }
         if (shared.foreground_event.exchange(false)) {
-            if (audio) SDL_ResumeAudioStreamDevice(audio);
+            audio.resume();
         }
 #endif
         SDL_Event e;
@@ -6997,7 +7685,105 @@ int main(int argc, char** argv) {
         const ntr::ButtonMap play = on_train ? ntr::driving_buttons(settings.buttons, settings.train_binds, ntr::VehicleSet::Train)
                                              : settings.buttons;  // (the map as it is while playing; the menus' is settings.buttons)
         ntr::pad::swap_taken = play.swap_pad != settings.buttons.swap_pad;  // (the phone's activity: its screen swap)
+        const bool br_was_blocking = boss_rush_ui.blocks_gameplay();
+        boss_rush_ui.sync_with_host(boss_rush);
+        shared.br_ui_blocks.store(boss_rush_ui.blocks_gameplay(), std::memory_order_relaxed);
+        if (br_cli.enabled && !br_cli_started && shared.started.load() == 1) {
+            br_cli_started = true;
+            std::string br_err;
+            if (!boss_rush.start_run(br_cli.config, br_err)) {
+                shared.say("Boss Rush: " + br_err, 5000);
+            }
+        }
         while (SDL_PollEvent(&e)) {
+            if (boss_rush_ui.blocks_gameplay()) {
+                if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+                    boss_rush_ui.handle_key(e.key.scancode, boss_rush);
+                    if (!boss_rush_ui.blocks_gameplay()) {
+                        shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_KEY_UP) continue;
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
+                    boss_rush_ui.handle_click(e.button.x, e.button.y, boss_rush);
+                    if (!boss_rush_ui.blocks_gameplay()) {
+                        shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) continue;
+                if (e.type == SDL_EVENT_FINGER_DOWN) {
+                    int ww = 0, wh = 0;
+                    SDL_GetWindowSize(window, &ww, &wh);
+                    if (ww > 0 && wh > 0) {
+                        boss_rush_ui.handle_click(e.tfinger.x * float(ww), e.tfinger.y * float(wh), boss_rush);
+                        if (!boss_rush_ui.blocks_gameplay()) {
+                            shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                        }
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_FINGER_MOTION || e.type == SDL_EVENT_FINGER_UP) continue;
+                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                    const auto b = SDL_GamepadButton(e.gbutton.button);
+                    const int pb = ntr::pad_of_sdl(int(b));
+                    int ds = -1;
+                    for (int i = 0; i < ntr::kDsButtons; ++i) {
+                        if (settings.buttons.pad[size_t(i)] == pb) {
+                            ds = i;
+                            break;
+                        }
+                    }
+                    SDL_Scancode sc = SDL_SCANCODE_UNKNOWN;
+                    if (ds == ntr::kDsUp || b == SDL_GAMEPAD_BUTTON_DPAD_UP) sc = SDL_SCANCODE_UP;
+                    else if (ds == ntr::kDsDown || b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) sc = SDL_SCANCODE_DOWN;
+                    else if (ds == ntr::kDsLeft || b == SDL_GAMEPAD_BUTTON_DPAD_LEFT) sc = SDL_SCANCODE_LEFT;
+                    else if (ds == ntr::kDsRight || b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) sc = SDL_SCANCODE_RIGHT;
+                    else if (ds == ntr::kDsA || b == SDL_GAMEPAD_BUTTON_SOUTH) sc = SDL_SCANCODE_RETURN;
+                    else if (ds == ntr::kDsB || ds == ntr::kDsStart || b == SDL_GAMEPAD_BUTTON_EAST ||
+                             b == SDL_GAMEPAD_BUTTON_START) sc = SDL_SCANCODE_ESCAPE;
+                    if (sc != SDL_SCANCODE_UNKNOWN) {
+                        boss_rush_ui.handle_key(sc, boss_rush);
+                        if (!boss_rush_ui.blocks_gameplay()) {
+                            menu_hold_back |= pad_button_bit(settings.buttons, pb);
+                            shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                        }
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) continue;
+                if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+                    static int br_stick_dir_x = 0;
+                    static int br_stick_dir_y = 0;
+                    constexpr int kDead = 18000;
+                    constexpr int kRel = 10000;
+                    if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX) {
+                        const int v = e.gaxis.value;
+                        if (v < -kDead && br_stick_dir_x != -1) {
+                            br_stick_dir_x = -1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_LEFT, boss_rush);
+                        } else if (v > kDead && br_stick_dir_x != 1) {
+                            br_stick_dir_x = 1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_RIGHT, boss_rush);
+                        } else if (v > -kRel && v < kRel) {
+                            br_stick_dir_x = 0;
+                        }
+                    } else if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) {
+                        const int v = e.gaxis.value;
+                        if (v < -kDead && br_stick_dir_y != -1) {
+                            br_stick_dir_y = -1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_UP, boss_rush);
+                        } else if (v > kDead && br_stick_dir_y != 1) {
+                            br_stick_dir_y = 1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_DOWN, boss_rush);
+                        } else if (v > -kRel && v < kRel) {
+                            br_stick_dir_y = 0;
+                        }
+                    }
+                    continue;
+                }
+            }
             note_input(last_input, e);
             trigger_presses.take(e);  // (LT and RT, as buttons)
             switch (e.type) {
@@ -7156,6 +7942,10 @@ int main(int argc, char** argv) {
                         flip_mouse_cursor();
                         break;
                     }
+                    if (b == play.center_pad && !testing) {
+                        center_mouse = true;
+                        break;
+                    }
                     // The player's own buttons for a save state, the lid and a shout (none at first; the shout's and the
                     // lid's while held: below, with the keys).
                     if (b == play.save_pad && !testing) {
@@ -7213,6 +8003,10 @@ int main(int argc, char** argv) {
                                 flip_mouse_cursor();
                                 break;
                             }
+                            if (play.center_key > 0 && mcode == play.center_key) {
+                                center_mouse = true;
+                                break;
+                            }
                             if (const uint32_t v = on_train ? ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, mcode) : 0)
                                 train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
                             if (!(on_train && ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, mcode))) {
@@ -7258,11 +8052,11 @@ int main(int argc, char** argv) {
                     } else if (!menu.open && e.button.button == SDL_BUTTON_LEFT && !map_capture && !map_fingers.active()) {  // on the minimap?
                         map_capture = map_mouse.down(e.button.x * density, e.button.y * density, map_hit,
                                                      settings.map_place, float(win_pw), float(win_ph), map_aspect);
-                        if (!map_capture && settings.layout == Layout::Auto &&
+                        if (!map_capture && settings.layout == Layout::Auto && !shared.aim_active.load() &&
                             shared.auto_mode.load() == int(ntr::AutoView::BigSmall)) {
                             const int we = settings.wide ? shared.wide_extra.load() : 0;
                             const ntr::Views av = ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(),
-                                                                  false, we, shared.wide_layer.load());
+                                                                  settings.stretch, we, shared.wide_layer.load());
                             const float bx = e.button.x * density, by = e.button.y * density;
                             if ((av.small_layer == 0 && av.top.contains(bx, by)) ||
                                 (av.small_layer == 1 && av.bottom.contains(bx, by))) {
@@ -7389,6 +8183,10 @@ int main(int argc, char** argv) {
                     }
                     if (play.cursor_key > 0 && int(k) == play.cursor_key) {
                         flip_mouse_cursor();
+                        break;
+                    }
+                    if (play.center_key > 0 && int(k) == play.center_key) {
+                        center_mouse = true;
                         break;
                     }
 #endif
@@ -7556,6 +8354,13 @@ int main(int argc, char** argv) {
         // Select and Start: the game's only once they are not the chord that opens the menu (menu_chord.hpp).
         const ntr::MenuChord::Out chord = menu_chord.update(
             pad_held, menu_open ? ntr::MenuChord::kBoth : menu_hold_back, settings.start_hold, SDL_GetTicks());
+        if (boss_rush_ui.blocks_gameplay()) {
+            menu_hold_back |= pad_held;
+            key_taken |= kb_held;
+        } else if (br_was_blocking) {
+            menu_hold_back |= pad_held;
+            key_taken |= kb_held;
+        }
         menu_hold_back &= pad_held;  // (each button the menu took is the game's again once it is let go)
         pad_held = (pad_held & ~ntr::MenuChord::kBoth) | chord.held;
         pad_buttons = (pad_buttons & ~ntr::MenuChord::kBoth) | chord.held;
@@ -7595,10 +8400,10 @@ int main(int argc, char** argv) {
             const ntr::ButtonMap& m = play;
             // (F: the quick wheel, the same way)
             shared.wheel_key = !menu_open && keys[SDL_SCANCODE_F] && key_bit(m, SDL_SCANCODE_F) == 0 && m.blow_key != SDL_SCANCODE_F &&
-                               m.lid_key != SDL_SCANCODE_F && m.zelda_key != SDL_SCANCODE_F && m.cursor_key != SDL_SCANCODE_F &&
+                               m.lid_key != SDL_SCANCODE_F && m.zelda_key != SDL_SCANCODE_F && m.cursor_key != SDL_SCANCODE_F && m.center_key != SDL_SCANCODE_F &&
                                !ntr::has_item_key(m, SDL_SCANCODE_F);
             shared.adventure_key = !menu_open && keys[SDL_SCANCODE_V] && key_bit(m, SDL_SCANCODE_V) == 0 && m.blow_key != SDL_SCANCODE_V &&
-                                   m.lid_key != SDL_SCANCODE_V && m.zelda_key != SDL_SCANCODE_V && m.cursor_key != SDL_SCANCODE_V &&
+                                   m.lid_key != SDL_SCANCODE_V && m.zelda_key != SDL_SCANCODE_V && m.cursor_key != SDL_SCANCODE_V && m.center_key != SDL_SCANCODE_V &&
                                    !ntr::has_item_key(m, SDL_SCANCODE_V) &&
                                    !(on_train && ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, SDL_SCANCODE_V));
         }
@@ -7682,6 +8487,7 @@ int main(int argc, char** argv) {
         shared.stick_on = settings.stick && !menu_open;
         shared.pad_play = settings.pad_play && !rom_patched && !menu_open;
         shared.train = settings.train;
+        shared.train_speed = rom_patched ? -1 : settings.train_speed;
         shared.action_prompt = settings.action_prompt;
         shared.adventure_menu = settings.adventure_menu;
         shared.europe = is_europe;
@@ -7689,11 +8495,12 @@ int main(int argc, char** argv) {
         {  // "Button names in text": the controls the game's text names (st_dialogue.hpp)
             st::dialogue::set_enabled(settings.button_text && !rom_patched);
 #ifdef __ANDROID__
-            SDL_Gamepad* hint_pad = pads.empty() ? nullptr : pads.front();
+            constexpr bool phone = true;
 #else
             // (the hints name the keyboard's keys, a controller plugged in or not, until the player uses it: last_input.hpp)
-            SDL_Gamepad* hint_pad = pads.empty() || !last_input.pad() ? nullptr : pads.front();
+            constexpr bool phone = false;
 #endif
+            SDL_Gamepad* hint_pad = ntr::hint_device(phone, !pads.empty(), last_input.pad()) == ntr::HintDevice::Pad ? pads.front() : nullptr;
             {
 #ifdef __ANDROID__
                 const auto fdev = hint_pad ? st::flute_buttons::InputDevice::Pad : st::flute_buttons::InputDevice::Touch;
@@ -7720,7 +8527,8 @@ int main(int argc, char** argv) {
                 // (Direct's badge names a connected controller's Zelda button; the on-screen ZELDA button says its own)
                 shared.touch_only = !pad || settings.pad_mode == 2;
                 if (!shared.touch_only.load())
-                    hk.zelda = pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, settings.button_icons);
+                    hk.zelda = pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, settings.button_icons),
+                    order_hints(hk, settings.buttons, pad, shared.zelda_lt.load() && has_stick(pad), settings.button_icons);
 #else
                 const bool pad_used = pad && settings.pad_mode != 2;
                 const bool icons = settings.button_icons;
@@ -7734,9 +8542,10 @@ int main(int argc, char** argv) {
                           of(ntr::kDsA), of(ntr::kDsB), of(ntr::kDsY)};
                 }
                 hk.place = ntr::icons::place_hint(pad_used, icons, pi);
-                // (Phantom Zelda's key, beside the game's view icon; with a controller its LT too, or D-pad up: see zelda_lt)
+                // (Phantom Zelda's key, beside the game's view icon; with a controller in use its LT, or D-pad up: see zelda_lt)
                 hk.zelda = key_text_name(settings.buttons.zelda_key, icons);
-                if (pad) hk.zelda += (hk.zelda.empty() ? "" : "/") + pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, icons);
+                if (pad) hk.zelda = pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, icons);
+                order_hints(hk, settings.buttons, pad, shared.zelda_lt.load() && has_stick(pad), icons);
 #endif
 #ifdef __ANDROID__
                 const bool pad_names = pad, key_names = false;
@@ -7770,8 +8579,42 @@ int main(int argc, char** argv) {
                     };
                     hk.vehicle.up = of(ntr::kVbGearUp), hk.vehicle.down = of(ntr::kVbGearDown), hk.vehicle.map = of(ntr::kVbMap);
                     hk.vehicle.act = of(ntr::kVbWhistle), hk.vehicle.left = of(ntr::kVbSwitchLeft), hk.vehicle.right = of(ntr::kVbSwitchRight);
+                    // (a rabbit's net: the cannon's button, or the keyboard's A)
+                    hk.vehicle.net = pad_names ? of(ntr::kVbFire) : key_text_name(settings.buttons.key[size_t(ntr::kDsA)], icons_on);
+                    // (the boost is the DS's L or R held, the first of them that is no train action)
+                    if (settings.pad_play && !rom_patched)
+                        for (const int ds : {int(ntr::kDsL), int(ntr::kDsR)}) {
+                            const int b = settings.buttons.pad[size_t(ds)], k = settings.buttons.key[size_t(ds)];
+                            if (pad_names ? b == ntr::kPadNone || ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b)
+                                          : !k || ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k))
+                                continue;
+                            hk.vehicle.boost = pad_names ? pad_text_name(pad, b, icons_on) : key_text_name(k, icons_on);
+                            hk.vehicle.boost_word = ntr::tr("Boost", "Turbo");
+                            break;
+                        }
                     hk.vehicle.menu = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ntr::kDsStart)], icons_on)
                                                 : key_text_name(settings.buttons.key[size_t(ntr::kDsStart)], icons_on);
+                }
+                {  // (a boomerang aimed at several targets: aim_hint.hpp; a phone without a controller: its on-screen buttons)
+                    const bool icons_on = settings.button_icons;
+                    const bool rt_free = pad_button_bit(settings.buttons, ntr::kPadRightTrigger) == 0;
+                    const auto of = [&](int ds) {
+                        return pad_names   ? pad_text_name(pad, settings.buttons.pad[size_t(ds)], icons_on)
+                               : key_names ? key_text_name(settings.buttons.key[size_t(ds)], icons_on)
+                               : icons_on  ? ntr::icons::ds_button_icon(ds)
+                                           : std::string(ntr::kDsButtonNames[ds]);
+                    };
+                    ntr::AimHintNames an;
+                    an.a = of(ntr::kDsA), an.b = of(ntr::kDsB), an.r = of(ntr::kDsR), an.l = of(ntr::kDsL), an.rt_free = rt_free;
+                    if (pad_names) an.rt = pad_text_name(pad, ntr::kPadRightTrigger, icons_on);
+                    if (pad_names && icons_on) an.stick = ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick);
+                    if (key_names) {
+                        const auto& key = settings.buttons.key;
+                        an.arrows = key[ntr::kDsUp] == SDL_SCANCODE_UP && key[ntr::kDsDown] == SDL_SCANCODE_DOWN &&
+                                    key[ntr::kDsLeft] == SDL_SCANCODE_LEFT && key[ntr::kDsRight] == SDL_SCANCODE_RIGHT;
+                        for (int i = 0; i < 4; i++) an.ways[i] = of(ntr::kDsUp + i);
+                    }
+                    hk.aim = ntr::aim_hint_keys(pad_names ? ntr::HintDevice::Pad : key_names ? ntr::HintDevice::Keys : ntr::HintDevice::Screen, an);
                 }
                 if (!(hk == hint_keys_shown)) {
                     hint_keys_shown = hk;
@@ -7849,7 +8692,7 @@ int main(int argc, char** argv) {
         // (N shouts unless the player gave N another job)
         const bool key_shout = !menu_open && play.blow_key != SDL_SCANCODE_N &&
                                key_bit(play, SDL_SCANCODE_N) == 0 &&
-                               play.lid_key != SDL_SCANCODE_N && play.cursor_key != SDL_SCANCODE_N && keys[SDL_SCANCODE_N];
+                               play.lid_key != SDL_SCANCODE_N && play.cursor_key != SDL_SCANCODE_N && play.center_key != SDL_SCANCODE_N && keys[SDL_SCANCODE_N];
         shared.blow = key_blow || pad_blow;
         shared.blow_sample = key_blow || pad_blow || ntr::pad::blow_sample.load();
         shared.shout = key_shout || pad_shout || ntr::pad::blow.load();
@@ -7883,12 +8726,11 @@ int main(int argc, char** argv) {
         // LT, or its D-pad Up if it has no stick or its LT is a DS button (the game thread takes it only while she is there).
         if (const int want = ntr::pad::zelda_move.exchange(-1); want >= 0) settings.zelda_move = std::clamp(want, 0, 2);
         shared.zelda_move = settings.zelda_move;
-        {  // (Direct's own keys, where the player gave them no other job)
-            const auto own = [&](SDL_Scancode k) {
-                return !menu_open && keys[k] && key_bit(settings.buttons, k) == 0 && settings.buttons.blow_key != k &&
-                       settings.buttons.lid_key != k && settings.buttons.zelda_key != k;
-            };
-            shared.zelda_shift = own(SDL_SCANCODE_LSHIFT), shared.zelda_call = own(SDL_SCANCODE_G);
+        {  // (her own keys, where the player gave them no other job; G with a Shift that has one is neither call nor stay)
+            const auto own = [&](SDL_Scancode k) { return !menu_open && keys[k] && key_unused(settings.buttons, k); };
+            const bool shift = own(SDL_SCANCODE_LSHIFT);
+            shared.zelda_shift = shift, shared.zelda_call = own(SDL_SCANCODE_G) && (shift || !keys[SDL_SCANCODE_LSHIFT]);
+            shared.zelda_no_down = pad_button_bit(play, ntr::kPadDown) != ntr::KeyDown;
         }
         shared.zelda_key = !menu_open && ((settings.buttons.zelda_key > 0 && key_or_mouse_down(keys, settings.buttons.zelda_key)) ||
                                           ntr::pad::zelda_key.load());
@@ -7899,6 +8741,7 @@ int main(int argc, char** argv) {
                 for (SDL_Gamepad* p : pads)
                     up |= !(lt_free && has_stick(p)) && SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP);
             shared.zelda_pad_up = up, shared.zelda_lt = lt_free;
+            shared.lock_on = settings.lock_on && lt_free;
         }
         // Choices from the Android app's on-screen pad and menu.
         bool changed = false;
@@ -7910,12 +8753,26 @@ int main(int argc, char** argv) {
             if (settings.wide && was_both != (settings.layout == Layout::Both)) video = true;
         }
         if (const int want = ntr::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
+        if (const int want = ntr::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
+        if (const int want = ntr::pad::dual_boss.exchange(-1); want >= 0) settings.dual_boss = want != 0, changed = true;
         if (const int want = ntr::pad::screen_filter.exchange(-1);
             want >= 0 && want < ntr::kScreenFilterCount && want != settings.screen_filter)
             settings.screen_filter = want, changed = true;
         if (const int want = ntr::pad::filter_strength.exchange(-1);
             want >= 0 && want <= 100 && want != settings.filter_strength)
             settings.filter_strength = want, changed = true;
+        if (const int want = ntr::pad::upscaler.exchange(-1);
+            want >= 0 && want < ntr::kUpscalerCount && want != settings.upscaler)
+            settings.upscaler = want, changed = true;
+        if (const int want = ntr::pad::upscaler_sharpness.exchange(-1);
+            want >= 0 && want <= 100 && want != settings.upscaler_sharpness)
+            settings.upscaler_sharpness = want, changed = true;
+        if (const int want = ntr::pad::link_outfit.exchange(-1);
+            want >= 0 && want <= 2 && want != settings.link_outfit) {
+            settings.link_outfit = want;
+            st::outfit::set_mode(st::outfit::from_index(settings.link_outfit));
+            changed = true;
+        }
         if (const int want = ntr::pad::master_volume.exchange(-1);
             want >= 0 && want <= 100 && want != settings.master_volume)
             settings.master_volume = want, changed = true;
@@ -7925,8 +8782,18 @@ int main(int argc, char** argv) {
             settings.beep_volume = std::clamp(want >> 16 & 0xFF, 0, 100);
             changed = true;
         }
+        if (const int want = ntr::pad::audio_mode.exchange(-1);
+            want >= 0 && want != pt::remaster::audio::audioMode(settings.audio))
+            pt::remaster::audio::setAudioMode(settings.audio, want), changed = true;
+        if (const int want = ntr::pad::audio_quality.exchange(-1);
+            want >= 0 && want != pt::remaster::audio::audioQuality(settings.audio))
+            pt::remaster::audio::setAudioQuality(settings.audio, want), changed = true;
+        if (const int want = ntr::pad::music.exchange(-1); want >= 0 && want != int(settings.audio.music))
+            settings.audio.music = pt::remaster::audio::MusicChoice(want), changed = true;
         if (const int want = ntr::pad::hd_text.exchange(-1); want >= 0) {
+            video |= (want != 0) != settings.hd_text;  // (its hearts, icons and menus)
             settings.hd_text = want != 0;
+            ntr::load_hd_art({}, settings.hd_text);  // (switched on: our drawings, read the first time only)
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
             changed = true;
         }
@@ -7937,9 +8804,11 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::single_one_camera.exchange(-1); want >= 0) settings.single_one_camera = want != 0, changed = true;
         if (const int want = ntr::pad::subtitles.exchange(-1); want >= 0) {
             settings.subtitles = want != 0;
+            ntr::load_hd_art({}, settings.hd_text);  // (switched on: our drawings, read the first time only)
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
             changed = true;
         }
+        if (const int want = ntr::pad::lock_on.exchange(-1); want >= 0) settings.lock_on = want != 0, changed = true;
         if (const int want = ntr::pad::pad_play.exchange(-1); want >= 0) settings.pad_play = want != 0, changed = true;
         if (const int want = ntr::pad::button_text.exchange(-1); want >= 0 && (want != 0) != settings.button_text)
             settings.button_text = want != 0, changed = true;
@@ -7949,9 +8818,11 @@ int main(int argc, char** argv) {
             settings.action_prompt = want != 0, changed = true;
         if (const int want = ntr::pad::prompt_style.exchange(-1); want >= 0 && want != settings.prompt_style)
             settings.prompt_style = want, changed = true;
+        if (const int want = ntr::pad::train_speed.exchange(-1); want >= 0 && want <= 2 && want != settings.train_speed)
+            settings.train_speed = want, changed = true;
         if (const int want = ntr::pad::train_opts.exchange(-1); want >= 0) settings.train = want & 7, changed = true;
         if (const int want = ntr::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
-        if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want <= 1) settings.aim_mode = want, changed = true;
+        if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want < ntr::kAimModeCount) settings.aim_mode = want, changed = true;
         if (const int want = ntr::pad::aim_speed.exchange(-1); want >= 0 && want <= 4) settings.aim_speed = want, changed = true;
         if (const int want = ntr::pad::item_hold.exchange(-1); want >= 0 && want <= 1) settings.item_hold = want, changed = true;
         if (const int want = ntr::pad::text_speed.exchange(-1); want >= 0 && want <= 2) settings.text_speed = want, changed = true;
@@ -7966,7 +8837,10 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::start_hold.exchange(-1); want >= 0) settings.start_hold = want != 0, changed = true;
         if (const int want = ntr::pad::adventure_menu.exchange(-1); want >= 0 && (want != 0) != settings.adventure_menu)
             settings.adventure_menu = want != 0, changed = true;
-        if (const int want = ntr::pad::clock_hour.exchange(-3); want >= -1 && want <= 23) settings.clock = want, changed = true;
+        if (const int want = ntr::pad::clock_hour.exchange(-3); want >= -1 && want <= 23) {
+            settings.clock = want, settings.clock_days = want < 0 ? 0 : ntr::pad::clock_days.load();
+            settings.clock_moved |= settings.clock_days > 0, changed = true;
+        }
         if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
             settings.free_cam = want != 0, changed = true;
         if (ntr::pad::pad_map_new.exchange(false)) {
@@ -7984,6 +8858,15 @@ int main(int argc, char** argv) {
             std::lock_guard<std::mutex> lock(ntr::pad::key_map_mutex);
             ntr::parse_key_map(ntr::pad::key_map_text, settings.buttons);
             changed = true;
+        }
+        // Pick up a sandbox save copy queued by Boss Rush (thread-safe across game/main threads).
+        {
+            std::lock_guard<std::mutex> lock(shared.boss_rush_sandbox_mutex);
+            if (!shared.boss_rush_sandbox_file.empty()) {
+                sandbox_file = std::move(shared.boss_rush_sandbox_file);
+                shared.boss_rush_sandbox_file.clear();
+                sandbox_label = "Boss Rush";
+            }
         }
         // The dev sandbox (save_sink.hpp), asked for by the developer menu or a test script: the game stops, its last
         // save is written where it belongs, saves go to the other file from here, and the game starts again on that
@@ -8111,6 +8994,11 @@ int main(int argc, char** argv) {
         }
         if (const int want = ntr::pad::textures.exchange(-1); want >= 0 && want <= 7 && want != settings.tex_filter)
             settings.tex_filter = want, changed = video = true;
+        if (const int want = ntr::pad::link_clothes.exchange(-1); want >= 0 && want <= 3) {
+            const int clamped = ntr::clamp_link_clothes(want, /*allow_purple=*/true);
+            if (clamped != settings.link_clothes)
+                settings.link_clothes = clamped, changed = video = true;
+        }
         if (const int want = ntr::pad::fixes.exchange(-1); want >= 0 && want <= 3 && want != settings.fixes)
             settings.fixes = want, changed = video = true;
         if (const int want = ntr::pad::smooth_cuts.exchange(-1); want >= 0 && (want != 0) != settings.smooth_cuts)
@@ -8229,6 +9117,8 @@ int main(int argc, char** argv) {
             map_hit = r;
             map_hit.y += float(ntr::pad::map_dy.load());  // (drawn higher: a text box under it)
             if (!map_on || ntr::pad::map_hidden.load()) map_hit = ntr::Rect{};  // (a cutscene: not drawn, not there)
+            // (an item aimed: a press there is the aim's, as in Single - the screens changed places under it)
+            if (shared.aim_active.load() && !map_edit) map_hit = ntr::Rect{};
             const bool over = !menu.open && SDL_GetMouseFocus() == window && map_hit.contains(px, py);
             ntr::pad::map_hot = map_edit ? 2 : (map_capture || map_fingers.active() || over) ? 1 : 0;
         }
@@ -8278,27 +9168,42 @@ int main(int argc, char** argv) {
                                   (ntr::pad::flute_single.load() != 0) && settings.layout != Layout::Both &&
                                   wide_layer != 2;
         // (Single: the layout, or a boss fight's one camera in another layout, as the game thread laid the frame out)
-        const bool single_now = shared.single_now.load() && !ntr::second::active();
-        if (ntr::second::active()) {  // (two displays: as the game thread laid them out)
+        const bool dual_active = ntr::second::active();
+        const bool dual_boss_now = dual_active && shared.dual_boss_active.load();
+        const bool single_now = shared.single_now.load() && (!dual_active || dual_boss_now);
+        if (dual_active) {  // (two displays: as the game thread laid them out)
             int sw = 0, sh = 0;
             ntr::second::size(sw, sh);
+            const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
-                                                           ntr::second::layer(), false, wide_extra, wide_layer);
-            views = d.views;
+                                                           sl_want, settings.stretch, wide_extra, wide_layer);
+            views = dual_boss_now
+                        ? ntr::compute_single_views(float(win_pw), float(win_ph), ntr::SingleScene::Stitched,
+                                                    wide_extra, wide_layer, false, false, false, settings.stretch).views
+                        : d.views;
             float sx = 0, sy = 0;  // a finger on the second display, when it shows the touch screen (the AYN Thor)
             if (d.second_layer == 1 && !menu_open && ntr::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
                 on_touch = true, touch_rect = d.second, mx = sx, my = sy;
         } else if (flute_single) {
-            views = ntr::compute_flute_views(float(win_pw), float(win_ph), false, wide_extra, wide_layer);
+            views = ntr::compute_flute_views(float(win_pw), float(win_ph), settings.stretch, wide_extra, wide_layer);
         } else if (single_now) {  // (the scene the game thread laid the frame out as)
             views = ntr::compute_single_views(float(win_pw), float(win_ph), ntr::SingleScene(shared.single_scene.load()),
-                                              wide_extra, wide_layer).views;
+                                              wide_extra, wide_layer, true, false, false, settings.stretch).views;
         } else {
             const Layout shown = settings.layout == Layout::Top && shared.pointer_shown ? Layout::Bottom : settings.layout;
             views = shown == Layout::Auto
-                        ? ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(), false, wide_extra, wide_layer)
-                        : ntr::compute_views(float(win_pw), float(win_ph), shown, false, wide_extra, wide_layer);
+                        ? ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(), settings.stretch, wide_extra, wide_layer)
+                        : ntr::compute_views(float(win_pw), float(win_ph), shown, settings.stretch, wide_extra, wide_layer);
         }
+#ifndef __ANDROID__
+        // Recenter mouse: back to the middle of the touch screen's picture (else the window's), from outside the window
+        // too. Not with a mouse button held: the jump would be a stroke of the stylus or a turn of the camera.
+        if (std::exchange(center_mouse, false) && !menu_open && !mouse_buttons && SDL_GetKeyboardFocus() == window && density > 0) {
+            const ntr::MousePoint c = ntr::mouse_middle(views.bottom_shown, views.bottom.x, views.bottom.y, views.bottom.w,
+                                                        views.bottom.h, float(win_pw), float(win_ph));
+            SDL_WarpMouseInWindow(window, c.x / density, c.y / density);
+        }
+#endif
         std::array<ntr::HudMove, 32> hud{};
         int hud_count = 0;
         if (ntr::touch_hud_moved(wide_layer, wide_extra,
@@ -8351,10 +9256,11 @@ int main(int argc, char** argv) {
             const bool joined = single_now && wide_layer == 2 && views.top_shown &&
                                 ntr::SingleScene(shared.single_scene.load()) == ntr::SingleScene::Stitched;
             float ax = 0, ay = 0;
-            // An item or the cannon aimed: beside the picture is its nearest edge, but for the other screen and what is
-            // drawn over the bars (a hint, the small screen, a HUD piece), which keep their own clicks.
+            // An item or the cannon aimed: beside the picture is its nearest edge, but for what is drawn over the bars (a
+            // hint, a HUD piece), which keeps its own clicks. So does the other screen for the cannon; an item is aimed
+            // over it too: the map there takes no clicks meanwhile, and the aim stopped dead on it.
             bool bars = (shared.aim_active.load() || shared.cannon_active.load()) && !hint_press &&
-                        !(views.top_shown && views.top.contains(hover_x, hover_y));
+                        (shared.aim_active.load() || !(views.top_shown && views.top.contains(hover_x, hover_y)));
             if (bars && single_now) {
                 int x = 0, y = 0;
                 std::lock_guard<std::mutex> lock(shared.hint_mutex);
@@ -8376,7 +9282,7 @@ int main(int argc, char** argv) {
             static float last_mx = mx, last_my = my;
             const uint32_t kb = menu_open ? 0u : keyboard_buttons(settings.buttons);
             const auto way = [kb](uint32_t less, uint32_t more) { return ((kb & more) ? 1 : 0) - ((kb & less) ? 1 : 0); };
-            const bool mouse_used = mouse_here && (mouse_buttons != 0 || std::hypot(mx - last_mx, my - last_my) > 0.5f);
+            const bool mouse_used = mouse_here && ntr::KeyAim::mouse_aims(mouse_buttons, std::hypot(mx - last_mx, my - last_my));
             last_mx = mx, last_my = my;
             shared.aim_key_a = (kb & ntr::KeyA) != 0;
             key_aim.step(shared.aim_active.load() || shared.rabbit_field.load(), way(ntr::KeyLeft, ntr::KeyRight), way(ntr::KeyUp, ntr::KeyDown), mouse_used,
@@ -8645,12 +9551,18 @@ int main(int argc, char** argv) {
     const int rc = shared.started == -1 ? 1 : shared.exit_code;
     if (rc != 0 && ntr::last_fatal()[0]) error_box(std::string("The game stopped: ") + ntr::last_fatal(), window);
     for (SDL_Gamepad* p : pads) SDL_CloseGamepad(p);
-    if (audio) SDL_DestroyAudioStream(audio);
+    audio.close();
 #ifdef __ANDROID__
     if (texture) SDL_DestroyTexture(texture);
     if (renderer) SDL_DestroyRenderer(renderer);
 #endif
     SDL_DestroyWindow(window);
+    shared.boss_rush.store(nullptr, std::memory_order_release);
+    shared.boss_rush_ui.store(nullptr, std::memory_order_release);
+    shared.boss_rush_adapter.store(nullptr, std::memory_order_release);
+#ifdef __ANDROID__
+#endif
+    boss_rush.abort();
     SDL_Quit();
     return rc;
 }

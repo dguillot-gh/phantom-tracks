@@ -190,6 +190,7 @@ RomPicture cell(const std::vector<NarcFile>& files, const std::string& stem, int
     if (!cer || !cgr || !clr) return pic;
     // Colours.
     std::vector<uint32_t> pal;
+    std::vector<uint16_t> raw;  // (as the DS has them)
     {
         const std::span<const uint8_t> d(clr->data);
         const size_t p = section(d, "TTLP");
@@ -199,7 +200,7 @@ RomPicture cell(const std::vector<NarcFile>& files, const std::string& stem, int
         const size_t start = p + 8 + off;
         if (start > d.size()) return pic;
         if (size == 0 || start + size > d.size()) size = uint32_t(d.size() - start);
-        for (size_t i = 0; i + 1 < size; i += 2) pal.push_back(bgr555(u16(d, start + i)));
+        for (size_t i = 0; i + 1 < size; i += 2) raw.push_back(u16(d, start + i)), pal.push_back(bgr555(raw.back()));
     }
     // Tiles.
     const std::span<const uint8_t> gd(cgr->data);
@@ -252,6 +253,7 @@ RomPicture cell(const std::vector<NarcFile>& files, const std::string& stem, int
     std::vector<uint32_t> px(size_t(W) * size_t(H), 0);
     for (auto it = list.rbegin(); it != list.rend(); ++it) {  // (the first piece is in front)
         const Piece& q = *it;
+        std::vector<uint8_t> numbers(size_t(q.w) * size_t(q.h), 0);
         const size_t t0 = (size_t(q.tile) << shift) * 32 / tile_bytes;
         for (int ty = 0; ty < q.h / 8; ty++)
             for (int tx = 0; tx < q.w / 8; tx++) {
@@ -263,12 +265,26 @@ RomPicture cell(const std::vector<NarcFile>& files, const std::string& stem, int
                     const size_t ci = size_t(four ? q.pal * 16 + v : v);
                     const uint32_t c = ci < pal.size() ? pal[ci] : 0xFFFF00FFu;
                     int sx = tx * 8 + (i & 7), sy = ty * 8 + (i >> 3);
+                    numbers[size_t(sy) * size_t(q.w) + size_t(sx)] = uint8_t(v);
                     if (q.hf) sx = q.w - 1 - sx;
                     if (q.vf) sy = q.h - 1 - sy;
                     const int X = q.x - x0 + sx, Y = q.y - y0 + sy;
                     if (X >= 0 && X < W && Y >= 0 && Y < H) px[size_t(Y) * size_t(W) + size_t(X)] = c;
                 }
             }
+        // (its name, as the renderer makes it: ffcc_hd_sprites.inc)
+        RomPart part{q.x - x0, q.y - y0, q.w, q.h, 2166136261u, {}, q.hf, q.vf};
+        uint32_t n = 0, sum[3] = {};
+        for (const uint8_t v : numbers) {
+            part.id = (part.id ^ v) * 16777619u;
+            if (!v) continue;
+            n++;
+            const size_t ci = size_t(four ? q.pal * 16 + v : v);
+            for (int k = 0; k < 3 && ci < raw.size(); k++) sum[k] += uint32_t(raw[ci] >> (5 * k) & 31) * 8;
+        }
+        part.id = ((part.id ^ uint32_t(q.w)) * 16777619u ^ uint32_t(q.h)) * 16777619u;
+        for (int k = 0; k < 3 && n; k++) part.mean[size_t(k)] = uint8_t(sum[k] / n);
+        if (n) pic.parts.insert(pic.parts.begin(), part);
     }
     // Cropped to what is drawn.
     int cx0 = W, cy0 = H, cx1 = -1, cy1 = -1;
@@ -278,6 +294,7 @@ RomPicture cell(const std::vector<NarcFile>& files, const std::string& stem, int
                 cx0 = std::min(cx0, x), cy0 = std::min(cy0, y), cx1 = std::max(cx1, x), cy1 = std::max(cy1, y);
     if (cx1 < 0) return pic;
     pic.w = cx1 - cx0 + 1, pic.h = cy1 - cy0 + 1;
+    for (RomPart& q : pic.parts) q.x -= cx0, q.y -= cy0;
     pic.argb.resize(size_t(pic.w) * size_t(pic.h));
     for (int y = 0; y < pic.h; y++)
         for (int x = 0; x < pic.w; x++) pic.argb[size_t(y) * size_t(pic.w) + size_t(x)] = px[size_t(y + cy0) * size_t(W) + size_t(x + cx0)];

@@ -16,9 +16,18 @@
 
 namespace ntr {
 
+// One of a cell's sprites, as our drawings are known by (ntr/hd_art.hpp): its place in the picture and whether it is turned over.
+struct RomPart {
+    int x = 0, y = 0, w = 0, h = 0;
+    uint32_t id = 0;
+    std::array<uint8_t, 3> mean{};
+    bool hf = false, vf = false;
+};
+
 struct RomPicture {
     int w = 0, h = 0;
     std::vector<uint32_t> argb;  // 0xAARRGGBB rows (0: clear)
+    std::vector<RomPart> parts;  // rom_art::cell()'s sprites, the first in front
     bool empty() const { return w <= 0 || h <= 0; }
 };
 

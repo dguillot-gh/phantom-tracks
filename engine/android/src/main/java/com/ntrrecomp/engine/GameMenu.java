@@ -867,6 +867,19 @@ final class GameMenu {
                 .show();
     }
 
+    private void setClock(int hour, int days) {
+        prefs.edit().putInt("clock", hour).putInt("clock_days", days).apply();
+        NativeInput.nativeSetClock(hour, days);
+    }
+
+    /** The days after today that may still be chosen: the DS's clock ends with 2099. */
+    private static int clockLastDay() {
+        final java.util.GregorianCalendar now = new java.util.GregorianCalendar();
+        final long today = java.util.Date.UTC(now.get(java.util.Calendar.YEAR) - 1900, now.get(java.util.Calendar.MONTH),
+                now.get(java.util.Calendar.DAY_OF_MONTH), 0, 0, 0);
+        return (int) Math.max(0, (java.util.Date.UTC(199, 11, 31, 0, 0, 0) - today) / 86400000L);
+    }
+
     /** A row that does something (A, or a tap); `value` at the right (null: an arrow). */
     private Item actionRow(LinearLayout list, String key, String label, String value, boolean danger, Runnable run) {
         final TextView v = value != null ? text(value, 13, MUTED) : arrow("›");
@@ -1086,18 +1099,28 @@ final class GameMenu {
                 });
         {
             final int cur = prefs.getInt("clock", -1);
-            final int shownHour = cur >= 0 && cur <= 23 ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-            final String val = cur >= 0 && cur <= 23 ? String.format(Locale.US, "%02d:00", shownHour) : "Real";
-            stepperRow(list, "game.clock", null, val, cur >= 0 ? "Real" : "Fix", true, d -> {
-                final int next = (shownHour + (d < 0 ? 23 : 1)) % 24;
-                prefs.edit().putInt("clock", next).apply();
-                NativeInput.nativeSetClockHour(next);
+            final boolean fixed = cur >= 0 && cur <= 23;
+            final int days = fixed ? Math.max(0, prefs.getInt("clock_days", 0)) : 0;
+            final int hour = fixed ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            final String val = !fixed ? "Real" : days > 0 ? String.format(Locale.US, "Day +%d, %02d:00", days, hour)
+                    : String.format(Locale.US, "%02d:00", hour);
+            final int last = clockLastDay();
+            // (as the PC's menu_model.cpp clock_step: across midnight, never before today at 00:00)
+            final IntConsumer on = hours -> {
+                final int at = days * 24 + hour + hours;
+                if (at < 0 || at >= (last + 1) * 24) return;
+                setClock(at % 24, at / 24);
+            };
+            stepperRow(list, "game.clock", null, val, fixed ? "Real" : "Fix", true, d -> {
+                on.accept(d < 0 ? -1 : 1);
                 rebuild("game.clock");
             }, () -> {
-                final int next = cur >= 0 ? -1 : shownHour;
-                prefs.edit().putInt("clock", next).apply();
-                NativeInput.nativeSetClockHour(next);
+                setClock(fixed ? -1 : hour, 0);
                 rebuild("game.clock");
+            });
+            actionRow(list, "game.clock_next", null, null, false, () -> {
+                on.accept(24);
+                rebuild("game.clock_next");
             });
         }
         toggleRow(list, "game.menu_pause", null, menuPause(), on -> {
@@ -1115,6 +1138,10 @@ final class GameMenu {
         });
 
         if (ph) {
+            toggleRow(list, "game.hero_mode", null, prefs.getBoolean("hero_mode", false), on -> {
+                prefs.edit().putBoolean("hero_mode", on).apply();
+                NativeInput.nativeSetHeroMode(on);
+            });
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {
                 prefs.edit().putBoolean("ship_controls", on).apply();
                 sendShipOptions(prefs);
@@ -1152,6 +1179,11 @@ final class GameMenu {
             toggleRow(list, "train.controls", null, prefs.getBoolean("train_controls", true), on -> {
                 prefs.edit().putBoolean("train_controls", on).apply();
                 sendTrainOptions(prefs);
+            });
+            final int trainSpeed = Math.max(0, Math.min(2, prefs.getInt("train_speed", 0)));
+            choiceRow(list, "train.speed", null, new String[] {"Normal", "1.5x", "2x"}, trainSpeed, null, i -> {
+                prefs.edit().putInt("train_speed", i).apply();
+                NativeInput.nativeSetTrainSpeed(i);
             });
             toggleRow(list, "train.detent", null, prefs.getBoolean("reverse_detent", true), on -> {
                 prefs.edit().putBoolean("reverse_detent", on).apply();
@@ -1221,8 +1253,18 @@ final class GameMenu {
                             prefs.edit().putInt(DualDisplay.PREF_SHOWS, i).apply();
                             if (dual != null) dual.update();
                         });
+                choiceRow(list, "display.dual_boss", null, new String[] {"Separate", "One picture"},
+                        DualDisplay.bossOnePicture(prefs) ? 1 : 0, null, i -> {
+                            prefs.edit().putBoolean(DualDisplay.PREF_BOSS, i == 1).apply();
+                            NativeInput.nativeSetDualBoss(i == 1);
+                        });
             }
         }
+        choiceRow(list, "display.stretch", null, new String[] {"Fit", "Stretch"}, prefs.getBoolean("stretch", false)
+                ? 1 : 0, null, i -> {
+                    prefs.edit().putBoolean("stretch", i == 1).apply();
+                    NativeInput.nativeSetStretch(i == 1);
+                });
         choiceRow(list, "display.picture", null, new String[] {"Sharp", "Smooth"}, prefs.getBoolean("smooth", false)
                 ? 1 : 0, null, i -> {
                     prefs.edit().putBoolean("smooth", i == 1).apply();
@@ -1233,6 +1275,11 @@ final class GameMenu {
             prefs.edit().putBoolean("fps", on).apply();
             activity.setFpsShown(on);
         });
+        if (cfg.achievementsHandler != null)  // (Phantom Hourglass)
+            toggleRow(list, "display.trophy_popups", null, prefs.getBoolean("trophy_popups", true), on -> {
+                prefs.edit().putBoolean("trophy_popups", on).apply();
+                NativeInput.nativeSetTrophyPopups(on);
+            });
     }
 
     // ---- GRAPHICS ---------------------------------------------------------------------------------------------------
@@ -1291,6 +1338,23 @@ final class GameMenu {
                 });
         if (!opengl) tex.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.textures").help
                 + (texFilter > 0 ? " Saved: " + ScopedPrefs.TEX_FILTER_NAMES[texFilter] + "." : ""));
+
+        final boolean allowPurple = cfg.trainControls;
+        final String[] clothesNames = allowPurple ? ScopedPrefs.LINK_CLOTHES_NAMES_4 : ScopedPrefs.LINK_CLOTHES_NAMES_3;
+        final int linkClothes = ScopedPrefs.getLinkClothes(prefs, allowPurple);
+        final boolean clothesOk = NativeInput.nativeLinkClothesAvailable();
+        final Item clothes = choiceRow(list, "graphics.link_clothes", null, clothesNames,
+                (hardware && clothesOk) ? linkClothes : 0, null, i -> {
+                    prefs.edit().putInt("link_clothes", i).apply();
+                    NativeInput.nativeSetLinkClothes(i);
+                });
+        if (!hardware) clothes.disable("Needs a GPU renderer (OpenGL or Compute): the Software renderer has no "
+                + "texture cache." + (linkClothes > 0 ? " Saved: " + clothesNames[linkClothes] + "." : ""));
+        else if (!clothesOk) clothes.disable("This ROM is missing the multiplayer costume textures, so Link "
+                + "keeps his original clothes.");
+        else if (allowPurple) clothes.help("Wear Link's multiplayer costume colour during normal play. Changes at "
+                + "once without a restart, also on the train, on the maps and in the Collection. The engineer's uniform "
+                + "keeps its colours.");
 
         final int fixes = Math.max(0, Math.min(3, prefs.getInt("fixes", 0)));
         choiceRow(list, "graphics.fixes", null, new String[] {"Off", "Seams", "Warp", "Both"},
@@ -1397,6 +1461,45 @@ final class GameMenu {
                                     : "Sharp pixels has no strength adjustment. ")
                     + MenuRows.get("graphics.filter_strength").help);
         }
+
+        final int up = ScopedPrefs.getUpscaler(prefs);
+        final boolean upBlockedByFilter = sf != 0;
+        final Item upItem = choiceRow(list, "graphics.upscaler", null, ScopedPrefs.UPSCALER_NAMES, up, null, i -> {
+            prefs.edit().putInt("upscaler", i).apply();
+            NativeInput.nativeSetUpscaler(i, ScopedPrefs.getUpscalerSharpness(prefs));
+            rebuild("graphics.upscaler");
+        });
+        if (upBlockedByFilter) {
+            upItem.help("Paused while a Screen filter is active. Set Screen filter to None to use the upscaler.");
+        } else if (up == 1) {
+            upItem.help("AMD FSR 1: the smoothest edges, but it slows a phone down. GSR looks nearly the same.");
+        } else if (up == 2) {
+            upItem.help("Snapdragon GSR 1: nearly the same picture as FSR for much less work. The one for phones.");
+        }
+        final boolean upActive = up != 0 && !upBlockedByFilter;
+        final Item usItem = choiceRow(list, "graphics.upscaler_sharpness", null, ScopedPrefs.PERCENT_NAMES,
+                ScopedPrefs.upscalerSharpnessIndex(prefs), null, i -> {
+                    if (!upActive) return;
+                    final int pct = i * 10;
+                    prefs.edit().putInt("upscaler_sharpness", pct).apply();
+                    NativeInput.nativeSetUpscaler(ScopedPrefs.getUpscaler(prefs), pct);
+                });
+        if (!upActive) {
+            usItem.disable((upBlockedByFilter ? "Paused while a Screen filter is active. "
+                                              : "Turn on Upscaler first. ")
+                    + MenuRows.get("graphics.upscaler_sharpness").help);
+        }
+        if (st) {
+            final boolean outfitOk = NativeInput.nativeLinkOutfitUsable();
+            final int lo = outfitOk ? ScopedPrefs.getLinkOutfit(prefs) : 0;
+            final Item outfitItem = choiceRow(list, "graphics.link_outfit", null,
+                    ScopedPrefs.LINK_OUTFIT_NAMES, lo, new boolean[] {true, outfitOk, outfitOk}, i -> {
+                        if (!outfitOk) return;
+                        prefs.edit().putInt("link_outfit", i).apply();
+                        NativeInput.nativeSetLinkOutfit(i);
+                    });
+            if (!outfitOk) outfitItem.disable("Not available for this ROM release yet.");
+        }
     }
 
     // ---- CONTROLS ---------------------------------------------------------------------------------------------------
@@ -1416,12 +1519,36 @@ final class GameMenu {
                 NativeInput.nativeSetMixVolumes(mix[0], mix[1], mix[2]);
             }, i -> prefs.edit().putInt(key, i * 10).apply());
         }
+        choiceRow(list, "game.audio_mode", null, ScopedPrefs.AUDIO_MODE_NAMES, ScopedPrefs.getAudioMode(prefs),
+                null, i -> {
+                    prefs.edit().putInt("audio_mode", i).apply();
+                    NativeInput.nativeSetEnhancedAudio(i, ScopedPrefs.getAudioQuality(prefs));
+                    rebuild("game.audio_mode");
+                });
+        final Item audioQuality = choiceRow(list, "game.audio_quality", null, ScopedPrefs.AUDIO_QUALITY_NAMES,
+                ScopedPrefs.getAudioQuality(prefs), null, i -> {
+                    prefs.edit().putInt("audio_quality", i).apply();
+                    NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), i);
+                });
+        if (ScopedPrefs.getAudioMode(prefs) == 0) audioQuality.disable("Pick another Sound output first.");
+        final Item music = choiceRow(list, "game.music", null, ScopedPrefs.MUSIC_NAMES, ScopedPrefs.getMusic(prefs), null,
+                i -> {
+                    prefs.edit().putInt("music", i).apply();
+                    NativeInput.nativeSetMusic(i);
+                });
+        final int made = NativeInput.nativeMusicMade(), toMake = made & 0xFFFF;
+        if (ScopedPrefs.getMusic(prefs) == 1 && made >> 16 < toMake) {
+            music.help("Ready so far: " + (made >> 16) + " of " + toMake + ". The others are the game's own until then.");
+        }
         actionRow(list, "game.audio_reset", null, null, false, () -> {
-            final SharedPreferences.Editor e = prefs.edit().putInt("master_volume", 100);
+            final SharedPreferences.Editor e = prefs.edit().putInt("master_volume", 100)
+                    .putInt("audio_mode", 0).putInt("audio_quality", 0).putInt("music", 0);
             for (String key : ScopedPrefs.MIX_KEYS) e.putInt(key, 100);
             e.apply();
             NativeInput.nativeSetMasterVolume(100);
             ScopedPrefs.sendMixVolumes(prefs);
+            NativeInput.nativeSetEnhancedAudio(0, 0);
+            NativeInput.nativeSetMusic(0);
             rebuild("game.audio_reset");
         });
     }
@@ -1437,11 +1564,10 @@ final class GameMenu {
             prefs.edit().putBoolean("pad_play", on).apply();
             NativeInput.nativeSetPadPlay(on);
         }).help(cfg.buttonActionsHelp);
-        if (ph)  // (ph_lock.hpp)
-            toggleRow(list, "controls.lock_on", null, prefs.getBoolean("lock_on", false), on -> {
-                prefs.edit().putBoolean("lock_on", on).apply();
-                NativeInput.nativeSetLockOn(on);
-            });
+        toggleRow(list, "controls.lock_on", null, prefs.getBoolean("lock_on", false), on -> {  // (ph_lock.hpp, st_lock.hpp)
+            prefs.edit().putBoolean("lock_on", on).apply();
+            NativeInput.nativeSetLockOn(on);
+        });
         choiceRow(list, "controls.stick", null, new String[] {"D-pad", "Analog"}, pad.stickMode() ? 1 : 0, null,
                 i -> pad.setStickMode(i == 1));
         choiceRow(list, "controls.pointer_speed", null, new String[] {"Slow", "Normal", "Fast"},
@@ -1484,7 +1610,7 @@ final class GameMenu {
                 NativeInput.nativeSetRumble(on);
             });
         }
-        choiceRow(list, "controls.aim_mode", null, new String[] {"Item-aware", "Classic pointer"},
+        choiceRow(list, "controls.aim_mode", null, new String[] {"Item-aware", "Classic pointer", "Targets", "One button"},
                 prefs.getInt("aim_mode", 0), null, i -> {
                     prefs.edit().putInt("aim_mode", i).apply();
                     NativeInput.nativeSetAimMode(i);
@@ -1494,6 +1620,14 @@ final class GameMenu {
                     prefs.edit().putInt("aim_speed", i).apply();
                     NativeInput.nativeSetAimSpeed(i);
                 });
+        itemReadyRow(list, "controls.item_ready");
+        if (ph) {
+            choiceRow(list, "controls.bombchu_mode", null, new String[] {"Draw a route", "Drive it"},
+                    prefs.getInt("bombchu_mode", 0), null, i -> {
+                        prefs.edit().putInt("bombchu_mode", i).apply();
+                        NativeInput.nativeSetBombchuMode(i);
+                    });
+        }
         toggleRow(list, "controls.cannon_assist", null, prefs.getBoolean("cannon_assist", false), on -> {
             prefs.edit().putBoolean("cannon_assist", on).apply();
             NativeInput.nativeSetCannonAssist(on);
@@ -1513,7 +1647,15 @@ final class GameMenu {
         pageRow(list, "controls.touch_page", null, MenuRows.TOUCH);
     }
 
-    // ---- ACCESSIBILITY (gathered from the other tabs: each of these settings is here only) --------------------------
+    // ---- ACCESSIBILITY (gathered from the other tabs: each of these settings is here only, but Item ready) -------------------
+
+    /** Item ready: one setting with a row in Controls and one in Accessibility. */
+    private void itemReadyRow(LinearLayout list, String key) {
+        choiceRow(list, key, null, new String[] {"Hold", "Toggle"}, prefs.getInt("item_hold", 0), null, i -> {
+            prefs.edit().putInt("item_hold", i).apply();
+            NativeInput.nativeSetItemHold(i);
+        });
+    }
 
     private void accessibilityTab(LinearLayout list) {
         if (ph) {
@@ -1541,11 +1683,7 @@ final class GameMenu {
             });
             if (!fluteButtonsOk) fb.disable("USA release only: flute hooks are missing on this Europe ROM.");
         }
-        choiceRow(list, "controls.item_hold", null, new String[] {"Hold", "Toggle"}, prefs.getInt("item_hold", 0), null,
-                i -> {
-                    prefs.edit().putInt("item_hold", i).apply();
-                    NativeInput.nativeSetItemHold(i);
-                });
+        itemReadyRow(list, "controls.item_hold");
         toggleRow(list, "display.hd_text", null, prefs.getBoolean("hd_text", false), on -> {
             prefs.edit().putBoolean("hd_text", on).apply();
             NativeInput.nativeSetHdText(on);

@@ -43,7 +43,7 @@ public:
     ntr::VideoSettings video() const override { return {}; }
     void set_fast_cart(bool) override {}
     void set_cpu_speed(int) override {}
-    void set_clock(int) override {}
+    void set_clock(int, int) override {}
     unsigned render_between(double) override { return 0; }
     unsigned render_dual(double) override { return 0; }
     unsigned render_shown() override { return 0; }
@@ -313,6 +313,13 @@ int main() {
     ach2.load(save_file, false);
     CHECK(ach2.snapshot().unlocked_count == count_before);
     CHECK(is_unlocked(ach2, "defender_of_the_seas"));
+
+    // The unlock banner: below the temple's timer where it would touch it, else in its own place.
+    const ntr::Rect banner{300, 14, 360, 64}, timer{350, 0, 240, 90};
+    CHECK(ph::Achievements::toast_top(banner, {}, 6) == 14);
+    CHECK(ph::Achievements::toast_top(banner, timer, 6) == 96);
+    CHECK(ph::Achievements::toast_top(banner, {700, 0, 240, 90}, 6) == 14);   // (the touch screen at the right)
+    CHECK(ph::Achievements::toast_top(banner, {350, 400, 240, 90}, 6) == 14);  // (the touch screen below)
 
     ach2.reset_all();
     CHECK(ach2.snapshot().unlocked_count == 0);

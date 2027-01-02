@@ -79,6 +79,23 @@ Addresses addresses_for(const std::string& game_code, int revision);
 void set_release(const std::string& game_code, int revision);
 const Addresses& release_addresses();
 
+// The train's speeds as the game's Default preset has them (each a target and how fast it gets there, a game update of two
+// frames at a time; zeldaret/st src/026_Train/code_02102924.cpp: +0x00 +0x04 +0x10 +0x14 +0x18 +0x1C +0x24 +0x2C).
+struct Speeds {
+    int32_t reverse, reverse_acc, slow, slow_acc, fast, fast_acc, decel;
+    int32_t emergency = 50;  // the brake when the lever goes to reverse at speed
+    bool operator==(const Speeds&) const = default;
+};
+enum class Boost { None, One, Both };                          // L or R held; both pressed, until both are let go
+constexpr Speeds kGameSpeeds = {-143, 50, 115, 50, 193, 20, 12};  // the game's own
+// The speeds to drive at. `play`: Button actions, with d0k3's QoL patch's train overdrive (2nd gear and reverse 1.5 times the
+// game's, and the boosts). `setting`, "Train speed" (0 Normal, 1 1.5x, 2 2x): 2nd gear and reverse that many times
+// those, the brakes as much stronger as it takes to stop in the same distance (the square of it), so that stations, signs
+// and animals on the track are as far off as before; 1st gear too, but never above kSignLimit, as it is the way to keep to
+// a speed limit sign. The boost is its own, and faster than any of them.
+constexpr int32_t kSignLimit = 143;  // faster than this for 3 seconds past the sign, a passenger minds (USA 0x021048F4)
+Speeds speeds(bool play, Boost boost, int setting);
+
 // What the game shows of the train this frame.
 struct Readback {
     bool valid = false;         // the controller was found (else the rest is unknown)
@@ -98,9 +115,12 @@ struct Options {
 // Which side the game's own train controls are on, from the touch screen's sprites: -1 left, +1 right, 0 not clear.
 // The lever box is the tall sprite cluster in its band at one edge; the switch is central and the timer is above it.
 int controls_side(const std::vector<ntr::ObjRect>& objs);
-// Whether the lever stands on its side of the picture, from the same sprites: gone while the train is destroyed and in
-// scenes that keep the train's mode.
+// Whether the lever stands on its side of the picture, by its own tall sprite there: gone while the train is destroyed and
+// in scenes that keep the train's mode. (Not by how much is drawn there: a rabbit's field has its round frame's corners
+// in that place, the Collection its pictures.)
 bool lever_shown(const std::vector<ntr::ObjRect>& objs, bool left_handed);
+// Whether a rabbit is being caught, by the clock's frame at the bottom of its field: there the net can be thrown.
+bool rabbit_clock_shown(const std::vector<ntr::ObjRect>& objs);
 
 // Whether (x, y) (DS pixels) is on one of the train's own touch controls: the lever, the whistle's cord, Route and Menu,
 // and the rail switch's handle while it is up. The mouse works those as the stylus does; anywhere else it is the

@@ -14,19 +14,19 @@ using ntr::remaster::PhantomTargetKind;
 constexpr uint32_t kStates = 0x027E0D8C;
 constexpr uint32_t kRiding = 0x78, kPathTargets = 0xE4, kFlags = 0x104, kHer = 0x328;
 constexpr uint32_t kViewHers = 0x20, kZeldaRef = 0x00010100;
-constexpr uint32_t kHerFacing = 0x30, kHerForm = 0x84, kHerFollows = 0xE8, kPathIndex = 0xAF8;
+constexpr uint32_t kHerFacing = 0x30, kHerFollows = 0xE8, kPathIndex = 0xAF8;
 constexpr uint32_t kTargetPoints = 0x24, kTargetPointsEnd = 0x2C;  // (in the list of her path's targets)
 constexpr uint32_t kActorRef = 0x8C, kObjectRef = 0x38, kEnemyFlag = 0x40;
 constexpr uint32_t kEyeOpen = 0xB8;  // (an eye: 0x10 while it is open)
 constexpr int kStand = 0x02, kWalk = 0x06, kWalkTo = 0x07, kCome = 0x09, kGhost = 0x0C, kSwing = 0x0E, kGuard = 0x1F, kRollUp = 0x24, kRoll = 0x25,
-              kUnroll = 0x28, kCarry = 0x3C, kCarryWalk = 0x3D;
+              kUnroll = 0x28, kCarry = 0x3C, kCarryWalk = 0x3D, kLastStand = 0x56, kLastWalk = 0x57;  // (the last two: herself, in the last battle)
 constexpr uint32_t kTableMax = 1024;
 
 bool ram(uint32_t a) { return (a >= 0x02000000u && a < 0x02400000u) || (a >= 0x027E0000u && a < 0x027E4000u); }
 float q12(uint32_t v) { return float(int32_t(v)) / 4096.0f; }
 
-bool stands(int s) { return s >= 0x00 && s <= 0x05; }
-bool on_her_feet(int s) { return s >= 0x00 && s <= 0x0B; }
+bool stands(int s) { return (s >= 0x00 && s <= 0x05) || s == kLastStand; }
+bool on_her_feet(int s) { return (s >= 0x00 && s <= 0x0B) || s == kLastStand || s == kLastWalk; }
 bool rolls(int s) { return s >= 0x24 && s <= 0x28; }
 bool warps(int s) { return s >= 0x20 && s <= 0x23; }
 bool carries(int s) { return s >= 0x3C && s <= 0x41; }
@@ -45,14 +45,8 @@ PhantomForm form_of(uint32_t id) {
 
 // The Phantom she is in, from her own record: it holds on a floor without that Phantom's actor too (kind() does not).
 PhantomForm her_form(const Mem& m) {
-    const uint32_t a = m.r32(kLand + kHer);
-    switch (ram(a) ? (m.r32(a + kHerForm) >> 4) & 0xF : 0) {
-        case 7: return PhantomForm::Normal;
-        case 8: return PhantomForm::Torch;
-        case 9: return PhantomForm::Warp;
-        case 10: return PhantomForm::Wrecker;
-        default: return PhantomForm::None;
-    }
+    if (herself(m)) return PhantomForm::Herself;
+    return form_of(body_kind(m));
 }
 
 // The entries of a manager's table (actors, or map objects), with their IDs: the entry's `profile` -> `id`.
@@ -106,7 +100,8 @@ PhantomAdapter::Context PhantomAdapter::context() {
     // (Far from the view she is put to sleep, and the flag in_phantom reads is clear: her states on her feet and behind
     // the shield are only ever a Phantom's.)
     c.possessing = c.zelda && s >= 0 && s != kGhost && !(s >= 0x2C && s <= 0x30) &&
-                   (in_phantom(m_) || on_her_feet(s) || s == kGuard);
+                   (in_phantom(m_) || herself(m_) || on_her_feet(s) || s == kGuard);
+    if (c.form == PhantomForm::Herself && !on_her_feet(s)) c.possessing = false;  // (the last battle has her in scenes and blows of its own)
     const uint32_t on = m_.r32(kLand + kRiding);
     c.link_riding = c.possessing && ram(on) && m_.r32(on) == kZeldaRef;
     c.busy = taken(s);
@@ -132,6 +127,7 @@ void PhantomAdapter::targets(const Context& c, std::vector<Target>& out) {
         }
         out.push_back(t);
     };
+    if (c.form == PhantomForm::Herself) return;
     if (carries_key(m_)) {  // (...and takes it to its door: nothing else is of use with it in her hands)
         each(m_, kMapObjs, 0x3C, 0x10, [&](uint32_t a, uint32_t id) {
             if (id == fcc('D', 'R', 'T', 'K') && int16_t(m_.r16(a + 0x16)) == 0 && (m_.r16(a + 0x1C) & 1))
@@ -153,6 +149,7 @@ void PhantomAdapter::targets(const Context& c, std::vector<Target>& out) {
         if (form_of(id) != PhantomForm::None) add(a, kActorRef, PhantomTargetKind::Phantom, 1.0f);
         else if (fl & kEnemyFlag) add(a, kActorRef, PhantomTargetKind::Enemy, 0.5f);
     });
+    if (const uint32_t claw = stuck_claw(m_)) add(claw, kActorRef, PhantomTargetKind::Door, 0.0f);  // (a "Grab", as a door's ring)
     each(m_, kMapObjs, 0x3C, 0x10, [&](uint32_t a, uint32_t id) {
         const int16_t st = int16_t(m_.r16(a + 0x16));
         if (!(m_.r16(a + 0x1C) & 1)) return;
@@ -168,6 +165,7 @@ void PhantomAdapter::targets(const Context& c, std::vector<Target>& out) {
 bool PhantomAdapter::ground_at(float px, float py, Vec3& out) {
     float hx, hy, hz;
     if (!f_.cam.ok || !her_world(m_, hx, hy, hz)) return false;
+    if (pen_) hy = pen_y_;
     const prompt::Matrices& k = f_.cam.m;
     // clip = x * a + z * b + c
     float a[4], b[4], c[4];
@@ -236,7 +234,7 @@ void PhantomAdapter::steer(float dx, float dz, float tilt) {
     if (st == kWalk && rolling_) return ask(kRollUp);
     if (points(m_, p) > 0) return;  // walking: the step's hook keeps the point ahead of her
     if (wrecker && !rolling_ && stands(st)) return ask(kWalk);  // (with a path already there she would roll)
-    if (!(stands(st) || st == kWalk || st == kCarry || st == kCarryWalk)) return;
+    if (!(stands(st) || st == kWalk || st == kLastWalk || st == kCarry || st == kCarryWalk)) return;
     float x, y, z;
     if (!her_world(m_, x, y, z)) return;
     std::vector<Vec3> ahead;
@@ -254,6 +252,32 @@ void PhantomAdapter::stop() {
     else if (stands(st) || (carries(st) && st != kCarryWalk)) clear_path();
 }
 
+void PhantomAdapter::order_stay(const Mem& m) {
+    PhantomAdapter a;
+    a.m_ = m;
+    if (const int st = a.state(); st >= 0 && !taken(st)) a.stop();
+}
+
+bool PhantomAdapter::can_stay(const Mem& m) {
+    PhantomAdapter a;
+    a.m_ = m;
+    const uint32_t her = m.r32(kLand + kHer);
+    const int st = a.state();
+    return ram(her) && st >= 0 && !taken(st) && st != kLastStand && st != kLastWalk && (m.r32(her + kHerFollows) & 0xFF) == 1;
+}
+
+bool PhantomAdapter::order_call(const Mem& m, bool first) {
+    PhantomAdapter a;
+    a.m_ = m;
+    const uint32_t her = m.r32(kLand + kHer);
+    const int st = a.state();
+    if (!ram(her) || !on_her_feet(st) || st == kLastStand || st == kLastWalk) return true;
+    if (first && (m.r32(her + kHerFollows) & 0xFF) == 1) return true;  // (she follows him already)
+    if (st == kCome) return a.clear_path(), true;
+    a.follow(true), a.ask(kCome);
+    return false;
+}
+
 void PhantomAdapter::draw_path(const std::vector<Vec3>& points) {
     Steer& s = zelda::steer();
     order_.wait = 0;
@@ -262,7 +286,15 @@ void PhantomAdapter::draw_path(const std::vector<Vec3>& points) {
     else if (st == kCome) ask(kStand);
 }
 
-void PhantomAdapter::walk_path(const std::vector<Vec3>& points) { follow(false), order_ = {kPatience, points, 0, false}; }
+void PhantomAdapter::follow_pen(Vec3& pen, bool start) {
+    reach(zelda::steer(), f_.cam, start, pen.x, pen.y, pen.z);
+    pen_ = true, pen_y_ = pen.y;
+}
+
+void PhantomAdapter::walk_path(const std::vector<Vec3>& points) {
+    follow(false), order_ = {kPatience, points, 0, false};
+    if (pen_ && far_pen(zelda::steer())) focus(true);  // (past the picture: the view goes with her, till Link moves)
+}
 
 void PhantomAdapter::act_on(const Target& t) {
     float x, y, z;
@@ -275,6 +307,7 @@ void PhantomAdapter::act_on(const Target& t) {
         line.push_back({x + (t.pos.x - x) * k, y, z + (t.pos.z - z) * k});
     }
     follow(false);
+    if (pen_ && far_pen(zelda::steer())) focus(true);
     order_ = {kPatience, std::move(line), t.id, t.kind == PhantomTargetKind::Eye};
 }
 
@@ -301,7 +334,7 @@ void PhantomAdapter::shield(bool on) {
 
 void PhantomAdapter::call() {
     order_.wait = 0;
-    if (!on_her_feet(state())) return;
+    if (const int st = state(); !on_her_feet(st) || st == kLastStand || st == kLastWalk) return;  // (no coming to him in the last battle)
     Steer& s = zelda::steer();
     s.mode = s.push = s.drawing = false, s.halt = 0;
     follow(true), want(kCome);
@@ -330,6 +363,7 @@ void PhantomAdapter::focus(bool hers) {
 
 void PhantomAdapter::end() {
     Steer& s = zelda::steer();
+    pen_ = pen_ && s.looking;
     if (s.halt > 0) s.halt--;
     toast_ = nullptr;
     if (hop_ > 0) {  // (the game lets him jump only right at a ledge)
@@ -373,7 +407,7 @@ void PhantomAdapter::end() {
         s.mode = s.push = s.drawing = false, s.halt = 0;
         order_.wait--;
         // A bare path replaces the one she walks; a thing to use is taken up from standing only.
-        if (stands(st) || (!order_.target && (st == kWalk || carries(st)))) {
+        if (stands(st) || (!order_.target && (st == kWalk || st == kLastWalk || carries(st)))) {
             write_path(order_.path, order_.target);
             order_.wait = 0;
         } else if (on_her_feet(st)) {

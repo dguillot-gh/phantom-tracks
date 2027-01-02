@@ -41,6 +41,7 @@ public:
                                     // the page took the pen (the A that opened the page would leave a dot there)
         bool draw_ready = true;     // ... it takes the pen now (false: still coming up)
         bool no_back = false;       // the page has no back arrow: B touches nothing
+        bool unseen = false;        // the title and its film: not drawn until a direction is pushed (A touches all the same)
         int back_x = kBackX, back_y = kBackY;  // where B touches, if not on that arrow
         int wide_extra = 0;         // widescreen pixels each side of the touch screen (the pointer may go there)
     };
@@ -59,6 +60,8 @@ public:
     Touch step(const Input& in) {
         Touch t;
         const bool right = std::hypot(in.right_x, in.right_y) > kDead + 0.1f;
+        if (in.unseen != unseen_was_) unmoved_ = unseen_was_ = in.unseen;
+        if (((in.held | in.pressed) & kDpad) || right || std::hypot(in.stick_x, in.stick_y) > kDead) unmoved_ = false;
         // Link's stick is pushed: the pointer brought up on demand (the right stick touched by accident) is not in his
         // way, and does not come up while he walks. Not while A is held: that is a line being drawn, the stick helps.
         const bool walk = in.walks && !in.needed && !(in.held & KeyA) && std::hypot(in.stick_x, in.stick_y) > kWalk;
@@ -137,7 +140,7 @@ public:
     bool summoned() const { return summoned_; }  // up on demand (the right stick), not by itself
     // Drawn (and the touch screen brought up for it): a controller is connected, or the pointer's keys were used since
     // it came up (the keyboard, the phone's on-screen buttons). Touch and mouse players never see it otherwise.
-    bool visible(bool controller) const { return shown_ && (controller || used_); }
+    bool visible(bool controller) const { return shown_ && !unmoved_ && (controller || used_); }
     float x() const { return x_; }
     float y() const { return y_; }
 
@@ -146,6 +149,7 @@ private:
 
     bool shown_ = false;
     bool used_ = false;      // moved, touched or B since it came up
+    bool unseen_was_ = false, unmoved_ = false;  // Input::unseen last frame; no direction pushed since it began
     bool summoned_ = false;  // brought up by the right stick
     int idle_ = 0;           // frames without the pointer's input
     int speed_ = 1;

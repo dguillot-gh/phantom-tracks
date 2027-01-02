@@ -10,6 +10,9 @@
 #include <initializer_list>
 
 #include "stb_truetype.h"
+#ifdef NTR_SUITE_BUILD
+#include "boss_rush_launcher.hpp"
+#endif
 
 // The controller illustrations (cmake/ControllerArt.cmake): Kenney's Input Prompts, CC0.
 namespace ntr_controller_art {
@@ -52,9 +55,10 @@ constexpr uint32_t kGameLight[2] = {0x8CDADE, 0xFFC46E};
 constexpr uint32_t kGameGround[2] = {0x051020, 0x140B16};
 enum { kUiSelect = 1, kUiPlay, kUiDetails, kUiOptions, kUiQuit, kUiMusic, kUiBack, kUiRow, kUiFlip,
        kUiSettings, kUiChangeRom, kUiOptRow, kUiOptLess, kUiOptMore, kUiHome, kUiAbout, kUiContinue,
-       kUiInstall, kUiUpdate, kUiReport, kUiGitHub, kUiFolder, kUiTab, kUiRemap };
+       kUiInstall, kUiUpdate, kUiReport, kUiGitHub, kUiFolder, kUiTab, kUiRemap,
+       kUiBossRush, kUiBrGame, kUiBrMode, kUiBrPreset, kUiBrOrder, kUiBrBoss, kUiBrLaunch };
 enum { kInLeft, kInRight, kInUp, kInDown, kInConfirm, kInCancel, kInDetails, kInOptions, kInMusic,
-       kInFlip, kInSettings, kInChangeRom, kInQuit, kInContinue, kInUpdate };
+       kInFlip, kInSettings, kInChangeRom, kInQuit, kInContinue, kInUpdate, kInBossRush };
 constexpr int kExtra[] = {0xB7, 0x2013, 0x2014, 0x2026};
 constexpr int kGlyphs = 95 + 4;
 
@@ -178,7 +182,14 @@ void render_rounded_texture(SDL_Renderer* ren, SDL_Texture* tex, const SDL_FRect
                          {{-0.75f, {1, 1, 1, 0}}, {0.0f, {1, 1, 1, 1}}}, true, &uv);
 }
 
-constexpr int kMapPages = 1 + ntr::kVehicleSets;  // the mapping page's chips: On foot, then the vehicles'
+constexpr int kItemsPage = 1 + ntr::kVehicleSets;
+constexpr int kMapPages = 1 + kItemsPage;  // the mapping page's chips: On foot, the vehicles', then the item keys
+constexpr int kItemRows = ntr::kPhItemKeys + ntr::kStItemKeys;  // (the Items page's: Phantom Hourglass's, then Spirit Tracks's)
+constexpr float kItemHead = 34.0f;  // (the line above Spirit Tracks's)
+float item_row_h(float card_h) { return std::clamp((card_h - 52.0f - kItemHead) / float(kItemRows), 24.0f, 34.0f); }
+float item_row_y(int row, float card_y, float card_h) {
+    return card_y + 42.0f + float(row) * item_row_h(card_h) + (row >= ntr::kPhItemKeys ? kItemHead : 0.0f);
+}
 
 int map_sdl_pad(SDL_GamepadButton b) {
     switch (b) {
@@ -588,7 +599,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
     if (suite(view))  // a wider canvas for the slanted home only; 1280 elsewhere
         SDL_SetRenderLogicalPresentation(renderer_, int(std::lround(sbs_width(view))), 720,
                                          SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) return layout_suite(view);
+    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) return layout_suite(view);
     std::vector<Stop> stops;
     const bool has_games = !view.games.empty();
     // Settings, About and the controller map get the same rail as the suite pages. Two different sidebars moved
@@ -648,7 +659,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
                 s.at = {w_ - 208, btn_y, 176, btn_h};
                 s.action = Action::Play;
                 s.primary = true;
-                s.text = "Play";
+                s.text = launcher_ux::play_label(true, view.old_build);
                 stops.push_back(s);
 
                 Stop s2;
@@ -849,8 +860,8 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
         const float px = cx + 24.0f;
         const float pw = w_ - px - 24.0f;
         stops.push_back({{w_ - 136.0f, 28.0f, 112.0f, 36.0f}, Action::CloseControllerMap});
-        if (view.vehicle_pages) {  // On foot / Train / Boat / Salvage, left of Back
-            constexpr const char* names[kMapPages] = {"On foot", "Train", "Boat", "Salvage"};
+        if (view.vehicle_pages) {  // On foot / Train / Boat / Salvage / Items, left of Back
+            constexpr const char* names[kMapPages] = {"On foot", "Train", "Boat", "Salvage", "Items"};
             float mx = w_ - 136.0f - 12.0f - kMapPages * 92.0f;
             for (int m = 0; m < kMapPages; m++) {
                 Stop s;
@@ -876,6 +887,20 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
         const Diagram diag = controller_diagram(diag_x, diag_y, diag_w, diag_h);
         const PadArt& art = pad_art_for(view.buttons);
 
+        if (view.vehicle_pages && controls_mode_ == kItemsPage) {  // the item keys: their reset, both games' items
+            Stop rs;
+            rs.at = {px + 18.0f, card_y + card_h - 46.0f, left_w - 36.0f, 30.0f};
+            rs.control_preset = 4;
+            stops.push_back(rs);
+            const float btn_w = std::min(210.0f, right_w * 0.56f);
+            for (int a = 0; a < kItemRows; a++) {
+                Stop s;
+                s.at = {right_x + right_w - btn_w - 18.0f, item_row_y(a, card_y, card_h) + 2.0f, btn_w, item_row_h(card_h) - 4.0f};
+                s.control_action = a;
+                stops.push_back(s);
+            }
+            return stops;
+        }
         if (view.vehicle_pages && controls_mode_ > 0) {  // a vehicle's page: its reset, its actions down the right
             const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ - 1);
             Stop rs;
@@ -943,7 +968,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
 // ---- Drawing ----------------------------------------------------------------------------------------------------
 
 
-SDL_Texture* Window::ensure_file_texture(const std::string& path, int* w, int* h) {
+SDL_Texture* Window::ensure_file_texture(const std::string& path, int* w, int* h, bool chosen) {
     if (path.empty()) return nullptr;
     // Stat on every use and key the cache by path + mtime + size. The games
     // rewrite states/resume.png at the same path on every quit while this
@@ -988,7 +1013,7 @@ SDL_Texture* Window::ensure_file_texture(const std::string& path, int* w, int* h
                     sum += v; sum2 += v * v; n++;
                 }
             const double mean = n ? sum / n : 0, var = n ? sum2 / n - mean * mean : 0;
-            if (var >= 64.0) {
+            if (chosen || var >= 64.0) {  // (a picture the player chose is shown whatever is in it)
                 c.tex = SDL_CreateTextureFromSurface(renderer_, surf);
                 c.w = surf->w; c.h = surf->h;
                 if (c.tex) {
@@ -1041,6 +1066,11 @@ std::string install_label(const GameEntry& g) {
 SDL_FRect rail_home() { return {14, 108, 192, 38}; }
 SDL_FRect rail_game(int i) { return {14, 154.0f + 58 * i, 192, 52}; }
 SDL_FRect rail_nav(int i) { return {14, 318.0f + 44 * i, 192, 38}; }  // Options, Settings, About, Music
+SDL_FRect rail_boss_rush() { return {14, 534, 192, 38}; }
+SDL_FRect br_game_btn(int i) { return {264.0f + float(i) * 252.0f, 114, 240, 40}; }
+SDL_FRect br_left_btn(float y) { return {460, y + 2, 48, 36}; }
+SDL_FRect br_right_btn(float y) { return {780, y + 2, 180, 36}; }
+SDL_FRect br_launch_btn() { return {264, 560, 340, 48}; }
 SDL_FRect rail_report() { return {14, 606, 120, 32}; }
 SDL_FRect rail_github() { return {140, 606, 66, 32}; }
 SDL_FRect rail_quit() { return {14, 656, 192, 38}; }
@@ -1065,7 +1095,7 @@ OptGeom opt_geom(int rows) {
     for (int i = 0; i < rows; i++) {
         if (i == launcher_section_row(rows, 0) || i == launcher_section_row(rows, 1) ||
             i == launcher_section_row(rows, 2)) { if (i) y += 8; g.section_y.push_back(y); y += 26; }
-        g.row_y.push_back(y); y += 40;
+        g.row_y.push_back(y); y += rows > 10 ? 36 : 40;  // (every row stays inside the card)
     }
     return g;
 }
@@ -1108,7 +1138,7 @@ Action Window::to_side_page(int page) {
 bool Window::ui_hot(const std::vector<Stop>& stops, int ui, int arg) const {
     for (size_t i = 0; i < stops.size(); i++)
         if (stops[i].ui == ui && stops[i].ui_arg == arg &&
-            (int(i) == hover_ || (keys_ && side_page() && int(i) == focus_)))
+            (int(i) == hover_ || (keys_ && (side_page() || page_ == 6) && int(i) == focus_)))
             return true;
     return false;
 }
@@ -1129,6 +1159,15 @@ void Window::pc_button(const SDL_FRect& r, const std::string& label, uint32_t ac
 bool Window::scene_card(const GameEntry& g, int game, const SDL_FRect& r, bool picture) {
     round_rect({r.x - 1, r.y - 1, r.w + 2, r.h + 2}, 12, kBorder, 255);
     round_rect(r, 11, kGameGround[game], 255);  // the designed backdrop behind a contained picture
+    if (!g.background.empty()) {  // the player's own fills the card, its edges cut to fit
+        int bw = 0, bh = 0;
+        if (SDL_Texture* tex = ensure_file_texture(g.background, &bw, &bh, true); tex && bw > 0 && bh > 0) {
+            const float sc = std::max(r.w / bw, r.h / bh);
+            render_rounded_texture(renderer_, tex, {(bw - r.w / sc) / 2, (bh - r.h / sc) / 2, r.w / sc, r.h / sc},
+                                   float(bw), float(bh), r, r.h < 150 ? 7 : 11);
+            return false;
+        }
+    }
     if (picture && g.continue_picture && !g.resume_picture.empty()) {
         int pw = 0, ph = 0;
         if (SDL_Texture* tex = ensure_file_texture(g.resume_picture, &pw, &ph); tex && pw > 0 && ph > 0) {
@@ -1161,6 +1200,13 @@ void Window::title_fit(const GameEntry& g, const SDL_FRect& box, bool centre) {
     SDL_RenderTexture(renderer_, tex, nullptr, &dst);
 }
 // The sidebar, shared with Settings and About: same rail, same colours.
+float Window::word_badge(const std::string& word, float x, float cy) {
+    const float w = text_width(word, kSmall) + 14;
+    round_border({x, cy - 10, w, 20}, 4, kMuted, 255);
+    text(x + 7, bl(cy + kSizes[kSmall] * 0.36f, kSmall), word, kSmall, kMuted);
+    return w;
+}
+
 void Window::draw_pc_rail(const View& view, const std::vector<Stop>& stops) {
     const int sel = std::clamp(view.selected_game, 0, 1);
     round_rect({0, 0, kSidebarW, 720}, 0, kRailBg, 255);
@@ -1204,6 +1250,14 @@ void Window::draw_pc_rail(const View& view, const std::vector<Stop>& stops) {
     if (music)
         row(rail_nav(3), music == 2 ? "Unmute music" : music == 3 ? "Making music..." : "Mute music", false,
             ui_hot(stops, kUiMusic), kGameLight[sel]);
+#ifdef NTR_SUITE_BUILD
+    if (view.boss_rush) {
+        text(20, 510, "MODES", kSmall, kDim);
+        const SDL_FRect r = rail_boss_rush();
+        row(r, "Boss Rush", page_ == 6, ui_hot(stops, kUiBossRush), 0xE8B968);
+        alpha_badge(r.x + 14 + text_width("Boss Rush", kBody) + 10, r.y + r.h / 2);
+    }
+#endif
     pc_button(rail_report(), "Report a bug", kGameLight[sel], false, ui_hot(stops, kUiReport));
     pc_button(rail_github(), "GitHub", kGameLight[sel], false, ui_hot(stops, kUiGitHub));
     row(rail_quit(), "Quit", false, ui_hot(stops, kUiQuit), kGameLight[sel]);
@@ -1265,12 +1319,18 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
         const auto& g = view.games[size_t(i)];
         const double on = picker_on(raw, i);
         const float centre = i == 0 ? seam_mid / 2 : (seam_mid + W) / 2;
-        // A current continue picture when opted in, else the scene.
+        // The player's own picture, else a current continue picture when
+        // opted in, else the scene.
         SDL_Texture* tex = nullptr;
         int iw = 0, ih = 0;
         SDL_FRect src{};
         bool picture = false;
-        if (g.continue_picture && !g.resume_picture.empty()) {
+        if (!g.background.empty()) {
+            tex = ensure_file_texture(g.background, &iw, &ih, true);
+            if (iw <= 0 || ih <= 0) tex = nullptr;
+            src = {0, 0, float(iw), float(ih)};
+        }
+        if (!tex && g.continue_picture && !g.resume_picture.empty()) {
             tex = ensure_file_texture(g.resume_picture, &iw, &ih);
             if (tex && iw > 0 && ih > 0) {
                 const double sh = g.resume_bottom_half ? ih / 2.0 : ih;
@@ -1339,7 +1399,7 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
     }
     const auto acts = home_actions(g.installed, !g.resume_time.empty());
     const PickerActions at = picker_actions(sel, raw, acts.resume, W);
-    pc_button(frect(at.play), g.installed ? "Play" : "Choose ROM", kGameLight[sel], true, ui_hot(stops, kUiPlay));
+    pc_button(frect(at.play), play_label(g.installed, g.old_build), kGameLight[sel], true, ui_hot(stops, kUiPlay));
     if (acts.resume)
         pc_button(frect(at.resume), "Resume", kGameLight[sel], false, ui_hot(stops, kUiContinue));
     pc_button(frect(at.details), "Details", kGameLight[sel], false, ui_hot(stops, kUiDetails));
@@ -1410,12 +1470,12 @@ void Window::draw_picker(const View& view, const std::vector<Stop>& stops) {
     round_rect({1092 - pw / 2 + 12, 202, 8, 8}, 4, colour, 255);
     text(1092 - pw / 2 + 26, bl(211, kBody), status, kBody, colour);
     const std::string line = !g.installed ? "Bring your own dump of the game."
-                             : g.old_build ? "Play updates the game build first."
+                             : g.old_build ? "The game build is updated first."
                              : !g.can_play ? "Play builds it from your ROM first."
                              : !g.resume_time.empty() ? "Resume point " + g.resume_time
                              : g.has_save ? "Save found. No resume point yet." : "No save yet.";
     text(1092 - text_width(fit(line, kNote, 276), kNote) / 2, 234, fit(line, kNote, 276), kNote, kMuted);
-    pc_button(home_play(), g.installed ? "Play" : "Choose ROM", kGameLight[sel], true, ui_hot(stops, kUiPlay));
+    pc_button(home_play(), play_label(g.installed, g.old_build), kGameLight[sel], true, ui_hot(stops, kUiPlay));
     if (g.installed) {
         pc_button(home_continue(), g.resume_time.empty() ? "No resume point" : "Resume where you quit", kGameLight[sel],
                   false, ui_hot(stops, kUiContinue), !g.resume_time.empty());
@@ -1440,8 +1500,11 @@ void Window::draw_picker(const View& view, const std::vector<Stop>& stops) {
     round_rect(keys, 12, kCardBg, 255);
     round_border(keys, 12, kBorder, 255);
     text(954, 606, "KEYBOARD AND PAD", kSmall, kDim);
-    text(954, 630, "Arrows switch   Enter play   R resume", kNote, kMuted);
-    text(954, 654, "D details   O launcher   S settings", kNote, kMuted);
+    text(954, 626, "Arrows switch   Enter play   R resume", kNote, kMuted);
+    text(954, 646, "D details   O launcher   S settings", kNote, kMuted);
+#ifdef NTR_SUITE_BUILD
+    if (view.boss_rush) text(954, 666, "B or right stick press: Boss Rush", kNote, kMuted);
+#endif
     draw_pc_rail(view, stops);
 }
 
@@ -1454,7 +1517,7 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
     if (view.update_available || view.update_ready)
         pc_button(update_rect(), update_label(view), kGold, false, ui_hot(stops, kUiUpdate), !view.update_downloading);
     scene_card(g, sel, {248, 84, 400, 288}, true);
-    const std::string rows[3] = {g.installed ? "Play" : "Choose ROM",
+    const std::string rows[3] = {play_label(g.installed, g.old_build),
                                  g.resume_time.empty() ? "No resume point" : "Resume where you quit",
                                  install_label(g)};
     for (int i = 0; i < 3; i++)
@@ -1514,6 +1577,83 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
     draw_pc_rail(view, stops);
 }
 
+void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stops) {
+    draw_pc_rail(view, stops);
+#ifdef NTR_SUITE_BUILD
+    auto* br = view.boss_rush;
+    if (!br) return;
+    const auto& slot = br->selected_slot();
+    const uint32_t accent = br->selected_game_index() == 0 ? 0x22B8CF : 0x40C057;
+    pc_button(back_rect(), "Back", accent, false, ui_hot(stops, kUiBack));
+    text(264, 72, "BOSS RUSH MODE", kHeading, kText);
+    const float alpha_x = 264 + text_width("BOSS RUSH MODE", kHeading) + 12;
+    text(alpha_x + alpha_badge(alpha_x, 88) + 14, 82, "Played on a copy of your save. Your own save is not touched.", kSmall, kMuted);
+
+    // Game selector pills
+    pc_button(br_game_btn(0), "Phantom Hourglass", 0x22B8CF, br->selected_game_index() == 0,
+              ui_hot(stops, kUiBrGame, 0), true);
+    pc_button(br_game_btn(1), "Spirit Tracks (Coming soon)", 0x40C057, br->selected_game_index() == 1,
+              ui_hot(stops, kUiBrGame, 1), true);
+
+    // Last Attempt banner
+    round_rect({264, 174, 696, 52}, 10, kCardBg, 245);
+    round_border({264, 174, 696, 52}, 10, slot.last_attempt.died_on_boss_name.empty() ? accent : 0xE06C75, 220);
+    text(282, 184, "LAST ATTEMPT", kSmall, kDim);
+    text(282, 202, fit(br->last_attempt_text(), kBody, 660), kBody, kText);
+
+    // Personal Best banner
+    round_rect({264, 238, 696, 52}, 10, kCardBg, 245);
+    round_border({264, 238, 696, 52}, 10, 0xE8B968, 220);
+    text(282, 248, "BEST TIME", kSmall, kDim);
+    text(282, 266, fit(br->personal_best_text(), kBody, 660), kBody, 0xE8B968);
+
+    // Config selectors from BossRushMenuState
+    const auto rows = br->menu().rows();
+    auto find_val = [&](const char* key) -> std::string {
+        for (const auto& r : rows) {
+            if (r.key == key) return r.value_text;
+        }
+        return "-";
+    };
+    auto draw_sel = [&](float y, const char* label, const std::string& val, int ui) {
+        round_rect({264, y, 696, 40}, 8, kCardBg, 220);
+        text(280, y + 11, label, kBody, kMuted);
+        if (keys_ && focus_ >= 0 && size_t(focus_) < stops.size() && stops[size_t(focus_)].ui == ui)
+            round_border({264, y, 696, 40}, 8, accent, 255);  // (the row Left and Right change)
+        pc_button(br_left_btn(y), "<", accent, false, ui_hot(stops, ui, -1));
+        text(520, y + 11, fit(val, kBody, 240), kBody, kText);
+        pc_button(br_right_btn(y), "Next >", accent, false, ui_hot(stops, ui, 1));
+    };
+    draw_sel(314, "Mode", find_val("boss_rush.mode"), kUiBrMode);
+    draw_sel(370, "Difficulty", find_val("boss_rush.preset"), kUiBrPreset);
+    draw_sel(426, "Boss Order", find_val("boss_rush.order"), kUiBrOrder);
+    draw_sel(482, "Practice Boss", find_val("boss_rush.practice_boss"), kUiBrBoss);
+
+    // Recent attempts panel (last 5 attempts)
+    round_rect({976, 174, 276, 348}, 10, kCardBg, 245);
+    round_border({976, 174, 276, 348}, 10, kBorder, 220);
+    text(992, 188, "RECENT ATTEMPTS", kSmall, kDim);
+    const auto recent = br->recent_attempts_lines(5);
+    if (recent.empty()) {
+        text(992, 220, "No attempts yet.", kSmall, kMuted);
+    } else {
+        float ry = 220;
+        for (const auto& line : recent) {
+            text(992, ry, fit(line, kSmall, 244), kSmall, kText);
+            ry += 32;
+        }
+    }
+
+    const char* launch_txt = slot.coming_later ? "Coming soon"
+                                               : (slot.playable ? "Launch Boss Rush" : "Install & Build Game First");
+    pc_button(br_launch_btn(), launch_txt,
+              0xE8B968, slot.playable && !slot.coming_later, ui_hot(stops, kUiBrLaunch, 0),
+              slot.playable && !slot.coming_later);
+#else
+    (void)stops;
+#endif
+}
+
 void Window::draw_launcher_options(const View& view, const std::vector<Stop>& stops) {
     const int sel = std::clamp(view.selected_game, 0, 1);
     const auto& g = view.games[size_t(sel)];
@@ -1544,6 +1684,7 @@ void Window::draw_launcher_options(const View& view, const std::vector<Stop>& st
         if (on) round_rect({264, y, 972, 32}, 8, kCardHover, 255);
         if (on) round_rect({264, y + 6, 3, 20}, 2, kGameLight[sel], 255);
         text(284, bl(y + 22, kF20), o.label, kF20, on ? kText : kSoft);
+        if (!o.badge.empty()) word_badge(o.badge, 284 + text_width(o.label, kF20) + 10, y + 16);
         const std::string value = o.choices.empty() ? "" : o.choices[size_t(std::clamp(o.chosen, 0, int(o.choices.size()) - 1))];
         const std::string shown = fit(value, kF20, 270);
         round_rect({880, y + 2, 340, 28}, 7, kInkS, 255);
@@ -1608,6 +1749,19 @@ std::vector<Window::Stop> Window::layout_suite(const View& view) const {
         if (g.installed) add(SDL_FRect{248, 554, 400, 44}, kUiChangeRom);
         add({700, 634, 352, 40}, kUiFolder);
         add({1082, 144, 170, 36}, kUiRemap);
+    } else if (page_ == 6) {
+        add(back_rect(), kUiBack);
+        add(br_game_btn(0), kUiBrGame, 0);
+        add(br_game_btn(1), kUiBrGame, 1);
+        add(br_left_btn(314), kUiBrMode, -1);
+        add(br_right_btn(314), kUiBrMode, 1);
+        add(br_left_btn(370), kUiBrPreset, -1);
+        add(br_right_btn(370), kUiBrPreset, 1);
+        add(br_left_btn(426), kUiBrOrder, -1);
+        add(br_right_btn(426), kUiBrOrder, 1);
+        add(br_left_btn(482), kUiBrBoss, -1);
+        add(br_right_btn(482), kUiBrBoss, 1);
+        add(br_launch_btn(), kUiBrLaunch, 0);
     } else {
         add(back_rect(), kUiBack);
         for (int i = 0; i < 2; i++) add(opt_tab(i), kUiTab, i);
@@ -1632,6 +1786,9 @@ void Window::rail_stops(const View& view, std::vector<Stop>& stops) const {
     add(rail_nav(1), kUiSettings);
     add(rail_nav(2), kUiAbout);
     if (view.music_hint && view.music_hint()) add(rail_nav(3), kUiMusic);
+#ifdef NTR_SUITE_BUILD
+    if (view.boss_rush) add(rail_boss_rush(), kUiBossRush);
+#endif
     add(rail_report(), kUiReport);
     add(rail_github(), kUiGitHub);
     add(rail_quit(), kUiQuit);
@@ -1655,6 +1812,16 @@ Action Window::suite_key(View& view, int code) {
         if (code == kInDetails) { nav_game(); game_row_ = 0; }
         if (code == kInOptions) { nav_options(); }
         if (code == kInSettings) { nav_side(1); }
+#ifdef NTR_SUITE_BUILD
+        if (code == kInBossRush && view.boss_rush) { 
+            page_ = 6;
+            scroll_y_ = 0;
+            focus_ = 0;
+            const auto on_page = layout(view);
+            for (size_t i = 0; i < on_page.size(); i++)
+                if (on_page[i].ui == kUiBrLaunch) focus_ = int(i);
+        }
+#endif
         if (code == kInQuit) return Action::Quit;
         if (code == kInContinue && g.installed && !g.resume_time.empty()) return Action::Continue;
         if (code == kInChangeRom && g.installed) return Action::ChangeRom;
@@ -1695,6 +1862,10 @@ Action Window::suite_key(View& view, int code) {
         else if (code == kInCancel || code == kInOptions) { nav_back(); }
         else if (code == kInSettings) { nav_side(1); }
         else if (code == kInQuit) return Action::Quit;
+    } else if (page_ == 6) {  // (Boss Rush: its Back button and the sidebar; its keys are in move())
+        if (code == kInCancel) { nav_back(); }
+        else if (code == kInOptions) { nav_options(); }
+        else if (code == kInSettings) { nav_side(1); }
     }
     return Action::None;
 }
@@ -1949,7 +2120,7 @@ void Window::draw_hero(const View& view, const std::vector<Stop>& stops, uint32_
     // Bottom-left status pill + title + subtitle
     const float lx = cx + 32.0f;
     const bool old_build = view.can_play && view.old_build;
-    const std::string status_txt = old_build ? "Old build: Play rebuilds it" : view.can_play ? "Ready" : !view.rom_line.empty() ? "Needs build" : "ROM required";
+    const std::string status_txt = old_build ? "Old build: updated before you play" : view.can_play ? "Ready" : !view.rom_line.empty() ? "Needs build" : "ROM required";
     const uint32_t status_c = old_build ? kWarn : view.can_play ? kGood : !view.rom_line.empty() ? kWarn : kMuted;
     const float pill_w = text_width(status_txt, kSmall) + 28.0f;
     const SDL_FRect pill{lx, h_ - 156.0f, pill_w, 24.0f};
@@ -1993,7 +2164,7 @@ void Window::draw_controls_extra(const View& view, const std::vector<Stop>& stop
     const char* p_str = pl == ntr::PadLayout::Nintendo ? "Nintendo Pad" : (pl == ntr::PadLayout::Xbox ? "Xbox Pad" : "Custom Pad");
     const char* k_str = kl == ntr::KeyLayout::Default ? "Default Keys" : (kl == ntr::KeyLayout::Wasd ? "WASD Keys" : "Custom Keys");
     text(lx, y + 5.0f, "Controller mapping", kBody, kText);
-    text(lx, y + 24.0f, std::string(p_str) + "  ·  " + k_str + (view.vehicle_pages ? "  ·  On foot, train, boat (cannon) and salvage arm" : "  ·  Visual pad & key mapper"), kSmall, kMuted);
+    text(lx, y + 24.0f, std::string(p_str) + "  ·  " + k_str + (view.vehicle_pages ? "  ·  On foot, train, boat (cannon), salvage arm and items" : "  ·  Visual pad & key mapper"), kSmall, kMuted);
     for (size_t i = 0; i < stops.size(); i++) {
         if (stops[i].action != Action::OpenControllerMap) continue;
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
@@ -2009,21 +2180,25 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     const float pw = w_ - px - 24.0f;
     text(px, 26.0f, "Controller Mapping", kHeading, kText);
 
-    const bool vehicle = view.vehicle_pages && controls_mode_ > 0;
+    const bool items = view.vehicle_pages && controls_mode_ == kItemsPage;
+    const bool vehicle = view.vehicle_pages && controls_mode_ > 0 && !items;
     // (On foot: one map for every game; a vehicle's page: its own game's)
     std::string scope_name = view.suite_settings ? "On foot, both games" : view.title;
     if (vehicle)
         scope_name = std::string(ntr::vehicle_set_game(ntr::VehicleSet(controls_mode_ - 1))) + "'s " +
                      (controls_mode_ == 1 ? "train" : controls_mode_ == 2 ? "ship" : "salvage arm");
     text(px, 62.0f,
-         scope_name + "  ·  Click a button or binding, then press any gamepad button or key (Esc to cancel)",
+         items ? std::string("Items, on foot  ·  Click one, then press a key or a mouse button (Esc to cancel)")
+               : scope_name + "  ·  Click a button or binding, then press any gamepad button or key (Esc to cancel)",
          kNote, kMuted);
-    if (view.vehicle_pages && !vehicle)
+    if (items)
+        text(px, 80.0f, "The key puts the item in Link's hand, if he has it. Its own key again: none.", kNote, kMuted);
+    if (view.vehicle_pages && !vehicle && !items)
         text(px, 80.0f, "The cannon's Fire, the whistle and the rest: the other pages, top right (LB / RB)", kNote, kMuted);
 
-    const ntr::VehicleSet vset = ntr::VehicleSet(std::max(0, controls_mode_ - 1));
+    const ntr::VehicleSet vset = ntr::VehicleSet(vehicle ? controls_mode_ - 1 : 0);
     const ntr::VehicleBinds vbinds = shown_binds(view);
-    // The page chips: On foot, Train, Boat, Salvage
+    // The page chips: On foot, Train, Boat, Salvage, Items
     for (size_t i = 0; i < stops.size(); i++) {
         const auto& s = stops[i];
         if (s.control_mode < 0) continue;
@@ -2099,7 +2274,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     }
 
     auto ds_short = [](int ds) -> const char* {
-        static const char* const kShort[ntr::kPadSlots] = {"A", "B", "X", "Y", "L", "R", "St", "Se", "^", "v", "<", ">", "Sw", "Bl", "Mc", "Sv", "Ld", "Lid", "Sh"};
+        static const char* const kShort[ntr::kPadSlots] = {"A", "B", "X", "Y", "L", "R", "St", "Se", "^", "v", "<", ">", "Sw", "Bl", "Mc", "Sv", "Ld", "Lid", "Sh", "Ce"};
         return (ds >= 0 && ds < ntr::kPadSlots) ? kShort[ds] : "";
     };
     // One dark chip with its label centred in it. The highlight is an accent ring grown out of the chip plus
@@ -2175,7 +2350,8 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     }
 
     // Legend & Presets at bottom of left card
-    const char* stick_note = !vehicle ? "Swap screens (hold: minimap)  ·  Swap + Blow together: Shout"
+    const char* stick_note = items ? "With a controller: hold D-pad Right for the item wheel"
+                             : !vehicle ? "Swap screens (hold: minimap)  ·  Swap + Blow together: Shout"
                              : vset == ntr::VehicleSet::Salvage ? "L stick: Left / Right   ·   RT / LT, R stick: Faster / Slower"
                              : vset == ntr::VehicleSet::Train ? "LT / RT: Lever   ·   L stick / Mouse: Aim   ·   R stick / RMB: Look"
                                                               : "LT / RT: Stop / Go   ·   L stick / Mouse: Aim   ·   R stick / RMB: Look";
@@ -2193,7 +2369,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         if (s.control_preset < 0) continue;
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
         if (s.control_preset == 4) {  // (a vehicle's page: its defaults)
-            const char* rl = "Reset buttons and keys";
+            const char* rl = items ? "Clear the item keys" : "Reset buttons and keys";
             round_rect(s.at, 6, hot ? kCardHover : kBg, 255);
             round_border(s.at, 6, hot ? accent : kBorder, 255);
             text(s.at.x + (s.at.w - text_width(rl, kSmall)) * 0.5f, s.at.y + 8.0f, rl, kSmall, hot ? kText : kMuted);
@@ -2205,6 +2381,31 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         const char* lbl = preset_lbls[s.control_preset];
         const float tw = text_width(lbl, kSmall);
         text(s.at.x + (s.at.w - tw) * 0.5f, s.at.y + 8.0f, lbl, kSmall, act ? accent : (hot ? kText : kMuted));
+    }
+
+    if (items) {  // Right card: both games' items, each with its key
+        round_rect({right_x, card_y, right_w, card_h}, 12, kCardBg, 255);
+        round_border({right_x, card_y, right_w, card_h}, 12, kBorder, 255);
+        const float row_h = item_row_h(card_h);
+        text(right_x + 18.0f, card_y + 14.0f, "PHANTOM HOURGLASS", kSmall, kDim);
+        text(right_x + 18.0f, item_row_y(ntr::kPhItemKeys, card_y, card_h) - 24.0f, "SPIRIT TRACKS  ·  USA RELEASE", kSmall, kDim);
+        for (size_t i = 0; i < stops.size(); i++) {
+            const auto& s = stops[i];
+            const int a = s.control_action;
+            if (a < 0 || a >= kItemRows) continue;
+            const bool st = a >= ntr::kPhItemKeys, listening = listening_action_ == a;
+            const int slot = st ? a - ntr::kPhItemKeys : a;
+            text(right_x + 18.0f, item_row_y(a, card_y, card_h) + (row_h - 15.0f) * 0.5f,
+                 st ? ntr::kStItemNames[slot] : ntr::kPhItemNames[slot], kBody, listening ? accent : kText);
+            const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
+            round_rect(s.at, 6, listening ? accent : (hot ? kCardHover : kBg), listening ? 40 : 255);
+            round_border(s.at, 6, listening ? accent : kBorder, 255);
+            const std::string lbl = fit(!listening ? key_label(view.item_keys[size_t(st)][size_t(slot)])
+                                        : listen_note_.empty() ? std::string("Press a key...") : listen_note_, kNote, s.at.w - 12.0f);
+            text(s.at.x + (s.at.w - text_width(lbl, kNote)) * 0.5f, s.at.y + (s.at.h - 14.0f) * 0.5f, lbl, kNote,
+                 listening ? accent : kText);
+        }
+        return;
     }
 
     if (vehicle) {  // Right card: the vehicle's actions, each a DS button (its controller button and key)
@@ -2272,6 +2473,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
                                            (ds == ntr::kSlotSwap   ? std::string("Tab")
                                             : ds == ntr::kSlotBlow ? key_label(view.buttons.blow_key)
                                             : ds == ntr::kSlotCursor ? (view.buttons.cursor_key ? key_label(view.buttons.cursor_key) : std::string("-"))
+                                            : ds == ntr::kSlotCenter ? (view.buttons.center_key ? key_label(view.buttons.center_key) : std::string("-"))
                                             : ds == ntr::kSlotSave ? std::string("F5")
                                             : ds == ntr::kSlotLoad ? std::string("F8")
                                             : ds == ntr::kSlotLid ? key_label(view.buttons.lid_key)
@@ -2408,6 +2610,8 @@ void Window::draw_settings(const View& view, const std::vector<Stop>& stops, uin
             ry += kSectionH;
         }
         text(card_x + 20.0f, ry + (opt.sublabel.empty() ? 11.0f : 5.0f), opt.label, kBody, kText);
+        if (!opt.badge.empty())
+            word_badge(opt.badge, card_x + 30.0f + text_width(opt.label, kBody), ry + (opt.sublabel.empty() ? 20.0f : 13.0f));
         if (!opt.sublabel.empty()) {
             text(card_x + 20.0f, ry + 24.0f, fit(opt.sublabel, kSmall, ctrl_x - card_x - 32.0f), kSmall, kMuted);
         }
@@ -2717,12 +2921,13 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
 void Window::draw(const View& view, const std::vector<Stop>& stops, bool present) {
     if (suite(view)) { w_ = float(sbs_width(view)); h_ = 720; }
     const uint32_t accent = active_accent(view);
-    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) {
+    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) {
         SDL_SetRenderDrawColor(renderer_, R(kMidnight), G(kMidnight), B(kMidnight), 255);
         SDL_RenderClear(renderer_);
         if (page_ == 0 && side_by_side_home(view)) draw_side_by_side(view, stops);
         else if (page_ == 0) draw_picker(view, stops);
         else if (page_ == 4) draw_game_page(view, stops);
+        else if (page_ == 6) draw_boss_rush_page(view, stops);
         else draw_launcher_options(view, stops);
     } else {
         draw_background(view);
@@ -3031,13 +3236,18 @@ void Window::render_build_progress(const View& view, const BuildProgress& bp) {
 // ---- Interaction ------------------------------------------------------------------------------------------------
 
 ntr::VehicleBinds Window::shown_binds(const View& view) const {
-    const ntr::VehicleSet set = ntr::VehicleSet(std::max(0, controls_mode_ - 1));
+    const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ > 0 && controls_mode_ < kItemsPage ? controls_mode_ - 1 : 0);
     const ntr::VehicleBinds& b = view.vehicle_binds[size_t(set)];
     return set == ntr::VehicleSet::Salvage ? ntr::salvage_binds(b, view.buttons) : b;
 }
 
 bool Window::bind_action_pad(View& view, int pad) {
     if (controls_mode_ <= 0) return false;
+    if (controls_mode_ == kItemsPage) {  // (the keyboard's alone: B cancels, as on the other key rows)
+        if (pad == ntr::kPadEast) listening_action_ = -1, listen_note_.clear();
+        else listen_note_ = "Keyboard key only - B cancels";
+        return false;
+    }
     const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ - 1);
     ntr::VehicleBinds b = shown_binds(view);
     if (ntr::bind_vehicle_pad(b, set, listening_action_, pad)) {
@@ -3050,6 +3260,17 @@ bool Window::bind_action_pad(View& view, int pad) {
 
 bool Window::bind_action_key(View& view, int scancode) {
     if (controls_mode_ <= 0) return false;
+    if (controls_mode_ == kItemsPage) {
+        const bool st = listening_action_ >= ntr::kPhItemKeys;
+        ntr::ButtonMap m = view.buttons;
+        m.item_key = view.item_keys[size_t(st)];
+        if (const char* no = ntr::bind_item_key(m, st ? listening_action_ - ntr::kPhItemKeys : listening_action_, scancode)) {
+            listen_note_ = no;  // (still waiting)
+            return false;
+        }
+        view.item_keys[size_t(st)] = m.item_key;
+        return true;
+    }
     const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ - 1);
     ntr::VehicleBinds b = shown_binds(view);
     if (!ntr::bind_vehicle_key(b, set, listening_action_, scancode)) return false;
@@ -3104,6 +3325,43 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
             case kUiOptRow: if (opt_row_ != s.ui_arg) { opt_row_ = s.ui_arg; } return Action::None;
             case kUiOptLess: opt_row_ = s.ui_arg; return suite_key(view, kInLeft);
             case kUiOptMore: opt_row_ = s.ui_arg; return suite_key(view, kInRight);
+            case kUiBossRush:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) { page_ = 6; scroll_y_ = 0; }
+#endif
+                return Action::None;
+            case kUiBrGame:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) view.boss_rush->select_game(s.ui_arg);
+#endif
+                return Action::None;
+            case kUiBrMode:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) view.boss_rush->menu().cycle_mode(s.ui_arg);
+#endif
+                return Action::None;
+            case kUiBrPreset:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) view.boss_rush->menu().cycle_preset(s.ui_arg);
+#endif
+                return Action::None;
+            case kUiBrOrder:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) view.boss_rush->menu().cycle_order();
+#endif
+                return Action::None;
+            case kUiBrBoss:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) view.boss_rush->menu().cycle_practice_boss(s.ui_arg);
+#endif
+                return Action::None;
+            case kUiBrLaunch:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush && view.boss_rush->selected_slot().playable && !view.boss_rush->selected_slot().coming_later) {
+                    return Action::LaunchBossRush;
+                }
+#endif
+                return Action::None;
         }
         return Action::None;
     }
@@ -3169,7 +3427,9 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
         return Action::None;
     }
     if (s.control_preset == 4) {
-        if (controls_mode_ > 0)
+        if (controls_mode_ == kItemsPage)
+            view.item_keys = {};
+        else if (controls_mode_ > 0)
             view.vehicle_binds[size_t(controls_mode_ - 1)] = ntr::default_vehicle_binds(ntr::VehicleSet(controls_mode_ - 1));
         listening_action_ = -1;
         return Action::ControlsChanged;
@@ -3275,6 +3535,29 @@ Action Window::move(View& view, const std::vector<Stop>& stops, int dy, int dx) 
                 show_focus(view);  // (the row that came in may still be cut by the card's edge)
                 return Action::None;
             }
+        }
+    }
+    // Boss Rush: Up / Down go from row to row, Left / Right change the row's value (or the game).
+    if (page_ == 6) {
+        auto pair = [](int ui) { return ui == kUiBrMode || ui == kUiBrPreset || ui == kUiBrOrder || ui == kUiBrBoss; };
+        if (dx != 0 && (pair(cur.ui) || cur.ui == kUiBrGame)) {
+            const int want = cur.ui == kUiBrGame ? (dx > 0 ? 1 : 0) : (dx > 0 ? 1 : -1);
+            for (size_t i = 0; i < stops.size(); i++)
+                if (stops[i].ui == cur.ui && stops[i].ui_arg == want) {
+                    focus_ = int(i);
+                    return activate(view, stops, focus_);
+                }
+        }
+        if (dy != 0) {
+            const int n = int(stops.size());
+            int to = focus_;
+            do to = (to + dy + n) % n;
+            while (to != focus_ && stops[size_t(to)].at.y == cur.at.y);
+            // (on a row's "Next", so that Enter goes forward)
+            for (int i = 0; pair(stops[size_t(to)].ui) && i < n; i++)
+                if (stops[size_t(i)].ui == stops[size_t(to)].ui && stops[size_t(i)].ui_arg == 1) { to = i; break; }
+            focus_ = to;
+            return Action::None;
         }
     }
     const int delta = (dy != 0) ? dy : dx;
@@ -3526,6 +3809,7 @@ Action Window::run(View& view) {
                         } else {
                             if (listening_ds_ == ntr::kSlotBlow) ntr::bind_extra_key(view.buttons.blow_key, view.buttons, mcode);
                             else if (listening_ds_ == ntr::kSlotCursor) ntr::bind_extra_key(view.buttons.cursor_key, view.buttons, mcode);
+                            else if (listening_ds_ == ntr::kSlotCenter) ntr::bind_extra_key(view.buttons.center_key, view.buttons, mcode);
                             else if (listening_ds_ == ntr::kSlotLid) ntr::bind_extra_key(view.buttons.lid_key, view.buttons, mcode);
                             else ntr::bind_key(view.buttons, listening_ds_, mcode);
                             listening_ds_ = -1;
@@ -3601,6 +3885,7 @@ Action Window::run(View& view) {
                     if (sc != SDL_SCANCODE_ESCAPE) {
                         if (listening_ds_ == ntr::kSlotBlow) ntr::bind_extra_key(view.buttons.blow_key, view.buttons, int(sc));
                         else if (listening_ds_ == ntr::kSlotCursor) ntr::bind_extra_key(view.buttons.cursor_key, view.buttons, int(sc));
+                        else if (listening_ds_ == ntr::kSlotCenter) ntr::bind_extra_key(view.buttons.center_key, view.buttons, int(sc));
                         else if (listening_ds_ == ntr::kSlotLid) ntr::bind_extra_key(view.buttons.lid_key, view.buttons, int(sc));
                         else ntr::bind_key(view.buttons, listening_ds_, int(sc));
                         listening_ds_ = -1;
@@ -3637,6 +3922,7 @@ Action Window::run(View& view) {
                     else if (sc == SDL_SCANCODE_Q) code = kInQuit;
                     else if (sc == SDL_SCANCODE_R) code = kInContinue;
                     else if (sc == SDL_SCANCODE_U) code = kInUpdate;
+                    else if (sc == SDL_SCANCODE_B) code = kInBossRush;
                     if (code >= 0) { const Action a = suite_key(view, code); if (a != Action::None) return a; }
                     continue;
                 }
@@ -3669,7 +3955,7 @@ Action Window::run(View& view) {
                 const bool from_mouse = !keys_;
                 keys_ = true;
                 const int pad_b = map_sdl_pad(static_cast<SDL_GamepadButton>(e.gbutton.button));
-                // The mapping page's On foot / Train / Boat / Salvage, round and round (a mouse used before or not).
+                // The mapping page's On foot / Train / Boat / Salvage / Items, round and round (a mouse used before or not).
                 if (page_ == 3 && view.vehicle_pages && listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 &&
                     (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder)) {
                     turn_map_page(view, pad_b == ntr::kPadRightShoulder ? 1 : -1);
@@ -3721,6 +4007,7 @@ Action Window::run(View& view) {
                     else if (pad_b == ntr::kPadWest) code = kInDetails;
                     else if (pad_b == ntr::kPadNorth) code = kInMusic;
                     else if (pad_b == ntr::kPadBack) code = kInOptions;
+                    else if (pad_b == ntr::kPadRightStick) code = kInBossRush;
                     else if (pad_b == ntr::kPadStart) code = kInConfirm;  // Start never quits
                     else if (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder) code = kInFlip;
                     if (code >= 0) { const Action a = suite_key(view, code); if (a != Action::None) return a; }

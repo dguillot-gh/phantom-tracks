@@ -44,6 +44,7 @@ ov035 0218174c before  ph_rub_clash             # RYDM: its RUB! clash, each tic
 ov035 02182560 before  ph_rub_clash             # RYDM: ...and its other one
 ov031 0217eddc before  ph_shop_ware             # ActorShopItemBase::vfunc_14: a shop's ware, each frame (shop selector)
 ov014 0213f37c before  ph_pad_face              # PlayerLink::func_ov014_0213f37c, after Link's update (locked on: the way he looks)
+ov014 021243e4 before  ph_chu_steer             # the Bombchu on its way, each frame (r0: it; "Bombchu: Drive it")
 ov005 0210b164 at      ph_pad_push      =ebfe9583  # LinkStateInteract, a block held: bl PlayerControl::func_020b0778 (arrows)
 ov005 0210b304 at      ph_pad_push_hold =ebfe95ea  # LinkStateInteract, a push step: bl PlayerControl::CheckNotTouching
 ov005 0210bc48 at      ph_pad_lever     =ebfe92ca  # LinkStateFollow, a pull lever held: bl PlayerControl::func_020b0778 (arrows)
@@ -131,3 +132,7 @@ ov015 02185a70 instead ph_sea_call =e92d4038    # push {r3-r5, lr}
 
 # Faster text (engine/frontend/src/text_speed.hpp; LinkFarore's PH-PC-Recomp and ST-PC-Recomp): the step that types a message.
 main 0203b264 after   ph_text_step             # UnkStruct_020397f8::vfunc_18
+
+# Hero Mode (frontend/src/ph_hero_mode.hpp, ph_hooks.cpp): optional double damage and no recovery-heart world drops.
+ov000 020a7d8c before  ph_hero_damage          # PlayerBase::AddHealth(short)
+ov000 020c4048 instead ph_hero_heart_drop      # ActorSpawner::Spawn(uint32_t, Vec3p*, ActorSpawnOptions*, ActorRef*)

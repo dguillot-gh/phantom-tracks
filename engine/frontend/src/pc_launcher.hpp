@@ -19,6 +19,8 @@
 
 namespace ntr::launcher {
 
+class BossRushLauncherModel;
+
 enum class Action {
     None,
     Play,
@@ -46,6 +48,7 @@ enum class Action {
     CloseControllerMap,
     ToggleMusic,
     MakePortable,
+    LaunchBossRush,
 };
 
 enum class Category {
@@ -89,6 +92,7 @@ struct GameEntry {
     const unsigned char* title_png = nullptr;  // original baked title sprite
     size_t title_png_size = 0;
     bool continue_picture = false;  // this game's own opt-in
+    std::string background;  // the player's own picture (launcher_background.hpp), before every other; "" = none
     bool has_save = false;
     std::string rom_path;    // where the ROM is, or where it goes
     std::string saves_path;
@@ -110,7 +114,14 @@ struct Option {
     std::string value; // (Text) what is typed, handed back with Action::Changed
     std::string help;  // (Text) shown under the field, a line break between its lines
     std::string section;  // a heading above this row
+    std::string badge;    // a small word beside the label, as in the game's menu ("BETA"; "": none)
 };
+
+// The option with a word beside its label.
+inline Option with_badge(Option o, const char* badge) {
+    o.badge = badge;
+    return o;
+}
 
 struct View {
     std::string app_name;     // "Phantom Tracks"
@@ -143,6 +154,10 @@ struct View {
                                                                    ntr::default_vehicle_binds(ntr::VehicleSet::Boat),
                                                                    ntr::default_vehicle_binds(ntr::VehicleSet::Salvage)};
 
+    // Its Items page: the keys that put an item in Link's hand, [0] Phantom Hourglass's and [1] Spirit Tracks's, each
+    // kept in its own game's settings.ini (item_keys).
+    std::array<std::array<int, ntr::kMaxItemKeys>, 2> item_keys{};
+
     // Suite mode fields
     std::vector<GameEntry> games;
     int selected_game = 0;
@@ -170,13 +185,14 @@ struct View {
     bool splash_pending = false;
     bool splash_fade = false;       // reduced motion
     bool continue_picture = false;  // opt-in, default off (standalone)
-    int launcher_layout = 0;  // launcher_layout: 0 Original (default), 1 Side by side, suite two games only
+    int launcher_layout = 0;  // launcher_layout: 0 Original, 1 Side by side (the setting's default), suite two games only
     const unsigned char* mark_png = nullptr;  // shape-drawn hourglass mark
     size_t mark_png_size = 0;
     // 0 = no music hint, 1 = on, 2 = off, 3 = making; read live when set.
     std::function<int()> music_hint;
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
+    BossRushLauncherModel* boss_rush = nullptr;
 };
 
 struct BuildProgress {
@@ -237,7 +253,7 @@ private:
         bool enabled = true;
         bool primary = false;
         // (after the rest: some stops are built with the fields in order)
-        int control_mode = -1;   // the mapping page's chips: 0 On foot, 1 Train, 2 Boat, 3 Salvage
+        int control_mode = -1;   // the mapping page's chips: 0 On foot, 1 Train, 2 Boat, 3 Salvage, 4 Items
         int control_action = -1; // a vehicle action's row (vehicle_binds.hpp)
         int ui = -1;             // suite home / game page / options control
         int ui_arg = 0;
@@ -265,7 +281,10 @@ private:
     double sbs_width(const View& view) const;  // wider slanted canvas, else 1280
     void draw_game_page(const View& view, const std::vector<Stop>& stops);
     void draw_launcher_options(const View& view, const std::vector<Stop>& stops);
+    void draw_boss_rush_page(const View& view, const std::vector<Stop>& stops);
     void draw_pc_rail(const View& view, const std::vector<Stop>& stops);
+    float word_badge(const std::string& word, float x, float cy);  // the in-game menu's badge; gives its width
+    float alpha_badge(float x, float cy) { return word_badge("ALPHA", x, cy); }
     bool ui_hot(const std::vector<Stop>& stops, int ui, int arg = 0) const;
     void pc_button(const SDL_FRect& r, const std::string& label, uint32_t accent, bool primary, bool hot,
                    bool enabled = true);
@@ -283,7 +302,7 @@ private:
     void close_edit();
     bool edit_event(View& view, const SDL_Event& e, Action& out);  // true: taken
     void draw_edit(const View& view);
-    SDL_Texture* ensure_file_texture(const std::string& path,int* w,int* h);
+    SDL_Texture* ensure_file_texture(const std::string& path,int* w,int* h, bool chosen = false);
     void draw_sidebar(const View& view, const std::vector<Stop>& stops, uint32_t accent);
     void draw_hero(const View& view, const std::vector<Stop>& stops, uint32_t accent);
     void draw_settings(const View& view, const std::vector<Stop>& stops, uint32_t accent);
@@ -342,8 +361,8 @@ private:
     int listening_ds_ = -1;
     int listening_extra_ = -1;  // 1 = lid_key, 2 = zelda_key
     bool listening_key_ = false;
-    int controls_mode_ = 0;      // the mapping page shown: 0 On foot, 1 Train, 2 Boat, 3 Salvage (vehicle set + 1)
-    int listening_action_ = -1;  // a vehicle action waiting for its button
+    int controls_mode_ = 0;      // the mapping page shown: 0 On foot, 1 Train, 2 Boat, 3 Salvage (vehicle set + 1), 4 Items
+    int listening_action_ = -1;  // a vehicle action (or an item) waiting for its button
     int edit_option_ = -1;       // the option whose text field is open
     ntr::launch_options::LineEdit edit_;
     int edit_hover_ = -1;        // the mouse over 0 Save, 1 Cancel

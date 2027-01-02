@@ -12,7 +12,7 @@ elseif(SUITE_GIT_DIRTY)
 endif()
 # (a release build gets its number from its tag. Any other is a test of the next one: newer than the last release, so
 # the launcher does not offer that as an update, and older than the next, which it does offer)
-set(SUITE_VERSION "0.2.0-test" CACHE STRING "Version shown in Phantom Tracks launcher")
+set(SUITE_VERSION "0.3.0-test" CACHE STRING "Version shown in Phantom Tracks launcher")
 set(SUITE_BUILD_LABEL "v${SUITE_VERSION} (${SUITE_GIT_COMMIT})")
 
 set(NTR_GAME_TITLE "Phantom Tracks")
@@ -97,9 +97,31 @@ add_custom_command(
           ${NTR_ENGINE_DIR}/tools/ondevice/dllstart.c
   VERBATIM)
 
+# The Boss Rush page's list of bosses, inside the program (nothing is shipped beside it).
+set(SUITE_PH_BOSSES_SRC ${CMAKE_CURRENT_BINARY_DIR}/ph_bosses_embedded.cpp)
+add_custom_command(
+  OUTPUT ${SUITE_PH_BOSSES_SRC}
+  COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json
+          -D OUTPUT=${SUITE_PH_BOSSES_SRC} -P ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
+  DEPENDS ${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
+  VERBATIM)
+
 add_executable(PhantomTracks
   ${NTR_ENGINE_DIR}/launcher/pc_suite_main.cpp
   ${NTR_ENGINE_SRC}/pc_launcher.cpp
+  ${NTR_ENGINE_SRC}/boss_rush_launcher.cpp
+  ${SUITE_PH_BOSSES_SRC}
+  ${NTR_ENGINE_SRC}/boss_rush_host.cpp
+  ${NTR_ENGINE_SRC}/dev_menu.cpp
+  ${NTR_ENGINE_SRC}/save_sink.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp
   ${NTR_ENGINE_SRC}/pc_updater.cpp
   ${NTR_ENGINE_SRC}/button_map.cpp
   ${NTR_ENGINE_SRC}/vehicle_binds.cpp
@@ -126,12 +148,14 @@ add_executable(PhantomTracks
 )
 target_compile_definitions(PhantomTracks PRIVATE
   NTR_SUITE_BUILD=1
+  NTR_EMBEDDED_PH_BOSSES=1
   "NTR_BUILD_LABEL=\"${SUITE_BUILD_LABEL}\""
   "NTR_HD_FONT_NS=suite"
   "NTR_TCC_ID=\"${NTR_TCC_ID}\""
 )
 target_include_directories(PhantomTracks PRIVATE
   ${NTR_ENGINE_SRC}
+  ${NTR_ENGINE_DIR}/remaster/boss_rush
   ${NTR_ENGINE_DIR}/runtime/include
   ${NTR_ENGINE_DIR}/third_party/stb
   ${TCC_DIR}
@@ -196,3 +220,13 @@ if(SUITE_RUNTIME_EXES)
 endif()
 
 target_link_libraries(PhantomTracks PRIVATE ntr_common ntr_recomp SDL3::SDL3-static)
+
+add_custom_command(TARGET PhantomTracks POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:PhantomTracks>/data/boss_rush"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json"
+          "$<TARGET_FILE_DIR:PhantomTracks>/data/boss_rush/ph_bosses.json"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${NTR_REPO_DIR}/data/boss_rush/st_bosses.json"
+          "$<TARGET_FILE_DIR:PhantomTracks>/data/boss_rush/st_bosses.json"
+  COMMENT "Copying Boss Rush manifests into PhantomTracks build output")

@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+#include "hd_pieces.hpp"
+
 namespace ph::adventure {
 
 // The pieces, by id.
@@ -28,8 +30,10 @@ enum Id : int {
     kPicTabTeal, kPicTabTealOn, kPicTabBrown,
     kPicTreasure0, kPicPartTile = kPicTreasure0 + 8, kPicPart0, kPicCyclone = kPicPart0 + 8, kPicShip, kPicRupee,
     kPicSlate, kPicHeart,
+    // the temple's sand and time (ph_sand_timer.hpp): four hourglasses, 0-9 and the colon, the same in red
+    kPicTimerGlass0, kPicTimerDigit0 = kPicTimerGlass0 + 4, kPicTimerLow0 = kPicTimerDigit0 + 11, kPicTimerEnd = kPicTimerLow0 + 11,
     // backgrounds
-    kPicSand, kPicPanel, kPicWood, kPicSea,
+    kPicSand = kPicTimerEnd, kPicPanel, kPicWood, kPicSea,
     kPicChart0, kPicChart1, kPicChart2, kPicChart3,  // the seas' charts by the game's number (SW, NW, SE, NE), 256 x 192
     kPics,
     // silhouettes: the same pieces, as a shadow (what is not found yet)
@@ -62,9 +66,15 @@ public:
 
     struct Piece {
         int x = 0, y = 0, w = 0, h = 0;
+        int id = -1;
         bool empty() const { return w <= 0 || h <= 0; }
     };
     const Piece& piece(int id) const;
+    // The pictures (and silhouettes) our own drawings show with "HD text and menus" on; made when first asked for.
+    const ntr::DrawnAtlas& drawn(const ntr::HdArtSheet& sheet) const;
+    // A piece's own pixels; and any picture `k` times larger, as the atlas is (`wrap`: a tile).
+    std::vector<uint32_t> picture(int id) const;
+    static std::vector<uint32_t> enlarged(const std::vector<uint32_t>& px, int w, int h, int k, bool wrap = false);
     struct Glyph {
         Piece at;
         int left = 0, advance = 0;
@@ -82,6 +92,9 @@ private:
     std::vector<uint32_t> hd_px_;
     void enlarge(int k);
     std::vector<Piece> pieces_;
+    std::vector<ntr::RomPicture> cells_;  // (those made of sprites, by id)
+    mutable ntr::DrawnAtlas drawn_;
+    mutable bool drawn_made_ = false;
     std::vector<Glyph> glyphs_;  // scheme * 96 + (c - 32)
     int font_h_ = 16;
 };

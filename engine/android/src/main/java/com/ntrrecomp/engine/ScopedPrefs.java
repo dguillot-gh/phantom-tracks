@@ -15,6 +15,9 @@ final class ScopedPrefs {
     static final String PREF_UPDATE_AUTO = "update_auto";
     static final String[] TEX_FILTER_NAMES = {"Off", "Smooth", "xBR 2x", "xBR 3x", "xBR 4x", "HQ2x", "HQ3x", "HQ4x"};
     static final String[] TEX_FILTER_ARGS = {"off", "smooth", "xbr2", "xbr3", "xbr4", "hq2", "hq3", "hq4"};
+    static final String[] LINK_CLOTHES_NAMES_3 = {"Original", "Red", "Blue"};
+    static final String[] LINK_CLOTHES_NAMES_4 = {"Original", "Red", "Blue", "Purple"};
+    static final String[] LINK_CLOTHES_ARGS = {"original", "red", "blue", "purple"};
     static final String[] FRAME_RATE_NAMES = {"Off", "60", "120", "144", "165", "240"};
     static final String[] FRAME_RATE_ARGS = {"off", "60", "120", "144", "165", "240"};
     static final String[] CINEMA_NAMES = {"Off", "Cutscenes", "Always"};
@@ -23,6 +26,11 @@ final class ScopedPrefs {
             "LCD Grid", "Handheld Color", "LCD + Handheld", "CRT Plus", "Edge Smoothing", "DS Colour"};
     static final String[] SCREEN_FILTER_ARGS = {"none", "sharp", "smooth", "crt", "scanlines", "lcd", "handheld",
             "lcdhandheld", "crtplus", "edgesmoothing", "dscolour"};
+    static final String[] AUDIO_MODE_NAMES = {"Standard", "Stereo", "Headphones", "5.1", "7.1"};
+    static final String[] AUDIO_QUALITY_NAMES = {"48 kHz", "96 kHz"};
+    static final String[] MUSIC_NAMES = {"Original", "Enhanced", "My files"};
+    static final String[] UPSCALER_NAMES = {"Off", "FSR", "GSR"};
+    static final String[] UPSCALER_ARGS = {"off", "fsr", "gsr"};
     static final String[] PERCENT_NAMES = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%",
             "100%"};
 
@@ -36,8 +44,28 @@ final class ScopedPrefs {
         return Math.max(0, Math.min(100, p.getInt("filter_strength", 100)));
     }
 
+    static final String[] LINK_OUTFIT_NAMES = {
+            "As in the story", "Green clothes", "Engineer's uniform"
+    };
+
+    static int getLinkOutfit(SharedPreferences p) {
+        return Math.max(0, Math.min(2, p.getInt("link_outfit", 0)));
+    }
+
     static int filterStrengthIndex(SharedPreferences p) {
         return Math.max(0, Math.min(10, (getFilterStrength(p) + 5) / 10));
+    }
+
+    static int getUpscaler(SharedPreferences p) {
+        return Math.max(0, Math.min(UPSCALER_NAMES.length - 1, p.getInt("upscaler", 0)));
+    }
+
+    static int getUpscalerSharpness(SharedPreferences p) {
+        return Math.max(0, Math.min(100, p.getInt("upscaler_sharpness", 50)));
+    }
+
+    static int upscalerSharpnessIndex(SharedPreferences p) {
+        return Math.max(0, Math.min(10, (getUpscalerSharpness(p) + 5) / 10));
     }
 
     static int getMasterVolume(SharedPreferences p) {
@@ -58,6 +86,18 @@ final class ScopedPrefs {
 
     static void sendMixVolumes(SharedPreferences p) {
         NativeInput.nativeSetMixVolumes(getVolume(p, MIX_KEYS[0]), getVolume(p, MIX_KEYS[1]), getVolume(p, MIX_KEYS[2]));
+    }
+
+    static int getAudioMode(SharedPreferences p) {
+        return Math.max(0, Math.min(AUDIO_MODE_NAMES.length - 1, p.getInt("audio_mode", 0)));
+    }
+
+    static int getMusic(SharedPreferences p) {
+        return Math.max(0, Math.min(MUSIC_NAMES.length - 1, p.getInt("music", 0)));
+    }
+
+    static int getAudioQuality(SharedPreferences p) {
+        return Math.max(0, Math.min(1, p.getInt("audio_quality", 0)));
     }
 
     static int masterVolumeIndex(SharedPreferences p) {
@@ -97,6 +137,12 @@ final class ScopedPrefs {
             return legacy == 1 ? 1 : legacy == 2 ? 1 : legacy == 3 ? 2 : 0;
         }
         return 0;
+    }
+
+    static int getLinkClothes(SharedPreferences p, boolean allowPurple) {
+        final int v = p.getInt("link_clothes", 0);
+        if (v == 3 && !allowPurple) return 0;
+        return (v >= 0 && v <= 3) ? v : 0;
     }
 
     static int getFrameRate(SharedPreferences p) {
@@ -189,12 +235,14 @@ final class ScopedPrefs {
                 putInt(ctx, registry, 0, "screen", 0);
                 putBoolean(ctx, registry, 0, "portrait", false);
                 putBoolean(ctx, registry, 0, "stretch", false);
+                putBoolean(ctx, registry, 0, "dual_boss", false);
                 putBoolean(ctx, registry, 0, "fps", false);
             } else {
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
                 e.putInt("screen", sh.getInt("screen", 0));
                 e.putBoolean("portrait", sh.getBoolean("portrait", false));
                 e.putBoolean("stretch", sh.getBoolean("stretch", false));
+                e.putBoolean("dual_boss", sh.getBoolean("dual_boss", false));
                 e.putBoolean("fps", sh.getBoolean("fps", false));
                 e.apply();
             }
@@ -205,9 +253,13 @@ final class ScopedPrefs {
                 putInt(ctx, registry, 0, "scale", 2);
                 putInt(ctx, registry, 0, "tex_filter", 0);
                 remove(ctx, registry, 0, "textures");
+                putInt(ctx, registry, 0, "link_clothes", 0);
                 putBoolean(ctx, registry, 0, "smooth", false);
                 putInt(ctx, registry, 0, "screen_filter", 0);
                 putInt(ctx, registry, 0, "filter_strength", 100);
+                putInt(ctx, registry, 0, "upscaler", 0);
+                putInt(ctx, registry, 0, "upscaler_sharpness", 50);
+                putInt(ctx, registry, 0, "link_outfit", 0);
                 putInt(ctx, registry, 0, "fixes", 0);
                 putBoolean(ctx, registry, 0, "wide", false);
                 putInt(ctx, registry, 0, "wide_mode", 1);
@@ -220,9 +272,13 @@ final class ScopedPrefs {
                 e.putInt("scale", sh.getInt("scale", 2));
                 e.putInt("tex_filter", getTexFilter(sh));
                 e.remove("textures");
+                e.putInt("link_clothes", getLinkClothes(sh, true));
                 e.putBoolean("smooth", sh.getBoolean("smooth", false));
                 e.putInt("screen_filter", getScreenFilter(sh));
                 e.putInt("filter_strength", getFilterStrength(sh));
+                e.putInt("upscaler", getUpscaler(sh));
+                e.putInt("upscaler_sharpness", getUpscalerSharpness(sh));
+                e.putInt("link_outfit", getLinkOutfit(sh));
                 e.putInt("fixes", sh.getInt("fixes", 0));
                 e.putBoolean("wide", sh.getBoolean("wide", false));
                 e.putInt("wide_mode", sh.getInt("wide_mode", 1));
@@ -234,10 +290,16 @@ final class ScopedPrefs {
             if (scope <= 0) {
                 putInt(ctx, registry, 0, "master_volume", 100);
                 for (String key : MIX_KEYS) putInt(ctx, registry, 0, key, 100);
+                putInt(ctx, registry, 0, "audio_mode", 0);
+                putInt(ctx, registry, 0, "audio_quality", 0);
+                putInt(ctx, registry, 0, "music", 0);
             } else {
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
                 e.putInt("master_volume", getMasterVolume(sh));
                 for (String key : MIX_KEYS) e.putInt(key, getVolume(sh, key));
+                e.putInt("audio_mode", getAudioMode(sh));
+                e.putInt("audio_quality", getAudioQuality(sh));
+                e.putInt("music", getMusic(sh));
                 e.apply();
             }
         } else if (category == LauncherLook.CAT_CONTROLS) { // Controls
@@ -290,6 +352,7 @@ final class ScopedPrefs {
                 putString(ctx, registry, 0, "language", "auto");
                 putInt(ctx, registry, 0, "text_speed", 0);
                 putBoolean(ctx, registry, 0, "dizziness", true);
+                putBoolean(ctx, registry, 0, "hero_mode", false);
                 putInt(ctx, registry, 0, "sail_speed", 0);
                 putBoolean(ctx, registry, 0, "sea_cam_invert", false);
                 putBoolean(ctx, registry, 0, "goron_direct", false);
@@ -297,6 +360,7 @@ final class ScopedPrefs {
                 putBoolean(ctx, registry, 0, "adventure_menu", true);
                 putBoolean(ctx, registry, 0, "rumble", false);
                 putInt(ctx, registry, 0, "zelda_move", 0);
+                putInt(ctx, registry, 0, "train_speed", 0);
             } else {
                 final List<GameConfig> games = registry.games();
                 final int idx = Math.max(0, Math.min(games.size() - 1, scope - 1));
@@ -307,12 +371,16 @@ final class ScopedPrefs {
                 e.putBoolean("free_cam", sh.getBoolean("free_cam", false));  // (both games)
                 e.putBoolean("adventure_menu", sh.getBoolean("adventure_menu", true));  // (both games)
                 if (games.get(idx).boatControls) {
+                    e.putBoolean("hero_mode", sh.getBoolean("hero_mode", false));
                     e.putInt("sail_speed", sh.getInt("sail_speed", 0));
                     e.putBoolean("sea_cam_invert", sh.getBoolean("sea_cam_invert", false));
                     e.putBoolean("goron_direct", sh.getBoolean("goron_direct", false));
                     e.putBoolean("rumble", sh.getBoolean("rumble", false));
                 }
-                if (games.get(idx).trainControls) e.putInt("zelda_move", sh.getInt("zelda_move", 0));
+                if (games.get(idx).trainControls) {
+                    e.putInt("zelda_move", sh.getInt("zelda_move", 0));
+                    e.putInt("train_speed", sh.getInt("train_speed", 0));
+                }
                 e.apply();
             }
         } else if (category == LauncherLook.CAT_LAUNCHER) { // Launcher (the intro plays every open; splash_seen is retired)
@@ -323,7 +391,7 @@ final class ScopedPrefs {
                     .putInt(LauncherUx.KEY_VOLUME, LauncherUx.DEFAULT_VOLUME)
                     .putInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0)
                     .putInt(LauncherUx.KEY_LAUNCH_SOUND, LauncherUx.LAUNCH_PUZZLE)
-                    .putInt(LauncherUx.KEY_LAYOUT, 0);
+                    .putInt(LauncherUx.KEY_LAYOUT, LauncherUx.DEFAULT_LAYOUT);
             for (GameConfig g : registry.games()) {
                 ux.putBoolean(LauncherUx.continuePictureKey(g.gameId), false);
                 ux.remove(LauncherUx.musicKey(g.gameId));  // nothing stored is the title theme

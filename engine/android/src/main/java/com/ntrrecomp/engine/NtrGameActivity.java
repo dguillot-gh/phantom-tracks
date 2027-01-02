@@ -50,6 +50,15 @@ public class NtrGameActivity extends SDLActivity {
         return new String[] {config().mainLibName};
     }
 
+    /** Where the player puts music files for a game: Android/data/<app>/files/my-music/<ph or st>, open to a PC over USB. */
+    private File musicFolder(GameConfig c) {
+        final File shared = getExternalFilesDir("my-music");
+        if (shared == null) return null;
+        final File folder = new File(shared, c.boatControls ? "ph" : "st");
+        folder.mkdirs();
+        return folder;
+    }
+
     @Override
     protected String[] getArguments() {
         final GameConfig c = config();
@@ -108,16 +117,31 @@ public class NtrGameActivity extends SDLActivity {
         final int texFilter = ScopedPrefs.getTexFilter(prefs);
         args.add("--textures");
         args.add(ScopedPrefs.TEX_FILTER_ARGS[texFilter]);
+        final int linkClothes = ScopedPrefs.getLinkClothes(prefs, c.trainControls);
+        args.add("--link-clothes");
+        args.add(ScopedPrefs.LINK_CLOTHES_ARGS[linkClothes]);
         args.add("--screen-filter");
         args.add(ScopedPrefs.SCREEN_FILTER_ARGS[ScopedPrefs.getScreenFilter(prefs)]);
         args.add("--filter-strength");
         args.add(String.valueOf(ScopedPrefs.getFilterStrength(prefs)));
+        args.add("--upscaler");
+        args.add(ScopedPrefs.UPSCALER_ARGS[ScopedPrefs.getUpscaler(prefs)]);
+        args.add("--upscaler-sharpness");
+        args.add(String.valueOf(ScopedPrefs.getUpscalerSharpness(prefs)));
         args.add("--volume");
         args.add(String.valueOf(ScopedPrefs.getMasterVolume(prefs)));
         for (int i = 0; i < ScopedPrefs.MIX_KEYS.length; i++) {
             args.add(ScopedPrefs.MIX_ARGS[i]);
             args.add(String.valueOf(ScopedPrefs.getVolume(prefs, ScopedPrefs.MIX_KEYS[i])));
         }
+        args.add("--audio-mode");
+        args.add(String.valueOf(ScopedPrefs.getAudioMode(prefs)));
+        args.add("--audio-rate");
+        args.add(ScopedPrefs.getAudioQuality(prefs) == 1 ? "96000" : "48000");
+        args.add("--music");
+        args.add(String.valueOf(ScopedPrefs.getMusic(prefs)));
+        final File music = musicFolder(c);
+        if (music != null) args.addAll(java.util.Arrays.asList("--music-dir", music.getAbsolutePath()));
         args.add("--fixes");
         args.add(String.valueOf(Math.max(0, Math.min(3, prefs.getInt("fixes", 0)))));
         args.add("--language");
@@ -169,7 +193,11 @@ public class NtrGameActivity extends SDLActivity {
     void setPortrait(boolean on) {
         getSharedPreferences(config().prefsName, MODE_PRIVATE).edit().putBoolean("portrait", on).apply();
         applyOrientation();
-        if (pad != null) pad.setScreen(on ? NativeInput.SCREEN_BOTH : NativeInput.SCREEN_TOUCH);
+        if (pad == null) return;
+        // (and back: the layout picked in the menu, not the plain touch screen)
+        final int picked = getSharedPreferences(config().prefsName, MODE_PRIVATE).getInt("screen", NativeInput.SCREEN_TOUCH);
+        pad.setScreen(on ? NativeInput.SCREEN_BOTH
+                         : Math.max(NativeInput.SCREEN_TOUCH, Math.min(NativeInput.SCREEN_AUTO, picked)));
     }
 
     private void applyOrientation() {
@@ -245,16 +273,21 @@ public class NtrGameActivity extends SDLActivity {
         pad.setMenu(menu);
         // The display choices kept from last time.
         NativeInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
+        NativeInput.nativeSetStretch(prefs.getBoolean("stretch", false));
+        NativeInput.nativeSetDualBoss(DualDisplay.bossOnePicture(prefs));
         NativeInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         NativeInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
         NativeInput.nativeSetMinimap(prefs.getBoolean("show_map", true));
         NativeInput.nativeSetMinimapHints(prefs.getBoolean("minimap_hints", true));
         NativeInput.nativeSetVehicleHints(prefs.getBoolean("vehicle_hints", true));
+        NativeInput.nativeSetTrophyPopups(prefs.getBoolean("trophy_popups", true));
         NativeInput.nativeSetOneCamera(false, prefs.getBoolean("one_camera", false));
         NativeInput.nativeSetOneCamera(true, prefs.getBoolean("single_one_camera", true));
         NativeInput.nativeSetPadPlay(prefs.getBoolean("pad_play", true));
         if (c.trainControls) GameMenu.sendTrainOptions(prefs);
+        if (c.trainControls) NativeInput.nativeSetTrainSpeed(prefs.getInt("train_speed", 0));
         if (c.trainControls) NativeInput.nativeSetZeldaMove(prefs.getInt("zelda_move", 0));  // (Phantom Zelda)
+        if (c.trainControls) NativeInput.nativeSetLinkOutfit(ScopedPrefs.getLinkOutfit(prefs));  // (Link's outfit)
         else if (c.boatControls) GameMenu.sendShipOptions(prefs);
         pad.sendVehicleOverlay();
         // The Controls setting, and the touch controls back when the last controller goes away (Auto).
@@ -263,8 +296,10 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetAimMode(prefs.getInt("aim_mode", 0));
         NativeInput.nativeSetAimSpeed(prefs.getInt("aim_speed", 2));
         NativeInput.nativeSetItemHold(prefs.getInt("item_hold", 0));
+        NativeInput.nativeSetBombchuMode(prefs.getInt("bombchu_mode", 0));
         NativeInput.nativeSetTextSpeed(prefs.getInt("text_speed", 0));
         NativeInput.nativeSetDizziness(prefs.getBoolean("dizziness", true));
+        NativeInput.nativeSetHeroMode(prefs.getBoolean("hero_mode", false));
         NativeInput.nativeSetCannonAssist(prefs.getBoolean("cannon_assist", false));
         NativeInput.nativeSetLockOn(prefs.getBoolean("lock_on", false));
         NativeInput.nativeSetQuickCycle(prefs.getBoolean("quick_cycle", true));
@@ -277,7 +312,7 @@ public class NtrGameActivity extends SDLActivity {
                     || ("auto".equals(lang) && "es".equals(java.util.Locale.getDefault().getLanguage())));
         }
         NativeInput.nativeSetStartHold(prefs.getBoolean("start_hold", false));
-        NativeInput.nativeSetClockHour(prefs.getInt("clock", -1));
+        NativeInput.nativeSetClock(prefs.getInt("clock", -1), prefs.getInt("clock_days", 0));
         if (c.trainControls) NativeInput.nativeSetFluteAutoDuet(pad.autoDuet());
         if (c.trainControls) NativeInput.nativeSetFluteAutoBlow(pad.autoBlow());
         if (c.trainControls) NativeInput.nativeSetFluteButtons(pad.fluteButtons());
@@ -297,9 +332,13 @@ public class NtrGameActivity extends SDLActivity {
             NativeInput.nativeSetKeyMap(prefs.getString("key_map", ""));
         }
         NativeInput.nativeSetTextures(ScopedPrefs.getTexFilter(prefs));
+        NativeInput.nativeSetLinkClothes(ScopedPrefs.getLinkClothes(prefs, c.trainControls));
         NativeInput.nativeSetScreenFilter(ScopedPrefs.getScreenFilter(prefs), ScopedPrefs.getFilterStrength(prefs));
+        NativeInput.nativeSetUpscaler(ScopedPrefs.getUpscaler(prefs), ScopedPrefs.getUpscalerSharpness(prefs));
         NativeInput.nativeSetMasterVolume(ScopedPrefs.getMasterVolume(prefs));
         ScopedPrefs.sendMixVolumes(prefs);
+        NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), ScopedPrefs.getAudioQuality(prefs));
+        NativeInput.nativeSetMusic(ScopedPrefs.getMusic(prefs));
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
         NativeInput.nativeSetAutosave(prefs.getInt("autosave", MenuRows.AUTOSAVE_DEFAULT));
         NativeInput.nativeSetSmoothCuts(prefs.getBoolean("smooth_cuts", false));
@@ -458,6 +497,7 @@ public class NtrGameActivity extends SDLActivity {
 
     @Override
     protected void onStop() {
+        if (isFinishing()) NativeInput.nativeCancelMusicBuild();
         Choreographer.getInstance().removeFrameCallback(refresh);
         if (dual != null) dual.stop();  // (before SDL lets its own surface go)
         super.onStop();
@@ -761,6 +801,7 @@ public class NtrGameActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        NativeInput.nativeCancelMusicBuild();
         super.onDestroy();
         if (isFinishing()) System.exit(0);  // a fresh process for the next game
     }

@@ -49,8 +49,17 @@ public final class NativeInput {
     /** How far up (pixels, negative) the minimap is drawn this frame: a text box is under its place. */
     public static native int nativeMapOffset();
 
+    /** The phone's own buttons as shown (x, y, w, h of each, window pixels): the Single minimap keeps off them. */
+    public static native void nativeSetButtonBoxes(int[] xywh);
+
     /** The picture filter: smooth (on) or sharp pixels (off). */
     public static native void nativeSetSmooth(boolean on);
+
+    /** Picture size: stretch to fill the whole display (on) or fit keeping shape (off). */
+    public static native void nativeSetStretch(boolean on);
+
+    /** Two displays: boss fights / two-screen scenes as one picture on main display (on) or separate (off). */
+    public static native void nativeSetDualBoss(boolean on);
 
     /** Render dialogue text with a smooth vector font at screen resolution. */
     public static native void nativeSetHdText(boolean on);
@@ -67,6 +76,9 @@ public final class NativeInput {
     /** The hints beside the Single screen's minimap ("Map", "Hide"). */
     public static native void nativeSetMinimapHints(boolean on);
     public static native void nativeSetVehicleHints(boolean on);
+
+    /** The banner as an achievement is unlocked. */
+    public static native void nativeSetTrophyPopups(boolean on);
 
     /** The Single screen's two-screen scenes (a boss fight on both screens): one picture from one camera (on), or the
      *  two halves one above the other (off). */
@@ -93,7 +105,7 @@ public final class NativeInput {
     public static native void nativeSetVehicleOverlay(int scalePercent, int opacityPercent, int flags);
     /** The Controls setting: 0 Auto, 1 Controller, 2 Touch (DsPad.setMode). */
     public static native void nativeSetPadMode(int mode);
-    /** Item aiming: 0 Item-aware (an item held ready aimed its own way), 1 the Classic pointer. */
+    /** Item aiming: 0 Item-aware (an item held ready aimed its own way), 1 Classic pointer, 2 Targets. */
     public static native void nativeSetAimMode(int v);
     /** Aim speed: 0..4 (the item-aware aiming's stick speed). */
     public static native void nativeSetAimSpeed(int v);
@@ -108,12 +120,14 @@ public final class NativeInput {
     public static native int[] nativeMenuPicture(int slot);
     /** Item hold: 0 Hold (L / R held), 1 Toggle (a press holds the item ready until the next). */
     public static native void nativeSetItemHold(int v);
+    public static native void nativeSetBombchuMode(int v);
     public static native void nativeSetTextSpeed(int v);        // 0 as on the DS, 1 Fast, 2 Faster
     public static native void nativeSetDizziness(boolean on);   // on: as on the DS
+    public static native void nativeSetHeroMode(boolean on);    // on: double damage and no heart drops (PH)
     public static native void nativeSetCannonAssist(boolean on);
     /** D-pad quick-cycle: tap D-pad Left/Right on foot to cycle unlocked items. */
     public static native void nativeSetQuickCycle(boolean on);
-    /** Lock-on (Phantom Hourglass): LT held keeps Link facing the nearest enemy. */
+    /** Lock-on: LT held keeps Link facing the nearest enemy. */
     public static native void nativeSetLockOn(boolean on);
 
     /** The FPS counter in the corner of the picture. */
@@ -155,6 +169,12 @@ public final class NativeInput {
     /** 3D texture filter (OpenGL and Compute): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x. */
     public static native void nativeSetTextures(int mode);
 
+    /** Link's multiplayer costume (OpenGL and Compute): 0 Original, 1 Red, 2 Blue, 3 Purple. */
+    public static native void nativeSetLinkClothes(int colour);
+
+    /** True when the loaded ROM provided Link's costume textures. */
+    public static native boolean nativeLinkClothesAvailable();
+
     /** The 3D at 60 fps: each new 3D scene of the game's 30 is first shown blended with the one before. */
     public static native void nativeSetInterpolate(boolean on);
 
@@ -164,12 +184,25 @@ public final class NativeInput {
 
     /** Screen post-processing filter (0 None..10 DS Colour) and effect strength (0..100%). */
     public static native void nativeSetScreenFilter(int filter, int strength);
+    public static native void nativeSetUpscaler(int mode, int sharpness);
 
     /** Host master audio volume (0..100%). */
     public static native void nativeSetMasterVolume(int percent);
 
     /** The songs', the sound effects' and the low health beep's own volume (0..100%), under the master volume. */
     public static native void nativeSetMixVolumes(int music, int effects, int beep);
+
+    /** Sound output (0 Standard, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1) and its rate (0 48 kHz, 1 96 kHz). */
+    public static native void nativeSetEnhancedAudio(int mode, int quality);
+
+    /** The player's own music files instead of the game's songs. */
+    public static native void nativeSetMusic(int choice);
+
+    /** How many of the enhanced songs are made, times 65536, plus how many there will be. */
+    public static native int nativeMusicMade();
+
+    /** Stop any background music build cleanly before the app stops or closes. */
+    public static native void nativeCancelMusicBuild();
 
     /** Cinema effects (0 Off, 1 Cutscenes, 2 Always): bars (any GPU renderer) and depth of field (OpenGL only). */
     public static native void nativeSetCinema(int bars, int dof);
@@ -182,6 +215,8 @@ public final class NativeInput {
 
     /** Phantom Hourglass enhancements (Phase 0 settings): Sailing speed (0 Normal, 1 1.5x, 2 2x). */
     public static native void nativeSetSailSpeed(int speed);
+    /** Spirit Tracks' Train speed (0 Normal, 1 1.5x, 2 2x). */
+    public static native void nativeSetTrainSpeed(int speed);
     public static native void nativeSetSeaCamInvert(boolean on);
     public static native void nativeSetFishingAssist(boolean on);
     public static native void nativeSetAutoHourglass(boolean on);
@@ -202,6 +237,9 @@ public final class NativeInput {
     // Spirit Tracks: Phantom Zelda (st_zelda.hpp): the setting (0 Drawn path, 1 Free move, 2 Direct), the ZELDA button
     // held, and what the key does now (0: she is not there; else 1 + the steering, pad_input.hpp).
     public static native void nativeSetZeldaMove(int mode);
+    // Spirit Tracks: Link's outfit (st_outfit.hpp): 0 As in the story, 1 Green clothes, 2 Engineer's uniform.
+    public static native void nativeSetLinkOutfit(int mode);
+    public static native boolean nativeLinkOutfitUsable();
     public static native void nativeSetZeldaKey(boolean held);
     public static native int nativeZeldaHud();
     /** The game's stylus instructions name the player's buttons (Button actions). */
@@ -272,6 +310,7 @@ public final class NativeInput {
     /** True when this ROM release has the flute hooks required for Flute buttons. */
     public static native boolean nativeFluteButtonsOk();
 
+
     /** 3D fixes bitmask (0..3: bit 1 = fewer seams, bit 2 = stable textures). */
     public static native void nativeSetFixes(int fixes);
 
@@ -286,8 +325,8 @@ public final class NativeInput {
     /** Returns true once when StartHold requests opening the in-game menu. */
     public static native boolean nativeTakeStartMenuRequest();
 
-    /** DS clock: -1 for real local time, or 0..23 for that hour today. */
-    public static native void nativeSetClockHour(int hour);
+    /** DS clock: -1 for real local time, or 0..23 for that hour, `days` days after today. */
+    public static native void nativeSetClock(int hour, int days);
 
     /** Physical keyboard mapping string ("key_map" as in settings.ini). */
     public static native void nativeSetKeyMap(String map);

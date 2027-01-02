@@ -7,7 +7,10 @@
 #include <vector>
 
 #include "gl_present.hpp"
+#include "hd_art.hpp"
+#include "hd_pieces.hpp"
 #include "ph_text.hpp"
+#include "ph_timer_art.hpp"
 #include "quick_wheel_draw.hpp"
 
 namespace ph::adventure {
@@ -24,11 +27,18 @@ constexpr uint32_t kHdText[kSchemes][2] = {
     {0xFF644C2E, 0xFFB89662},  // faded
 };
 
+// The menu's pictures given to the presenter. True: our drawings are to be shown (kDrawnSlot).
+constexpr int kDrawnSlot = kAtlasSlot + 3;
+bool upload(ntr::GlPresenter& gl, const Art& art, bool& uploaded) {
+    return ntr::upload_menu_art(gl, art, kAtlasSlot, kDrawnSlot, ph::hd_text_enabled(), uploaded);
+}
+
 struct Painter {
     ntr::GlPresenter& gl;
     const Art& art;
     Fit f;
     const ntr::MenuKeys& keys;
+    bool drawn = false;  // (our drawings where there are some: upload())
     bool hd = ph::hd_font_info() != nullptr;  // (the game's HD text font: letters made at the window's own size)
 
     ntr::Rect win(float x, float y, float w, float h) const {
@@ -36,6 +46,7 @@ struct Painter {
     }
     void part(const Art::Piece& p, float sx, float sy, float sw, float sh, float x, float y, float w, float h) const {
         if (p.empty() || sw <= 0 || sh <= 0) return;
+        if (drawn && ntr::put_drawn(gl, art.drawn(*ntr::hd_art()), kDrawnSlot, p.id, float(p.w), float(p.h), sx, sy, sw, sh, win(x, y, w, h))) return;
         const float aw = float(art.width()), ah = float(art.height());
         // (smooth sampling stays half an enlarged pixel inside the part: no seams between tiles)
         const float in = 0.5f / float(std::max(1, art.hd_scale()));
@@ -489,7 +500,8 @@ void draw_travel(const Painter& P, const Menu& m) {
         const float y = float(b.y + b.h / 2);
         const bool floors = v.marked >= 0;  // (the temple's, no cyclone's)
         if (!floors) P.icon(kPicCyclone, float(b.x + 12), y, d.unlocked);
-        if (floors && d.id == v.marked) P.text(float(b.x + b.w - 6), y, v.mark, kGold, 2);
+        P.text(float(b.x + b.w - 6), y, d.note.c_str(), tr::usable(v, i) ? kInk : kDim, 2);
+        if (floors && d.id == v.marked) P.text(float(b.x + b.w - (d.note.empty() ? 6 : 44)), y, v.mark, kGold, 2);
         P.text(float(b.x + (floors ? 8 : 24)), y, d.row(), tr::usable(v, i) ? kInk : kDim);
         if (!d.unlocked) P.text(float(b.x + b.w - 6), y, "Not found yet", kDim, 2);
         if (i == m.cursor()) P.corners(Box{b.x, b.y, b.w, b.h}, 1);
@@ -513,16 +525,58 @@ void draw_saves(const Painter& P, int chosen) {
     P.hints({{{"A"}, chosen ? "Quit" : "Save"}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
 }
 
-// The atlas given to the presenter, the first time and again after its context went.
-void upload(ntr::GlPresenter& gl, const Art& art, bool& uploaded) {
-    if (uploaded && gl.has_ui_image(kAtlasSlot)) return;
-    // (the xBR-enlarged atlas, smooth at any size, when the GPU takes a picture that large)
-    const int k = art.hd_scale(), mt = gl.max_texture();
-    if (k > 1 && !art.hd_pixels().empty() && mt >= art.width() * k && mt >= art.height() * k)
-        gl.set_ui_image(kAtlasSlot, art.width() * k, art.height() * k, art.hd_pixels().data(), true);
-    else
-        gl.set_ui_image(kAtlasSlot, art.width(), art.height(), art.pixels().data());
-    uploaded = true;
+// The temple timer's own drawings given to the presenter when they are first shown (and after its context went).
+constexpr int kTimerSlot = kAtlasSlot + 1;
+bool timer_art_ready(ntr::GlPresenter& gl) {
+    if (gl.has_ui_image(kTimerSlot)) return true;
+    static bool none = false;
+    if (none) return false;
+    const timer_art::Picture p = timer_art::build(ntr::hd_art());
+    none = !p.ok() || gl.max_texture() < p.w;
+    if (!none) gl.set_ui_image(kTimerSlot, p.w, p.h, p.argb.data(), true);
+    return !none;
+}
+
+// The hourglass with its sand where the time is, in the presenter's kGlassSlot: made again only when it looks different
+// (a stream that falls: some times a second; still sand: not at all). False: it cannot be, one of the game's four is shown.
+constexpr int kGlassSlot = kAtlasSlot + 2;
+bool sand_glass_ready(ntr::GlPresenter& gl, const Art& art, bool hd, const SandMotion::Look& sand, uint64_t frame) {
+    static timer_art::Glass own;
+    static SandGlass game;
+    static bool tried[2] = {};
+    if (!tried[hd]) {
+        tried[hd] = true;
+        if (hd) {
+            own.build(timer_art::build(ntr::hd_art()));
+        } else {
+            const Art::Piece &a = art.piece(kPicTimerGlass0), &b = art.piece(kPicTimerGlass0 + 3);
+            if (!a.empty() && a.w == b.w && a.h == b.h)
+                game.build(art.picture(kPicTimerGlass0), art.picture(kPicTimerGlass0 + 3), a.w, a.h);
+        }
+    }
+    if (hd ? !own.ok() : !game.ok()) return false;
+    struct Shown {
+        bool hd = false;
+        int level = -1, step = 0;
+        bool operator==(const Shown&) const = default;
+    };
+    static Shown shown;
+    const uint64_t step = sand.falls ? frame / (hd ? 4 : 6) % 6000 : 0;
+    const Shown now{hd, hd ? int(std::ceil(sand.above * 512.0f)) : game.grains_above(sand.above) * 1024 + game.grains_below(sand.above),
+                    sand.falls ? int(step) : -1};
+    if (now == shown && gl.has_ui_image(kGlassSlot)) return true;
+    shown = now;
+    if (hd) {
+        gl.set_ui_image(kGlassSlot, own.size(), own.size(), own.picture(float(now.level) / 512.0f, sand.falls, float(step) / 15.0f).data(), true);
+    } else {
+        const std::vector<uint32_t>& px = game.picture(sand.above, int(step), sand.falls);
+        const int k = art.hd_scale();  // (enlarged as the digits beside it are: upload())
+        if (k > 1 && !art.hd_pixels().empty())
+            gl.set_ui_image(kGlassSlot, game.width() * k, game.height() * k, Art::enlarged(px, game.width(), game.height(), k).data(), true);
+        else
+            gl.set_ui_image(kGlassSlot, game.width(), game.height(), px.data());
+    }
+    return true;
 }
 
 }  // namespace
@@ -530,9 +584,9 @@ void upload(ntr::GlPresenter& gl, const Art& art, bool& uploaded) {
 void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu, const Inventory& inv,
           const Scene& scene, int w, int h, const ntr::MenuKeys& keys) {
     if (!art.ok() || !menu.is_open()) return;
-    upload(gl, art, uploaded);
+    const bool drawn = upload(gl, art, uploaded);
     gl.fill({0, 0, float(w), float(h)}, 0xB8140C04);  // (the game behind, darkened)
-    const Painter P{gl, art, fit(w, h), keys};
+    const Painter P{gl, art, fit(w, h), keys, drawn};
     draw_tabs(P, menu);
     switch (menu.tab()) {
         case Tab::Items: draw_items(P, menu, inv, scene.at_sea); break;
@@ -553,12 +607,12 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
         ntr::draw_quick_wheel_plain(gl, w, h, wheel, slots);
         return;
     }
-    upload(gl, art, uploaded);
+    const bool drawn = upload(gl, art, uploaded);
     gl.fill({0, 0, float(w), float(h)}, 0x90140C04);  // (the game behind, darkened)
     const int n = int(slots.size());
     const ntr::QuickWheelLayout l = ntr::QuickWheelLayout::at(w, h, n);
     // (its canvas has (0, 0) in the ring's middle)
-    const Painter P{gl, art, {l.scale, int(std::lround(l.cx)), int(std::lround(l.cy))}, keys};
+    const Painter P{gl, art, {l.scale, int(std::lround(l.cx)), int(std::lround(l.cy))}, keys, drawn};
     const float side = l.icon / l.scale;
     for (int i = 0; i < n; i++) {
         const ntr::QuickWheelSlot& s = slots[size_t(i)];
@@ -586,6 +640,57 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
     P.text(x, 17, take, kCream), x += a + 12;
     P.key(x + kb / 2, 18, "B"), x += kb + 4;
     P.text(x, 17, "Close", kCream);
+}
+
+void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand_timer::Timer& timer, const ntr::Rect& picture,
+                float px, float alpha, bool hd, const SandMotion::Look* sand, uint64_t frame) {
+    if (!timer.shown || !art.ok() || alpha <= 0.0f) return;
+    upload(gl, art, uploaded);
+    // (the game's own spacing, DS pixels: a digit every 13, 7 for the colon, the hourglass before them)
+    constexpr float kTop = 3.0f, kHigh = 26.0f, kGlass = 24.0f, kDigit = 13.0f, kColon = 7.0f;
+    const float width = kGlass + 4 * kDigit + kColon;
+    float x = picture.x + (picture.w - width * px) / 2;
+    const auto put = [&](int id, float cell) {
+        const Art::Piece& p = art.piece(id);
+        if (!p.empty())
+            gl.ui_image_part(kAtlasSlot,
+                             {x + (cell - float(p.w)) * px / 2, picture.y + (kTop + (kHigh - float(p.h)) / 2) * px, float(p.w) * px, float(p.h) * px},
+                             float(p.x) / float(art.width()), float(p.y) / float(art.height()), float(p.x + p.w) / float(art.width()),
+                             float(p.y + p.h) / float(art.height()), alpha);
+        x += cell * px;
+    };
+    hd = hd && timer_art_ready(gl);
+    const bool running = sand && sand_glass_ready(gl, art, hd, *sand, frame);
+    const float turn = running ? sand->turn * 3.14159265f : 0.0f;
+    if (hd) {
+        // (the sprites whole, where the game's cropped pictures below have their pixels; all digits on one line)
+        const auto own = [&](const timer_art::Cell& c, float dx, float dy, float cell) {
+            gl.ui_image_part(kTimerSlot, {x + dx * px, picture.y + (kTop + dy) * px, float(c.w) * px, float(c.h) * px},
+                             float(c.x) / float(timer_art::kW), float(c.y) / float(timer_art::kH), float(c.x + c.w) / float(timer_art::kW),
+                             float(c.y + c.h) / float(timer_art::kH), alpha);
+            x += cell * px;
+        };
+        const auto digit = [&](int d) { own(timer_art::digit(d, timer.low), d == 10 ? -0.5f : -1.0f, 5.0f, d == 10 ? kColon : kDigit); };
+        if (running) {
+            gl.ui_image_part(kGlassSlot, {x - 4.5f * px, picture.y + (kTop - 3.0f) * px, 32 * px, 32 * px}, 0, 0, 1, 1, alpha, turn);
+            x += kGlass * px;
+        } else {
+            own(timer_art::glass(timer.glass), -4.5f, -3.0f, kGlass);
+        }
+        digit(timer.minutes / 10), digit(timer.minutes % 10), digit(10), digit(timer.seconds / 10), digit(timer.seconds % 10);
+        return;
+    }
+    const int zero = timer.low ? kPicTimerLow0 : kPicTimerDigit0;
+    if (running) {
+        const Art::Piece& p = art.piece(kPicTimerGlass0);
+        gl.ui_image_part(kGlassSlot, {x + (kGlass - float(p.w)) * px / 2, picture.y + (kTop + (kHigh - float(p.h)) / 2) * px, float(p.w) * px, float(p.h) * px},
+                         0, 0, 1, 1, alpha, turn);
+        x += kGlass * px;
+    } else {
+        put(kPicTimerGlass0 + timer.glass, kGlass);
+    }
+    put(zero + timer.minutes / 10, kDigit), put(zero + timer.minutes % 10, kDigit), put(zero + 10, kColon);
+    put(zero + timer.seconds / 10, kDigit), put(zero + timer.seconds % 10, kDigit);
 }
 
 }  // namespace ph::adventure

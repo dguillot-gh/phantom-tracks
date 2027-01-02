@@ -25,6 +25,7 @@ const char* phantom_form_name(PhantomForm f) {
         case PhantomForm::Torch: return "Torch Phantom";
         case PhantomForm::Warp: return "Warp Phantom";
         case PhantomForm::Wrecker: return "Wrecker Phantom";
+        case PhantomForm::Herself: return "herself";
         default: return "";
     }
 }
@@ -45,6 +46,7 @@ CompanionContext companion_of(const PhantomContext& c, int eyes) {
         case PhantomForm::Torch: o.kind = CompanionKind::StPhantomTorch; break;
         case PhantomForm::Warp: o.kind = CompanionKind::StPhantomWarp; break;
         case PhantomForm::Wrecker: o.kind = CompanionKind::StPhantomWrecker; break;
+        case PhantomForm::Herself: o.kind = CompanionKind::StZelda; break;
         default: break;
     }
     o.can_control_now = can_control_phantom_now(c) && o.kind != CompanionKind::None;
@@ -176,10 +178,12 @@ bool PhantomControlController::mouse(IPhantomControlAdapter& a, const PhantomInp
     if (in.right_button) {
         if (!in.mouse) return mouse_path_;
         if (!mouse_path_ && std::hypot(in.mx - down_x_, in.my - down_y_) >= kDragPixels) {
-            mouse_path_ = true, path_.assign(1, c.her);
+            mouse_path_ = true, pen_ = c.her, pen_down_ = false, path_.assign(1, c.her);
         }
         if (!mouse_path_) return false;
-        if (a.ground_at(in.mx, in.my, g) && (path_.size() > 1 || dist2(g, c.her) > kLeaves * kLeaves)) extend_path(g), drag_end_ = g;
+        if (a.ground_at(in.mx, in.my, g)) pen_.x = g.x, pen_.z = g.z;
+        a.follow_pen(pen_, !pen_down_), pen_down_ = true;
+        if (path_.size() > 1 || dist2(pen_, c.her) > kLeaves * kLeaves) extend_path(pen_), drag_end_ = pen_;
         a.draw_path(path_);
         out.state = PhantomState::ZeldaTacticalPath;
         return true;
@@ -217,7 +221,9 @@ void PhantomControlController::link_active(IPhantomControlAdapter& a, const Phan
         path_.assign(1, c.her);
         return;
     }
-    const bool call = in.call && !prev_.call, stay = in.stay && !prev_.stay, go = in.go && !prev_.go;
+    const bool held = in.hold_call && in.swap && !used_ && held_ == kTap;
+    if (held) used_ = true;
+    const bool call = (in.call && !prev_.call) || held, stay = in.stay && !prev_.stay, go = in.go && !prev_.go;
     if (in.call || in.stay || in.go) used_ = used_ || in.swap;
     out.takes_dpad = in.swap;
     if (c.busy) return;
@@ -302,8 +308,9 @@ void PhantomControlController::zelda_direct(IPhantomControlAdapter& a, const Pha
         steering_ = rolling_ = shield_ = false;
         return;
     }
+    const bool herself = c.form == PhantomForm::Herself;  // (no sword, no shield)
     // The shield: she stands behind it, facing as she did.
-    const bool shield = in.shield || (in.swap && in.swap_is_shield && held_ >= kShieldAfter);
+    const bool shield = !herself && (in.shield || (in.swap && in.swap_is_shield && held_ >= kShieldAfter));
     if (shield != shield_) a.shield(shield);
     shield_ = shield;
     if (shield && in.swap) used_ = true;
@@ -327,7 +334,7 @@ void PhantomControlController::zelda_direct(IPhantomControlAdapter& a, const Pha
     if (c.form == PhantomForm::Wrecker) {
         if (in.attack != rolling_) a.roll(in.attack);
         rolling_ = in.attack;
-    } else if (in.attack && !prev_.attack) {
+    } else if (in.attack && !prev_.attack && !herself) {
         if (const PhantomTarget* t = beside(a, in, c)) a.act_on(*t);
         else a.attack();
         steering_ = false;
@@ -415,13 +422,13 @@ PhantomOutput PhantomControlController::step(IPhantomControlAdapter& a, const Ph
         out.takes_stick = true;
         const float mag = std::hypot(in.lx, in.ly);
         if (in.swap) {
-            if (mag > kDead && !path_.empty()) {
+            if (mag > kDead && !path_.empty() && path_.size() < kMaxPoints) {
                 float dx = 0, dz = 1;
                 a.ground_dir(in.lx / mag, in.ly / mag, dx, dz);
                 const float t = (std::min(mag, 1.0f) - kDead) / (1.0f - kDead), s = 0.25f * kPenSpeed + 0.75f * kPenSpeed * t * t;
                 pen_.x += dx * s, pen_.z += dz * s;
-                extend_path(pen_);
             }
+            a.follow_pen(pen_, !pen_down_), pen_down_ = true, extend_path(pen_);
             a.draw_path(path_);
             for (const PhantomTarget& t : targets_)
                 if (dist2(t.pos, pen_) < 1.2f * 1.2f) out.has_marker = true, out.marker = t;
@@ -448,7 +455,7 @@ PhantomOutput PhantomControlController::step(IPhantomControlAdapter& a, const Ph
     if (!in.swap) held_ = 0;
     if (state_ == PhantomState::ZeldaDirect) zelda_direct(a, in, c, out);
     else link_active(a, in, c, out);
-    if (state_ == PhantomState::ZeldaTacticalPath) pen_ = c.her, out.takes_stick = true;
+    if (state_ == PhantomState::ZeldaTacticalPath) pen_ = c.her, pen_down_ = false, out.takes_stick = true;
     return finish();
 }
 

@@ -38,6 +38,9 @@ add_test(NAME stroke COMMAND test_stroke)
 add_executable(test_item_aim ${NTR_ENGINE_DIR}/tests/test_item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_item_aim PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME item_aim COMMAND test_item_aim)
+add_executable(test_item_targets ${NTR_ENGINE_DIR}/tests/test_item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/target_hud.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+target_include_directories(test_item_targets PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME item_targets COMMAND test_item_targets)
 # The one-tap DS lid (runtime/src/lid_pulse.hpp): a pulse's length, repeated taps, the held lid alongside.
 add_executable(test_lid_pulse ${NTR_ENGINE_DIR}/tests/test_lid_pulse.cpp)
 target_include_directories(test_lid_pulse PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
@@ -155,6 +158,14 @@ add_executable(test_texfilter ${NTR_ENGINE_DIR}/tests/test_texfilter.cpp)
 target_link_libraries(test_texfilter PRIVATE ntr_texfilter)
 add_test(NAME texfilter COMMAND test_texfilter)
 
+# Link's multiplayer costumes: format-5 decoder, NSBTX reader, swap matcher, order before texfilter, settings.
+add_executable(test_link_costume ${NTR_ENGINE_DIR}/tests/test_link_costume.cpp
+                                 ${NTR_ENGINE_DIR}/frontend/src/link_costume.cpp
+                                 ${NTR_ENGINE_DIR}/frontend/src/rom_art.cpp)
+target_include_directories(test_link_costume PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+target_link_libraries(test_link_costume PRIVATE ntr_texfilter)
+add_test(NAME link_costume COMMAND test_link_costume)
+
 # The recompiler's hooks (engine/recompiler): hooks.txt's kinds, and the code an "after" hook makes (no game needed).
 add_executable(test_recomp_hooks ${NTR_ENGINE_DIR}/tests/test_recomp_hooks.cpp)
 target_link_libraries(test_recomp_hooks PRIVATE ntr_recomp)
@@ -163,6 +174,11 @@ add_test(NAME recomp_hooks COMMAND test_recomp_hooks)
 add_executable(test_launcher_ux_pc ${NTR_ENGINE_DIR}/tests/test_launcher_ux_pc.cpp)
 target_include_directories(test_launcher_ux_pc PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME launcher_ux_pc COMMAND test_launcher_ux_pc)
+# The PC launcher's own-picture background (frontend/src/launcher_background.hpp, header only)
+add_executable(test_launcher_background ${NTR_ENGINE_DIR}/tests/test_launcher_background.cpp)
+target_include_directories(test_launcher_background PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_link_libraries(test_launcher_background PRIVATE SDL3::SDL3-static)
+add_test(NAME launcher_background COMMAND test_launcher_background)
 add_executable(test_continue_capture ${NTR_ENGINE_DIR}/tests/test_continue_capture.cpp)
 target_include_directories(test_continue_capture PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME continue_capture COMMAND test_continue_capture)
@@ -174,6 +190,11 @@ add_test(NAME start_hold COMMAND test_start_hold)
 add_executable(test_menu_chord ${NTR_ENGINE_DIR}/tests/test_menu_chord.cpp)
 target_include_directories(test_menu_chord PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME menu_chord COMMAND test_menu_chord)
+
+# A scene's "Skip" by Start, both games (frontend/src/scene_skip.hpp, header only).
+add_executable(test_scene_skip ${NTR_ENGINE_DIR}/tests/test_scene_skip.cpp)
+target_include_directories(test_scene_skip PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME scene_skip COMMAND test_scene_skip)
 
 # Interpreter attribution census (engine/runtime/src/interp_census.{hpp,cpp}).
 add_executable(test_interp_census ${NTR_ENGINE_DIR}/tests/test_interp_census.cpp ${NTR_ENGINE_DIR}/runtime/src/interp_census.cpp)
@@ -195,6 +216,11 @@ add_executable(test_screen_filter ${NTR_ENGINE_DIR}/tests/test_screen_filter.cpp
 target_include_directories(test_screen_filter PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME screen_filter COMMAND test_screen_filter)
 
+add_executable(test_upscaler ${NTR_ENGINE_DIR}/tests/test_upscaler.cpp ${NTR_ENGINE_DIR}/frontend/src/upscaler.cpp)
+target_include_directories(test_upscaler PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_compile_definitions(test_upscaler PRIVATE NTR_UPSCALER_NO_GL)
+add_test(NAME upscaler COMMAND test_upscaler)
+
 add_executable(test_realtime_light ${NTR_ENGINE_DIR}/tests/test_realtime_light.cpp ${NTR_ENGINE_DIR}/remaster/realtime_light.cpp)
 target_include_directories(test_realtime_light PRIVATE ${NTR_ENGINE_DIR}/remaster)
 add_test(NAME realtime_light COMMAND test_realtime_light)
@@ -212,3 +238,57 @@ add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
+add_executable(test_boss_rush ${NTR_ENGINE_DIR}/tests/test_boss_rush.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp)
+target_include_directories(test_boss_rush PRIVATE ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME boss_rush COMMAND test_boss_rush)
+set_tests_properties(boss_rush PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
+
+add_executable(test_boss_rush_host ${NTR_ENGINE_DIR}/tests/test_boss_rush_host.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/boss_rush_host.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp)
+target_include_directories(test_boss_rush_host PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME boss_rush_host COMMAND test_boss_rush_host)
+set_tests_properties(boss_rush_host PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
+
+# The launcher's Boss Rush page with no data folder beside the program, as released.
+set(SUITE_PH_BOSSES_SRC ${CMAKE_CURRENT_BINARY_DIR}/ph_bosses_embedded.cpp)
+add_custom_command(
+  OUTPUT ${SUITE_PH_BOSSES_SRC}
+  COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json
+          -D OUTPUT=${SUITE_PH_BOSSES_SRC} -P ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
+  DEPENDS ${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
+  VERBATIM)
+add_executable(test_boss_rush_launcher ${NTR_ENGINE_DIR}/tests/test_boss_rush_launcher.cpp
+               ${SUITE_PH_BOSSES_SRC}
+               ${NTR_ENGINE_DIR}/frontend/src/boss_rush_launcher.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/boss_rush_host.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp)
+target_compile_definitions(test_boss_rush_launcher PRIVATE NTR_EMBEDDED_PH_BOSSES=1)
+target_include_directories(test_boss_rush_launcher PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME boss_rush_launcher COMMAND test_boss_rush_launcher)
+set_tests_properties(boss_rush_launcher PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")

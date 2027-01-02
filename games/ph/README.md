@@ -126,7 +126,7 @@ patched dumps still work and keep the patch's own controls.
 
 After the first build, `PhantomHourglass.exe` opens a launcher before the game. The game page has **CONTINUE** (where you last quit) or
 **PLAY**, and **Start game** (from the title screen). The cog opens Settings, which has two tabs. **Display** holds the
-main settings: screen, renderer, resolution, 3D textures, widescreen, fullscreen and HD text. The in-game menu (F1 or
+main settings: screen, renderer, resolution, 3D textures, widescreen, fullscreen and HD text (beta). The in-game menu (F1 or
 Esc) has the rest. **Game files** has **Change ROM...** (pick another dump: the game is built again from it, saves
 kept), **Rebuild game** (from the kept ROM) and **Open folder** (the data folder). The X quits. Mouse, keyboard
 (arrows, Enter, Esc) and gamepad (D-pad, A, B, shoulder buttons) all work. `--no-launcher` starts the game straight away; `--setup` builds again from the command line.
@@ -216,7 +216,10 @@ floor, its left half to the one before (a phone without a controller shows an ar
 menu switched off, the same button goes to the next floor each time, and from
 the last back to B1. Then go down to 1F as usual, where the sand timer starts, and 1F's stairs down lead to the floor
 picked instead of B1. Link arrives as if he had come down that floor's own stairs: the floor starts fresh, and keys from
-floors above are not carried down. L and R use the items in the hall as everywhere else. The floors are kept for every save file alike.
+floors above are not carried down. It also starts with the time he had when he
+last walked down to it, shown beside each floor (*B7, 9:40*), as the game's own shortcut to the halfway room does: each visit's
+first arrival on a floor is kept, in `temple_times.txt`, and sand won since is added. A floor reached before this was kept has
+all of the time until Link walks down to it again; one minute is the least. L and R use the items in the hall as everywhere else. The floors are kept for every save file alike.
 
 ## Testing and reporting issues
 

@@ -117,4 +117,37 @@ void draw_aim_hud(GlPresenter& gl, const Rect& bottom, int extra, const AimHud& 
     if (hud.down) dot(gl, bottom, extra, hud.x, hud.y, 3.0f, 0xFFFFE070u);  // (the pen on the screen: a gold centre)
 }
 
+void draw_target_hud(GlPresenter& gl, const Rect& bottom, int extra, const TargetHudState& state) {
+    if (!state.visible) return;
+    TargetHudDrawList dl;
+    build_target_hud(state, {bottom.x, bottom.y, bottom.w, bottom.h, extra}, dl);
+    auto pack_argb = [](const TargetHudColor& c) -> uint32_t {
+        const auto ch = [](float v) { return uint32_t(std::clamp(int(std::lround(v * 255.0f)), 0, 255)); };
+        return (ch(c.a) << 24) | (ch(c.r) << 16) | (ch(c.g) << 8) | ch(c.b);
+    };
+    // (only on the picture: a mark at its top or bottom edge would go on into a black bar)
+    const auto fill = [&](float x, float y, float w, float h, uint32_t argb) {
+        const float top = std::max(y, float(bottom.y)), end = std::min(y + h, float(bottom.y + bottom.h));
+        if (end > top) gl.fill({x, top, w, end - top}, argb);
+    };
+    for (const auto& l : dl.lines) {
+        const float dx = l.x1 - l.x0, dy = l.y1 - l.y0;
+        const float len = std::hypot(dx, dy);
+        if (len < 1.0f) continue;
+        const float step = std::max(2.0f, l.thickness * 1.4f);
+        const int n = std::clamp(int(len / step), 1, 96);
+        const uint32_t argb = pack_argb(l.color);
+        const float sz = std::max(1.5f, l.thickness);
+        for (int i = 0; i <= n; ++i) {
+            const float t = float(i) / float(n);
+            const float px = l.x0 + dx * t - sz * 0.5f;
+            const float py = l.y0 + dy * t - sz * 0.5f;
+            fill(px, py, sz, sz, argb);
+        }
+    }
+    for (const auto& q : dl.quads) {
+        fill(q.x, q.y, q.w, q.h, pack_argb(q.color));
+    }
+}
+
 }  // namespace ntr

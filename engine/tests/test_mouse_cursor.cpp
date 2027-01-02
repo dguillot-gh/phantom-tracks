@@ -83,9 +83,19 @@ void test_press() {
     check(!c.step(in), "the next press is");
 }
 
+// Recenter mouse: the touch screen's picture where it is shown, else the window.
+void test_middle() {
+    const ntr::MousePoint a = ntr::mouse_middle(true, 100, 50, 400, 300, 1920, 1080), b = ntr::mouse_middle(false, 100, 50, 400, 300, 1920, 1080),
+                          c = ntr::mouse_middle(true, 0, 0, 0, 0, 1280, 800);
+    check(a.x == 300 && a.y == 200, "the picture's middle");
+    check(b.x == 960 && b.y == 540, "no picture: the window's middle");
+    check(c.x == 640 && c.y == 400, "an empty picture: the window's middle");
+}
+
 }  // namespace
 
 int main() {
+    test_middle();
     test_needed();
     test_shown();
     test_moment();

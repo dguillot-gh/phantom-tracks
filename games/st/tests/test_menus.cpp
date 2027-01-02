@@ -497,6 +497,12 @@ void place_banner_box() {
     CHECK(!place_banner(16, 136, 240, 160));  // one line, but not up there
     CHECK(!place_banner(48, 26, 208, 50));    // a narrower plate
     CHECK(!place_banner(0, 0, 0, 0));
+    CHECK(name_plate(16, 26, 240, 50));     // a place's or a boss's name: one line across the top
+    CHECK(name_plate(16, 32, 240, 56));
+    CHECK(!name_plate(16, 26, 240, 66));    // a message, two lines
+    CHECK(!name_plate(16, 136, 240, 160));  // one line, but below
+    CHECK(!name_plate(48, 26, 176, 50));    // a short label
+    CHECK(!name_plate(0, 0, 0, 0));
 }
 
 int main() {

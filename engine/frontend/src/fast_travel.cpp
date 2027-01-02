@@ -113,7 +113,8 @@ std::string line(const View& v, int row) {
     if (!v.can) return v.why;
     if (row < 0 || row >= int(v.places.size())) return "";
     if (!v.places[size_t(row)].unlocked) return v.locked_hint;
-    return std::string(v.go) + v.places[size_t(row)].name;
+    const FastTravelDestination& d = v.places[size_t(row)];
+    return std::string(v.go) + d.name + (d.note.empty() ? "" : ", " + d.note);
 }
 
 }  // namespace ntr::travel

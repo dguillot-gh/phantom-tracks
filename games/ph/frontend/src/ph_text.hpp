@@ -12,6 +12,7 @@
 #include "hd_text.hpp"
 #include "ntr/runtime.hpp"
 #include "obj_rect.hpp"
+#include "ph_sand_timer.hpp"
 
 struct NtrCpu;
 struct stbtt_fontinfo;
@@ -78,6 +79,10 @@ void text_lines(int layer, std::vector<TextBox>& out);
 // set_touch_objs(true) (a controller and the setting on). `seq`: the snapshot's number, new with each flush.
 void set_touch_objs(bool on);
 void touch_objs(int layer, std::vector<ntr::ObjRect>& out, uint32_t& seq);
+// The temple's sand and time on the top screen (ph_sand_timer.hpp), read with those; and whether its sprites are to be
+// left out of that screen (the Single layout shows it large instead).
+sand_timer::Timer map_timer();
+void set_map_timer_off(bool off);
 
 // At each frame's end, before it is drawn: shows the words that belong to this picture, and works out the next one's from the
 // sprites that are in place for it, less what other sprites cover (hd_cover.hpp). `video16`: Runtime::video16.

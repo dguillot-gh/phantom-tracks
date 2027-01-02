@@ -67,6 +67,12 @@ int main() {
         PageNav f; f.side(1); f.map(); f.options(); f.side(1);
         f.back(); assert(f.page == 5);
         f.back(); assert(f.page == 0);
+        // Boss Rush (page 6, opened from Home): Back is Home, and Settings, About and Options reached from it go back to Home.
+        PageNav b; b.page = 6; b.back(); assert(b.page == 0);
+        PageNav g; g.game(); g.side(1); g.home(); g.page = 6; g.side(1); assert(g.page == 1);
+        g.back(); assert(g.page == 0);
+        PageNav h; h.game(); h.options(); h.home(); h.page = 6; h.options(); assert(h.page == 5 && h.options_from == 0);
+        h.back(); assert(h.page == 0);
         // Every sequence of seven moves the launcher allows (Details only from
         // Home, the map only from Settings or a game's page, the sidebar from
         // anywhere): Esc is home within four presses, and Options only ever
@@ -200,6 +206,7 @@ int main() {
     assert(launch_head_start_ms(0) == 0 && launch_head_start_ms(-1) == 0);
     // Home layout: Android's naming and default, suite two games only.
     assert(clamp_layout(0) == 0 && clamp_layout(1) == 1 && clamp_layout(2) == 0 && clamp_layout(-1) == 0);
+    assert(side_by_side(kDefaultLayout, true, 2) && !side_by_side(kDefaultLayout, true, 1));
     assert(!side_by_side(0, true, 2) && side_by_side(1, true, 2));
     assert(!side_by_side(1, true, 1) && !side_by_side(1, false, 2) && !side_by_side(1, true, 3));
     // The seam: 770/510 at mid height, slant 0.16 right per unit up.
@@ -220,6 +227,9 @@ int main() {
     assert(home_actions(true, true).resume && !home_actions(true, false).resume);
     assert(!home_actions(false, true).resume && home_actions(false, false).play);
     assert(home_actions(false, false).details && home_actions(true, true).details);
+    // The main button says so when it updates the game first; without a ROM there is nothing to update.
+    assert(std::string(play_label(true, false)) == "Play" && std::string(play_label(true, true)) == "Update & Play");
+    assert(std::string(play_label(false, false)) == "Choose ROM" && std::string(play_label(false, true)) == "Choose ROM");
     // Chrome: the seam crosses nothing. The rail is one group above the
     // scenes, and the actions sit in the chosen panel at their own y, in
     // both selections, mid-travel, and on a wider canvas.
@@ -257,8 +267,8 @@ int main() {
     assert(near(picker_canvas_w(1920, 1000), 1382.4) && near(picker_canvas_w(3440, 1000), 1920));
     assert(near(picker_canvas_w(0, 0), 1280) && near(picker_offset(1600), 160));
     // Launcher options: both games, then this game, then updates.
-    assert(launcher_section_row(10, 0) == 0 && launcher_section_row(10, 1) == 6 && launcher_section_row(10, 2) == 8);
-    assert(launcher_section_row(9, 1) == 5 && launcher_section_row(9, 2) == 7);  // no layout row
+    assert(launcher_section_row(11, 0) == 0 && launcher_section_row(11, 1) == 6 && launcher_section_row(11, 2) == 9);
+    assert(launcher_section_row(10, 1) == 5 && launcher_section_row(10, 2) == 8);  // no layout row
     {   // One press, one action: a PlayStation controller seen twice (the reported remap chaos)
         PadEcho e;
         assert(e.accept(0, 7, 1000));    // Cross on the real pad: starts listening

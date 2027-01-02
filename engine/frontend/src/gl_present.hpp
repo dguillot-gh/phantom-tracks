@@ -18,6 +18,7 @@
 #include "rom_sprites.hpp"
 #include "screen_bend.hpp"
 #include "screen_filter.hpp"
+#include "upscaler.hpp"
 
 namespace ntr {
 
@@ -35,6 +36,12 @@ public:
     bool acquire();
     // Rebuild the presenter after Android replaces or loses its EGL context.
     bool recover(std::string& error);
+    // The context is gone (a GPU reset, or Android took it): every GL call does nothing and every swap fails, so nothing
+    // is shown until recover(). Noticed by a failed swap, a frame texture that is none, and a look now and then.
+    bool lost() const { return lost_; }
+    // Testing (Android): the context as a GPU reset leaves it, let go behind SDL's back; `hang`: a real reset, by work the
+    // GPU never ends.
+    void lose_for_test(bool hang);
     // The swap waits for the monitor's refresh (vsync.hpp), from the next picture on; a new context starts without. On
     // this thread, with the context current. vsync(): it does wait (the driver took it).
     void set_vsync(bool on);
@@ -49,6 +56,7 @@ public:
         screen_filter_ = filter;
         filter_strength_ = strength < 0.0f ? 0.0f : (strength > 1.0f ? 1.0f : strength);
     }
+    void set_upscaler(Upscaler mode, int sharpness_percent) { upscaler_.set(mode, sharpness_percent); }
     // How much the filter bends the screens (screen_bend.hpp): its strength with CRT Plus, else 0. Touches go through it.
     float screen_bend();
     // While one lives, fill(), text and pictures drawn on the screen shown at `screen` go where the bent screen shows
@@ -69,6 +77,8 @@ public:
     // the wide picture when that is shown whole).
     void screen(const ntr::Frame& frame, int layer, const Rect& where, bool smooth, bool wide = false, bool held = false,
                 float v0 = 0.0f, float v1 = 1.0f, float c0 = 0.0f, float c1 = 1.0f);
+    // The next screen() as see-through as this (0..1, its corners just rounded), until called again with 0.
+    void fade_next(float alpha) { round_ = {alpha > 0.0f ? 1.0f : 0.0f, alpha}; }
     // The same picture as a framed panel (LinkFarore's single.c, framed): rounded corners, a dark rim, a soft shadow, at
     // `alpha`; `unit` the window's height, which the rim and the corners are sized by. No screen filter on it.
     // `inside`: a part of the window (whole pixels) shown from the layer picture `inside_layer` of that screen instead,
@@ -174,12 +184,16 @@ public:
     // pixels, `alpha` over the picture's own.
     // `smooth`: an already enlarged picture (the adventure menu's xBR atlas), drawn smooth at any size (with smaller
     // copies for drawing it smaller). max_texture(): the largest picture the GPU takes (0 before begin()).
-    void set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth = false);
+    // `look`: kPixels, its own pixels sharp at any size, a whole number of times larger or not; kDrawing, a smooth one
+    // whose edges keep their colour (one of our drawings).
+    enum class UiImageLook { kPlain, kPixels, kDrawing };
+    void set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth = false, UiImageLook look = UiImageLook::kPlain);
     int max_texture() const { return max_texture_; }
     void ui_image(int slot, const Rect& where, float alpha = 1.0f);
     bool has_ui_image(int slot) const { return slot >= 0 && slot < kUiImages && ui_image_tex_[slot]; }
     // A part of one (u0, v0)-(u1, v1), 0-1 across it: a cell of a picture of many (the trophy icons).
-    void ui_image_part(int slot, const Rect& where, float u0, float v0, float u1, float v1, float alpha = 1.0f);
+    // Turned by `angle` (radians, clockwise) about its middle.
+    void ui_image_part(int slot, const Rect& where, float u0, float v0, float u1, float v1, float alpha = 1.0f, float angle = 0);
     // All that is drawn from here on `alpha` as strong and `dy` pixels lower, until it is called again (1, 0: as it is;
     // begin() sets that). The menu fading in.
     void ui_layer(float alpha, float dy);
@@ -221,11 +235,12 @@ private:
         float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
         int w = 0, h = 0, xoff = 0, yoff = 0;
         float advance = 0.0f;
+        float pad = 0.0f;  // the empty edge each side of a thickened letter (atlas pixels)
         bool empty = true;
     };
     void quad(const Rect& r, float u0, float v0, float u1, float v1, float angle = 0);
     void reset_hd_atlas(float px_height);
-    const HdAtlasGlyph* get_hd_glyph(uint16_t codepoint);
+    const HdAtlasGlyph* get_hd_glyph(uint16_t codepoint, bool thin = false);  // (`thin`: the font's own weight)
     const HdAtlasGlyph* ui_glyph(uint32_t codepoint, int px);  // (the menu's atlas: each size its own glyphs)
     static constexpr int kCrisp = 1 << 20;  // (added to `px`, which is then the capitals' height: crisp_bitmap()'s)
     struct LabelGlyph {
@@ -236,6 +251,9 @@ private:
 
     SDL_Window* window_ = nullptr;
     SDL_GLContext context_ = nullptr;
+    void check_lost() const;
+    mutable bool lost_ = false;
+    int swaps_ = 0;  // (since the context was last looked at: end)
     std::string version_;
     static constexpr int kThumbLayers = 30;  // (12 slots and 3 autosaves)
     static constexpr int kHdAtlasSize = 1024;
@@ -270,16 +288,17 @@ private:
     int kept_w_ = 0, kept_h_ = 0;
     float hd_atlas_px_ = 0.0f;
     int hd_pen_x_ = 1, hd_pen_y_ = 1, hd_row_h_ = 0;
-    std::unordered_map<uint16_t, HdAtlasGlyph> hd_glyphs_;
+    std::unordered_map<uint32_t, HdAtlasGlyph> hd_glyphs_;
     // The menu's text atlas (ui_text): glyphs by (size, codepoint), packed as they are first drawn; full, it starts
     // again. Its pictures: a texture each.
-    static constexpr int kUiAtlasSize = 1024, kUiImages = 10;  // (the menu's, the prompt's bubble, the trophy icons, the shop's rupee, PH's adventure menu)
+    static constexpr int kUiAtlasSize = 1024, kUiImages = 13;  // (the menu's, the prompt's bubble, the trophy icons, the shop's rupee, PH's adventure menu, temple timer and its hourglass, the adventure menus' drawings)
     unsigned ui_font_tex_ = 0;
     int ui_pen_x_ = 1, ui_pen_y_ = 1, ui_row_h_ = 0;
     std::unordered_map<uint64_t, HdAtlasGlyph> ui_glyphs_;
     unsigned ui_image_tex_[kUiImages] = {};
     int ui_image_w_[kUiImages] = {};
     bool ui_image_smooth_[kUiImages] = {};
+    UiImageLook ui_image_look_[kUiImages] = {};
     int max_texture_ = 0;
     int u_rect_ = -1, u_radius_ = -1, u_border_ = -1, u_image_ = -1;
     // label(): its own atlas, capitals kLabelPx high, drawn scaled
@@ -295,7 +314,7 @@ private:
     float label_scale_ = 0;  // font units to atlas pixels
     std::unordered_map<uint32_t, LabelGlyph> label_glyphs_;
     std::vector<HdGlyph> hd_scratch_;
-    std::vector<float> hd_xs_, hd_adv_, hd_left_;  // (draw_hd_text: each letter laid out again, hd_layout.hpp)
+    std::vector<float> hd_xs_, hd_adv_, hd_left_;  // (each letter's place; the pale box's laid out again: hd_layout.hpp)
     mutable unsigned checked_frame_texture_ = 0;
     mutable bool checked_frame_texture_valid_ = true;
     int u_view_ = -1, u_mode_ = -1, u_layer_ = -1, u_color_ = -1, u_tex_ = -1, u_font_ = -1;
@@ -309,6 +328,7 @@ private:
     Rect over_;            // (BentOver)
     float over_bend_ = 0;
     FilterProgram filter_programs_[kScreenFilterCount]{};
+    GlUpscaler upscaler_;
     bool gpu_ok_ = false;
     int errors_logged_ = 0;
     bool vsync_asked_ = false, vsync_ = false;

@@ -106,7 +106,42 @@ static void test_game_holds_item() {
     CHECK(!st::aim::game_holds_item(56, peek));
 }
 
+// Dizziness off (st_hooks.hpp) and the Swordsman's Scroll, as the game counts: two spins make 4, the third (3 or more)
+// is the great spin, which adds 5 as it ends; never dizzy (7), however many follow.
+static void test_no_dizziness() {
+    constexpr uint32_t o = 0x02200000;
+    std::map<uint32_t, uint32_t> m{{st::kDizzy, o}, {o + 4, 0x027E0478}, {o + 8, 0x027E05CC}, {o + 0x30, 0x000F0000}};
+    const auto peek = [&](uint32_t a) { return m.count(a) ? m[a] : 0u; };
+    const auto poke = [&](uint32_t a, uint32_t v) { m[a] = v; return true; };
+    const auto meter = [&] { return int(m[o + 0x30] & 0xFFFF); };
+    const auto step = [&](uint32_t state, uint32_t add) {
+        m[o + 0x68] = state, m[o + 0x30] += add;
+        CHECK(meter() < 7 || state == 38 || state == 39);
+        st::no_dizziness(peek, poke);
+        CHECK(m[o + 0x30] >> 16 == 0x000F);  // (its timer, the other half)
+    };
+    m[o + 0x2C] = 0;  // (filled by spins)
+    for (uint32_t great : {38u, 39u, 38u}) {
+        m[o + 0x30] = 0x000F0000;
+        step(36, 2), step(37, 2);
+        CHECK(meter() == 4);
+        step(great, 0);
+        CHECK(meter() == 0);
+        m[o + 0x30] += 5;
+        CHECK(meter() < 7);
+        st::no_dizziness(peek, poke);
+    }
+    for (int spin = 0; spin < 10; ++spin) step(36, 2);  // (without the scroll: spin after spin)
+    m[o + 0x2C] = 1, m[o + 0x30] = 0x000F0002;          // (rolls)
+    st::no_dizziness(peek, poke);
+    CHECK(meter() == 0);
+    m[o + 4] = 0, m[o + 0x30] = 0x000F0006;  // (not Link's: left alone)
+    st::no_dizziness(peek, poke);
+    CHECK(meter() == 6);
+}
+
 int main() {
+    test_no_dizziness();
     test_game_holds_item();
     test_item_from_item_manager();
     test_item_missing();

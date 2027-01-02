@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "achievement_view.hpp"
+#include "layout.hpp"
 
 namespace ntr {
 class Runtime;
@@ -68,6 +69,10 @@ public:
     // Reset all unlocked achievements and update the file on disk.
     void reset_all();
 
+    // Suppress achievement unlocks while inside a Boss Rush sandbox session.
+    void set_suppressed(bool suppressed) { suppressed_.store(suppressed, std::memory_order_relaxed); }
+    bool is_suppressed() const { return suppressed_.load(std::memory_order_relaxed); }
+
     // Called once per emulated DS frame (~60 Hz) from Host::on_frame().
     // Evaluates DS RAM safely and unlocks newly completed achievements.
     void tick(const ntr::Runtime& rt, uint64_t now_ms);
@@ -95,14 +100,24 @@ public:
         return progress_;
     }
 
+    // The banner as one is unlocked, on or off (it is unlocked and listed all the same).
+    void set_popups(bool on) { popups_.store(on, std::memory_order_relaxed); }
     // Active toast banner (returns false if none is currently displayed).
     bool active_toast(uint64_t now_ms, AchievementToast& out) const;
 
     // Draw the active golden trophy toast banner at the top of the window (OpenGL / GLES). `icon`, if given, draws the
     // player's own icon for trophy `number` in the square at (x, y) and returns false when it has none, so the banner
-    // falls back to its drawn trophy.
+    // falls back to its drawn trophy. `timer`: where the temple's time is on the window, if it is up: the banner is below
+    // it rather than over it. None in a Boss Rush, whose own bar is there.
     using ToastIcon = std::function<bool(int number, float x, float y, float size)>;
-    void draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, uint64_t now_ms, const ToastIcon& icon = {}) const;
+    void draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, uint64_t now_ms, const ntr::Rect& timer,
+                    const ToastIcon& icon = {}) const;
+    // The banner's top: where `banner` has it, or `gap` below `timer` if it would touch that (empty: no timer).
+    static float toast_top(const ntr::Rect& banner, const ntr::Rect& timer, float gap) {
+        const bool touch = timer.w > 0 && timer.h > 0 && banner.x < timer.x + timer.w && timer.x < banner.x + banner.w &&
+                           banner.y < timer.y + timer.h + gap && timer.y < banner.y + banner.h + gap;
+        return touch ? timer.y + timer.h + gap : banner.y;
+    }
 
     // Static catalog of all 67 achievements.
     static const std::vector<AchievementDef>& catalog();
@@ -217,10 +232,12 @@ private:
 
     mutable std::mutex mutex_;
     std::filesystem::path save_path_;
+    std::atomic<bool> suppressed_{false};
     bool read_only_ = false;
     std::vector<bool> unlocked_;
     std::vector<int64_t> unlocked_at_;
     std::vector<int> progress_cur_;
+    std::atomic<bool> popups_{true};
     mutable std::vector<AchievementToast> toast_queue_;
     RuntimeTrackers tr_;
     Progress progress_;

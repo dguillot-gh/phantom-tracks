@@ -2,6 +2,7 @@
 #include "pad_input.hpp"
 
 #include <cmath>
+#include <utility>
 
 namespace ntr::pad {
 std::atomic<uint32_t> held{0};
@@ -11,10 +12,19 @@ std::atomic<bool> blow_sample{false};
 std::atomic<bool> lid{false};
 std::atomic<int> show{-1};
 std::atomic<int> smooth{-1};
+std::atomic<int> stretch{-1};
 std::atomic<int> screen_filter{-1};
 std::atomic<int> filter_strength{-1};
+std::atomic<int> upscaler{-1};
+std::atomic<int> upscaler_sharpness{-1};
+std::atomic<int> link_outfit{-1};
+std::atomic<bool> link_outfit_ok{false};
 std::atomic<int> master_volume{-1};
 std::atomic<int> mix_volumes{-1};
+std::atomic<int> audio_mode{-1};
+std::atomic<int> audio_quality{-1};
+std::atomic<int> music{-1};
+std::atomic<int> music_made{0}, music_all{0};
 std::atomic<bool> fps{false};
 std::atomic<int> fps_corner{1};
 std::atomic<int> game_fps10{0};
@@ -29,6 +39,8 @@ std::atomic<bool> resume_request{false};
 std::atomic<int> stick_x{0}, stick_y{0};
 std::atomic<int> stick_mode{-1};
 std::atomic<int> textures{-1};
+std::atomic<int> link_clothes{-1};
+std::atomic<bool> link_clothes_ok{false};
 std::atomic<int> fixes{-1};
 std::atomic<int> interpolate{-1};
 std::atomic<int> frame_rate{-1};
@@ -49,8 +61,10 @@ std::atomic<int> minimap{-1};
 std::atomic<int> minimap_told{-1};
 std::atomic<int> minimap_hints{-1};
 std::atomic<int> vehicle_hints{-1};
+std::atomic<int> trophy_popups{-1};
 std::atomic<int> one_camera{-1};
 std::atomic<int> single_one_camera{-1};
+std::atomic<int> dual_boss{-1};
 std::atomic<int> pad_play{-1};
 std::atomic<int> train_opts{-1};
 std::atomic<int> vehicle_mode{0};
@@ -68,15 +82,18 @@ std::atomic<int> choice_select{-1};
 std::atomic<int> start_hold{-1};
 std::atomic<bool> menu_chord{false};
 std::atomic<bool> start_menu_request{false};
-std::atomic<int> clock_hour{-3};
+std::atomic<int> clock_hour{-3}, clock_days{0};
 std::atomic<bool> menu_hold{false};
 std::atomic<int> item_hold{-1};
+std::atomic<int> bombchu_mode{-1};
 std::atomic<int> text_speed{-1};
 std::atomic<int> dizziness{-1};
+std::atomic<int> hero_mode{-1};
 std::atomic<int> cannon_assist{-1};
 std::atomic<int> lock_on{-1};
 std::atomic<int> quick_cycle{-1};
 std::atomic<int> sail_speed{-1};
+std::atomic<int> train_speed{-1};
 std::atomic<int> sea_cam_invert{-1};
 std::atomic<int> fishing_assist{-1};
 std::atomic<int> auto_hourglass{-1};
@@ -106,6 +123,16 @@ std::atomic<bool> vehicle_map_new[3] = {false, false, false};
 std::atomic<bool> unpaced{false};  // developer option (testing only): no frame limit
 std::atomic<int> map_x{0}, map_y{0}, map_w{0}, map_h{0};
 std::atomic<int> list_x{0}, list_y{0}, list_w{0}, list_h{0};
+static std::mutex boxes_mutex;
+static std::vector<Rect> boxes;
+void set_shown_boxes(std::vector<Rect> b) {
+    std::lock_guard<std::mutex> lock(boxes_mutex);
+    boxes = std::move(b);
+}
+std::vector<Rect> shown_boxes() {
+    std::lock_guard<std::mutex> lock(boxes_mutex);
+    return boxes;
+}
 std::atomic<bool> map_hidden{false};
 std::atomic<int> left_clear{0}, top_clear{0};
 std::atomic<int> map_dy{0};

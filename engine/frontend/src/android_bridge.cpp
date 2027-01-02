@@ -5,10 +5,13 @@
 #include <jni.h>
 
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 #include "achievement_view.hpp"
 #include "game.hpp"
 #include "game_info.hpp"
+#include "music/made_music.h"
 #include "ntr/runtime.hpp"
 #include "pad_input.hpp"
 #include "rom_art.hpp"
@@ -58,6 +61,15 @@ extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeOverFileLis
     return ntr::button_over(list, x, y, reach) ? JNI_TRUE : JNI_FALSE;
 }
 
+// The buttons shown: x, y, w, h of each (DsPad).
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetButtonBoxes)(JNIEnv* env, jclass, jintArray xywh) {
+    std::vector<jint> v(xywh ? size_t(env->GetArrayLength(xywh)) : 0);
+    if (!v.empty()) env->GetIntArrayRegion(xywh, 0, jsize(v.size()), v.data());
+    std::vector<ntr::Rect> boxes;
+    for (size_t i = 0; i + 3 < v.size(); i += 4) boxes.push_back({float(v[i]), float(v[i + 1]), float(v[i + 2]), float(v[i + 3])});
+    ntr::pad::set_shown_boxes(std::move(boxes));
+}
+
 extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeWalking)(JNIEnv*, jclass) {
     return ntr::pad::walking.load() ? JNI_TRUE : JNI_FALSE;
 }
@@ -78,10 +90,32 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSmooth)(JNIE
     ntr::pad::smooth.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetStretch)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::stretch.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetDualBoss)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::dual_boss.store(on != JNI_FALSE ? 1 : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetScreenFilter)(JNIEnv*, jclass, jint filter,
                                                                                  jint strength) {
     ntr::pad::screen_filter.store(std::clamp(int(filter), 0, 10));
     ntr::pad::filter_strength.store(std::clamp(int(strength), 0, 100));
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetUpscaler)(JNIEnv*, jclass, jint mode,
+                                                                              jint sharpness) {
+    ntr::pad::upscaler.store(std::clamp(int(mode), 0, 2));
+    ntr::pad::upscaler_sharpness.store(std::clamp(int(sharpness), 0, 100));
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetLinkOutfit)(JNIEnv*, jclass, jint mode) {
+    ntr::pad::link_outfit.store(mode >= 0 && mode <= 2 ? int(mode) : 0);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeLinkOutfitUsable)(JNIEnv*, jclass) {
+    return ntr::pad::link_outfit_ok.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMasterVolume)(JNIEnv*, jclass, jint percent) {
@@ -92,6 +126,25 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMixVolumes)(
                                                                                jint beep) {
     ntr::pad::mix_volumes.store(std::clamp(int(music), 0, 100) | std::clamp(int(effects), 0, 100) << 8 |
                                 std::clamp(int(beep), 0, 100) << 16);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetEnhancedAudio)(JNIEnv*, jclass, jint mode,
+                                                                                  jint quality) {
+    ntr::pad::audio_mode.store(std::clamp(int(mode), 0, 4));
+    ntr::pad::audio_quality.store(std::clamp(int(quality), 0, 1));
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMusic)(JNIEnv*, jclass, jint choice) {
+    ntr::pad::music.store(std::clamp(int(choice), 0, 2));
+}
+
+// How many of the enhanced songs are made, times 65536, plus how many there will be.
+extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeMusicMade)(JNIEnv*, jclass) {
+    return ntr::pad::music_made.load() << 16 | ntr::pad::music_all.load();
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeCancelMusicBuild)(JNIEnv*, jclass) {
+    pt::remaster::audio::MadeMusic::cancelAll();
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetHdText)(JNIEnv*, jclass, jboolean on) {
@@ -113,6 +166,10 @@ extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeTakeMinimap)(JN
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMinimapHints)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::minimap_hints.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTrophyPopups)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::trophy_popups.store(on != JNI_FALSE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetVehicleHints)(JNIEnv*, jclass, jboolean on) {
@@ -156,7 +213,7 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetVehicleOverl
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetAimMode)(JNIEnv*, jclass, jint v) {
-    ntr::pad::aim_mode.store(v >= 0 && v <= 1 ? v : 0);
+    ntr::pad::aim_mode.store(v >= 0 && v <= 3 ? v : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetAimSpeed)(JNIEnv*, jclass, jint v) {
@@ -195,7 +252,8 @@ extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeTakeStartMe
     return ntr::pad::start_menu_request.exchange(false) ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetClockHour)(JNIEnv*, jclass, jint hour) {
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetClock)(JNIEnv*, jclass, jint hour, jint days) {
+    ntr::pad::clock_days.store(std::max(0, int(days)));
     ntr::pad::clock_hour.store(int(hour));
 }
 
@@ -218,11 +276,18 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTextSpeed)(J
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetDizziness)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::dizziness.store(on ? 1 : 0);
 }
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetHeroMode)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::hero_mode.store(on != JNI_FALSE ? 1 : 0);
+}
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetCannonAssist)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::cannon_assist.store(on ? 1 : 0);
 }
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetItemHold)(JNIEnv*, jclass, jint v) {
     ntr::pad::item_hold.store(v >= 0 && v <= 1 ? v : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetBombchuMode)(JNIEnv*, jclass, jint v) {
+    ntr::pad::bombchu_mode.store(v >= 0 && v <= 1 ? v : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetQuickCycle)(JNIEnv*, jclass, jboolean on) {
@@ -318,6 +383,14 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTextures)(JN
     ntr::pad::textures.store(std::clamp(int(mode), 0, 7));
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetLinkClothes)(JNIEnv*, jclass, jint mode) {
+    ntr::pad::link_clothes.store(std::clamp(int(mode), 0, 3));
+}
+
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeLinkClothesAvailable)(JNIEnv*, jclass) {
+    return ntr::pad::link_clothes_ok.load() ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetInterpolate)(JNIEnv*, jclass, jboolean on) {
     const int v = on != JNI_FALSE ? 1 : 0;
     ntr::pad::interpolate.store(v);
@@ -353,6 +426,10 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetGlow)(JNIEnv
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSailSpeed)(JNIEnv*, jclass, jint speed) {
     ntr::pad::sail_speed.store(std::clamp(int(speed), 0, 2));
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTrainSpeed)(JNIEnv*, jclass, jint speed) {
+    ntr::pad::train_speed.store(std::clamp(int(speed), 0, 2));
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSeaCamInvert)(JNIEnv*, jclass, jboolean on) {

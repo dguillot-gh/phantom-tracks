@@ -47,12 +47,21 @@ struct AimCtx {
     float max_step = 0;                     // the pen's speed cap for this item (0: StrokeEmitter's)
     bool lock = false;                      // locked on to something, there: aimed at until the player aims
     float lock_x = 0, lock_y = 0;
+    bool target = false;                    // Targets (item_targets.hpp): a target chosen, at (lock_x, lock_y): the pen goes
+                                            // right there, whatever the stick or the mouse did before
+    static constexpr int kMaxRoute = 32;  // (kMaxWayPoints, throw_way.hpp)
+    int route = 0;                          // ... Path: the stroke to draw now, by itself, from Link through these and lifted
+    float route_x[kMaxRoute] = {}, route_y[kMaxRoute] = {};  // at the last; Reticle: the pen, down, is drawn on to the first
+    bool route_waits = false;               // ... to orbs: one a little off the picture is waited for at its edge
     bool needs_mic = false;                 // Radial: blows on release (the Whirlwind)
+    bool blowing = false;                   // ... the player blows too, by the Blow button or key
+    bool camera_turned = false;             // ... the game itself has the camera turned here (as in Stagnox's room)
     bool throws = false;                    // Radial: a tap at the aim instead of a hold (bombs; LT drops at Link)
     bool hold_charges = false;              // Reticle: held still is a charge (the Hammer), not a drag
     bool move_while_down = false;           // Link may walk while the pen is down
     float sight_y = 0;                      // Radial: below 0, the aim is drawn on to this height, over the top screen
                                             // joined above (the mouse: to where it is), the pen still near Link
+    float start_px = 24;           // Reticle, Brush: how far in front of Link it begins (no further than range_px)
     bool stand = false;            // Link stands still with it out (Phantom Hourglass's bow: the game shoots on a walk)
     static constexpr int kMaxTargets = 8;
     int target_count = 0;                   // things to snap to (pegs, switches), DS pixels
@@ -81,6 +90,7 @@ struct AimTuning {
     float snap_radius = 12.0f;    // a target this near slows the pen and pulls it in
     int blow_frames = 4;          // the Whirlwind's blow after the release (long enough for the guest to read, no longer: stroke.hpp's tap)
     int turn_frames = 60;         // ...and the longest it waits for Link to face the aim first
+    int blow_gap = 40;            // ...and, where the game turned the camera, for so long since the player's own blow (one joined to it gives no gust)
     float key_turn = 0.07f;       // Radial: radians a frame the direction keys turn the aim (about 4 degrees)
 };
 // The aim speed setting's five steps (0..4, 2 the default) -> pixels a frame.
@@ -103,18 +113,26 @@ public:
     // latched, L and R's presses are the latch's own, not the game's).
     void step(bool toggle, bool link_free, uint32_t item_keys, uint32_t& held, uint32_t& pressed);
     bool latched() const { return key_ != 0; }
+    // Put away: what was held ready has been drawn its way - once the game has thrown it. (Seen in the game: 10 frames after
+    // the pen is up; let go sooner, the game puts the item away unthrown.) A press meanwhile keeps the item ready.
+    static constexpr int kThrown = 18;
+    void let_go() { if (key_) letting_ = kThrown; }
 
 private:
     uint32_t key_ = 0;  // the button kept held, 0 none
     int not_free_ = 0;
+    int letting_ = 0;  // frames until it lets go by itself, 0: it does not
 };
 
 // Whether the keyboard's direction keys aim the item held ready, or walk Link as they always do. A player with the mouse
 // aims with it and walks with the keys, so the keys aim only once the mouse has rested for a while, and go back to
-// walking the moment it moves or a button of it is pressed.
+// walking the moment it moves or its left or right button is pressed.
 class KeyAim {
 public:
     static constexpr uint64_t kMouseRestMs = 1500;
+    // Is the mouse in use for aiming: moved, or its left or right button down (SDL's masks: bit 0 left, bit 2 right). The
+    // middle and side buttons never aim; they can be DS buttons (button_map.hpp), held while the direction keys aim.
+    static constexpr bool mouse_aims(uint32_t buttons, float moved) { return (buttons & 0x5u) != 0 || moved > 0.5f; }
     // One look: an item is out and aimed; the direction keys held (-1..1); the mouse moved or is pressed; the time.
     void step(bool aiming, int x, int y, bool mouse_used, uint64_t now_ms) {
         if (mouse_used) mouse_ms_ = now_ms, mouse_seen_ = true, on_ = false;
@@ -150,6 +168,7 @@ public:
     bool seeded() const { return seeded_; }
     float stick_am() const { return last_am_; }
     bool by_keys() const { return keys_; }
+    bool routing() const { return routing_; }  // a stroke by itself (AimCtx::route) under way, until the pen is up
     // The mouse aims and no mark shows where: a Path's stroke begins where the mouse is, its mark on Link until then.
     bool mouse_unmarked() const { return profile_ == AimProfile::Path && mouse_src_ && !pen_down(); }
     // Frames a dropped input may last before it counts as a let-go: a Path stroke's end is debounced
@@ -189,6 +208,8 @@ private:
     float dist_ = 0;         // the pen's distance at the stick's last push...
     bool dist_kept_ = false;  // ...kept with the direction for the rest of the hold
     int blow_left_ = 0, turn_left_ = 0;
+    int quiet_left_ = 0;     // since the player's own blow
+    bool turned_ = false;    // the camera was turned during this hold
     bool hold_cancelled_ = false;  // B during this hold: nothing more until the use button is let go
     // Path, Reticle, Brush
     float want_x_ = 128, want_y_ = 96;
@@ -196,6 +217,12 @@ private:
     int use_drop_ = 0;  // frames the use input has been dropped mid-stroke (the dip debounce)
     bool seeded_ = false;  // Path: the stroke is still only its seed - the pen stays up (want_ on the anchor) until drawn
     bool to_lock_ = false;  // Path: drawn by itself to what Link is locked on to (AimCtx::lock), until the player draws
+    bool routing_ = false, route_had_ = false;  // Path: a stroke by itself (AimCtx::route) under way; the last one's asked for still
+    int leg_ = 0, leg_hold_ = 0;                // ... the point it goes to, and the frames the pen has been there
+    int leg_near_ = 0;                          // ... or a step behind it (it walks away)
+    int leg_still_ = 0;                         // ... or has waited at the picture's edge for it, and it came no nearer
+    float leg_off_ = 0;                         // ... how far off the picture it was at its nearest
+    bool route_step(const AimCtx& c, const In& in);
     float last_am_ = 0;    // the aim stick's magnitude, last frame (the debug line)
     float ret_dx_ = 0, ret_dy_ = -24;  // the reticle, from Link
     bool ret_kept_ = false;             // the player has moved it since (it leaves what he is locked on to)

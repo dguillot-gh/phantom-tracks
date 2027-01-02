@@ -35,6 +35,7 @@ struct Scene {
     bool capture = false;          // a display capture ran since the scene before (3D on both screens, effects)
     int fade = 0;                  // how far the 3D's screen was faded to black or white then, 0..16 (fade_of)
     Registers regs;
+    bool cut = false;              // the camera jumped to it, though not far (CameraSteps): not blended with the one before
 };
 
 // Runs `entries` from `scene`'s start state through `engine`, which is not the console's; its render list is the result.
@@ -58,6 +59,8 @@ public:
     // Smooth cuts: when the camera jumps to another shot of the same place, the view goes from the old shot to the
     // game's camera over kCutFrames frames instead of cutting. Not across a fade to somewhere else or two-screen 3D.
     bool smooth_cuts = false;
+    // The player turned the camera in this frame (the free camera).
+    void camera_by_hand() { by_hand_ = vblanks_ + 1; }
     static constexpr int kCutFrames = 42;  // 0.7 s
     static constexpr int kCutFade = 8;     // a cut with the screen this far faded (of 16) stays a cut
     uint64_t dump_at_vblank = 0;  // debugging: write the first scene swapped in at or after this VBlank to a file
@@ -130,6 +133,7 @@ private:
     uint64_t drawn_at_ = 0;   // the last of them
     void restore_real();
     std::vector<Entry> viewed(const std::vector<Entry>& e);  // `e` with an active smooth-cut transition applied
+    void log_camera(const Scene& prev, const Scene& scene) const;  // NTR_CAMERA_LOG: each scene's camera and what it was taken for
     void check_cut(const Scene& prev, const Scene& scene);   // at a new scene: start a smooth-cut transition?
     double cut_progress() const;                             // 0 to 1 of the transition at the frame being drawn
 
@@ -161,6 +165,8 @@ private:
     bool have_prev_ = false, prev_flushed_ = false, have_older_ = false, have_oldest_ = false,
          have_before_ = false;
     uint64_t serial_ = 0;  // scenes so far
+    CameraSteps steps_[2];  // for each screen the 3D may be on
+    uint64_t by_hand_ = 0;  // the VBlank after the last frame the player turned the camera in (0: never)
     Pacer pacer_;          // when to show which scene (display_rate)
     bool capture_seen_ = false;  // a display capture ran since the last scene arrived
     uint64_t vblanks_ = 0;
