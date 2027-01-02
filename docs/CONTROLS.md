@@ -169,6 +169,8 @@ Push blocks: in Phantom Hourglass, A on a block holds it, pushing toward it push
 sideways or B lets go; levers that are pulled work the same way. In Spirit Tracks, A on a block (or a tap) grabs it; while its arrows are up the left stick or
 D-pad pushes or pulls it a square at a time (held, it keeps going; a greyed arrow is a way it cannot go), and B or A
 lets go (with a controller or the keyboard, not in Input mode Touch; the touch screen's own arrows still work by touch).
+The Tower's two-ringed doors work the same way: A on a ring takes hold of it, and B or A, or the stick held away from the door, lets
+go again (a short hint says so). While you steer Zelda to the other ring, B and the stick are hers and Link keeps hold.
 
 Mash A or B wherever the game wants the stylus rubbed to get Link free: frozen, inside a Like Like, or with
 something stuck to him (Gels); in Phantom Hourglass also a sandworm and the RUB! sword clashes.
