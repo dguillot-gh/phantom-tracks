@@ -93,6 +93,7 @@ std::atomic<int> cannon_assist{-1};
 std::atomic<int> lock_on{-1};
 std::atomic<int> quick_cycle{-1};
 std::atomic<int> sail_speed{-1};
+std::atomic<int> train_speed{-1};
 std::atomic<int> sea_cam_invert{-1};
 std::atomic<int> fishing_assist{-1};
 std::atomic<int> auto_hourglass{-1};

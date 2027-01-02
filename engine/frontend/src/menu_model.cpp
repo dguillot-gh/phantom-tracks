@@ -336,6 +336,16 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                               "el cañón y el mapa de vías tienen los botones y teclas de Controller Mapping del lanzador."));
         r.section = tr("TRAIN", "TREN");
         out.push_back(std::move(r));
+        // (a patched ROM: the patch has its own speeds)
+        r = choice(kRowTrainSpeed, "train.speed", tr("Train speed", "Velocidad del tren"), {tr("Normal", "Normal"), "1.5x", "2x"},
+                   s.rom_patched ? 0 : std::clamp(s.train_speed, 0, 2),
+                   tr("How fast the train goes: 1.5 or 2 times its own speed. 1st gear keeps to the speed limit signs. Holding L or R "
+                      "still boosts it, with Button actions on.",
+                      "Qué tan rápido va el tren: 1.5 o 2 veces su velocidad. La 1.ª marcha respeta las señales de límite. Mantener L o R "
+                      "sigue dando un turbo, con Acciones con botones."),
+                   {true, !s.rom_patched, !s.rom_patched});
+        if (s.rom_patched) r.reason = tr("The patched game has its own train speeds.", "El juego parcheado tiene sus propias velocidades.");
+        out.push_back(std::move(r));
         r = toggle(kRowTrainDetent, "train.detent", tr("Stop before reverse", "Parar antes de retroceder"),
                    (s.train & 2) != 0,
                    tr("Pulling the lever back stops the train at Stop first; pull again to go into reverse.",
@@ -1495,6 +1505,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         }
         case kRowShip: s.boat = (s.boat & ~1) | (c == 1 ? 1 : 0); break;
         case kRowTrain: s.train = (s.train & ~1) | (c == 1 ? 1 : 0); break;
+        case kRowTrainSpeed:
+            if (s.rom_patched || c < 0 || c > 2) return MenuResult::None;
+            s.train_speed = c;
+            break;
         case kRowTrainDetent:
             if (!(s.train & 1)) return MenuResult::None;
             s.train = (s.train & ~2) | (c == 1 ? 2 : 0);

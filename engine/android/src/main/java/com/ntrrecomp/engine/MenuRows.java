@@ -146,6 +146,9 @@ final class MenuRows {
                         + "rail switch, pull the whistle, fire the cannon and open the rail map; the triggers change gear "
                         + "too, the left stick moves the crosshair, the right stick looks around.",
                 false, ST, "");
+        add("train.speed", GAME, MAIN, "", "Train speed", CHOICE,
+                "How fast the train goes: 1.5 or 2 times its own speed. 1st gear keeps to the speed limit signs. Holding L or R "
+                        + "still boosts it, with Button actions on.", false, ST, "");
         add("train.detent", GAME, MAIN, "", "Stop before reverse", TOGGLE,
                 "Pulling the lever back stops the train at Stop first; one more press a moment later goes into "
                         + "reverse, so braking never slips into it.", false, ST, "");

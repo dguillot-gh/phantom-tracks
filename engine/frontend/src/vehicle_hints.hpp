@@ -14,6 +14,7 @@ namespace ntr {
 // The controls as the player has them (their icons with Button icons), "" for none: with touch alone, all of them.
 struct VehicleHintKeys {
     std::string up, down, act, map, menu, left, right;  // the lever; jump or whistle; Route; Menu; the rail switch
+    std::string boost, boost_word;  // Spirit Tracks: what boosts the train, and the word for it
     std::string net;  // Spirit Tracks, catching a rabbit from the train: what throws the net
     bool operator==(const VehicleHintKeys&) const = default;
 };
@@ -24,6 +25,7 @@ struct VehicleHintSpot {
     const std::string* key = nullptr;
     int x = 0, y = 0;
     int edge = 0, side = -1;
+    const std::string* word = nullptr;  // what it does, beside the name (the boost: nothing on the picture says it)
 };
 struct VehicleHintSpots {
     VehicleHintSpot at[8];

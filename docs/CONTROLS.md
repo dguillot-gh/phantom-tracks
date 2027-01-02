@@ -471,8 +471,13 @@ In the fog before the Ghost Ship, and nowhere else, the ship has a wheel to stee
 | Fire the cannon | Bottom face button (A), at the crosshair; hold to keep firing | F, or left-click the view; hold to keep firing |
 | Move the crosshair | Left stick | Move the mouse |
 | Camera | Right stick | W, A, S, D, or hold the right mouse button and move |
-| Boost | Hold L or R, both for more | Hold Q or E, both for more |
+| Boost (with Button actions on) | Hold L or R, both for more | Hold Q or E, both for more |
 | Route map | Top face button (Y) | R, or click Route |
+
+**Train speed** (Settings, Game; Normal by default) makes the train 1.5 or 2 times as fast, forward and in reverse, with nothing
+held, and its brakes stronger, so that it stops in the same distance. 1st gear goes only as fast as the speed limit signs allow with a passenger on board. The
+boost is the same at every setting and always faster, and its button stands beside the lever while the train moves (Ship and train hints). It needs Button actions;
+Train speed does not. Stages with their own speeds, as the Dark Realm, keep them.
 
 Catching a rabbit: either stick or the arrow keys move the crosshair, and the Fire button (the bottom face button), X or F throws the net; with
 the mouse, click where it should land. The train's other controls do nothing until the rabbit is caught or gone.
@@ -621,7 +626,7 @@ turns the banner at an unlocked achievement off; it is unlocked all the same.
 
 **Ship and train hints** (Accessibility, both games, on by default): your own buttons or keys beside the game's controls on the
 ship (Go, Stop, Menu, Jump, Route) and on the train (the lever, the whistle, Route, Menu, and the rail switch while it is
-up), as you have mapped them. Not when you play by touch alone, and never over the minimap or the crosshair. Off or on
+up, and the boost while the train moves), as you have mapped them. Not when you play by touch alone, and never over the minimap or the crosshair. Off or on
 at once in the game's menu; also in the launcher's settings, on PC and phone.
 
 ## The launcher

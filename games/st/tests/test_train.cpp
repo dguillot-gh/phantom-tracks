@@ -10,6 +10,7 @@
 #include "cannon_aim.hpp"
 #include "layout.hpp"
 #include "st_train.hpp"
+#include "st_train_hints.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -634,7 +635,58 @@ static void test_mouse_grid() {
     CHECK(shots > presses && presses > 0);
 }
 
+// The speeds (the "Train speed" setting, the boosts): Normal is what v0.2.9 drove at, 1st gear never goes past the speed
+// limit signs' 143, each setting is faster than the one before, a boost is the same at every setting and always the fastest.
+static void test_speeds() {
+    using st::train::Boost, st::train::Speeds, st::train::speeds;
+    CHECK(speeds(false, Boost::None, 0) == st::train::kGameSpeeds);
+    CHECK(speeds(true, Boost::None, 0) == (Speeds{-215, 72, 115, 50, 289, 30, 18}));
+    CHECK(speeds(true, Boost::One, 0) == (Speeds{-572, 100, 772, 80, 772, 80, 18}));
+    CHECK(speeds(true, Boost::Both, 0) == (Speeds{-572, 100, 772, 80, 1544, 160, 18}));
+    CHECK(speeds(false, Boost::One, 0) == st::train::kGameSpeeds);  // (no boost without Button actions)
+    CHECK(speeds(true, Boost::None, 1).fast == 433 && speeds(true, Boost::None, 2).fast == 578);
+    CHECK(speeds(false, Boost::None, 1).fast == 289 && speeds(false, Boost::None, 2).fast == 386);
+    CHECK(speeds(true, Boost::None, 2).reverse == -430 && speeds(true, Boost::None, 2).decel == 72);
+    CHECK(speeds(true, Boost::None, 0).emergency == 50 && speeds(true, Boost::None, 2).emergency == 200);
+    for (const bool play : {false, true})
+        for (int s = 0; s < 3; s++) {
+            const Speeds v = speeds(play, Boost::None, s), b = speeds(true, Boost::One, s);
+            CHECK(v.slow == (s ? st::train::kSignLimit : 115) && v.slow < v.fast);
+            if (s) {
+                const Speeds under = speeds(play, Boost::None, s - 1);
+                CHECK(v.fast > under.fast && v.reverse < under.reverse && v.slow >= under.slow);
+            }
+            CHECK(v.fast < b.fast && v.slow < b.slow && v.reverse > b.reverse && b == speeds(true, Boost::One, 0));
+            const Speeds n = speeds(play, Boost::None, 0);  // (the way to a stop, speed squared over twice the brake: never much longer)
+            CHECK(v.fast * v.fast / v.decel <= n.fast * n.fast / n.decel * 102 / 100);
+            CHECK(v.fast * v.fast / v.emergency <= n.fast * n.fast / n.emergency * 102 / 100);
+        }
+}
+
+// The boost's name: beside the lever between its two ends, with its word, only in a gear.
+static void test_boost_hint() {
+    ntr::VehicleHintKeys k;
+    k.up = "RT", k.down = "LT", k.act = "X", k.map = "Y", k.menu = "+", k.left = "<", k.right = ">";
+    CHECK(st::train::hint_spots(k, false, true, true).count == 7);  // (nothing bound to it)
+    k.boost = "LB", k.boost_word = "Boost";
+    CHECK(st::train::hint_spots(k, false, true, false).count == 7);
+    for (const bool left : {false, true}) {
+        const ntr::VehicleHintSpots s = st::train::hint_spots(k, left, true, true);
+        CHECK(s.count == 8);
+        int words = 0;
+        for (int i = 0; i < s.count; i++) {
+            if (!s.at[i].word) continue;
+            words++;
+            CHECK(*s.at[i].key == "LB" && *s.at[i].word == "Boost" && s.at[i].side == (left ? 1 : -1));
+            CHECK(s.at[i].y - s.at[0].y > ntr::kVehicleHintHeight && s.at[1].y - s.at[i].y > ntr::kVehicleHintHeight);
+        }
+        CHECK(words == 1);
+    }
+}
+
 int main() {
+    test_speeds();
+    test_boost_hint();
     test_mouse_grid();
     test_control_at();
     test_shot_off_controls();

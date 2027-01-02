@@ -1209,6 +1209,15 @@ final class LauncherLook {
                     ScopedPrefs.putInt(a, registry, settingsScope, "zelda_move", (zi + 1) % 3);
                     host.onRefresh();
                 });
+                final String[] trainNames = {"Normal", "1.5x", "2x"};
+                final int ti = Math.max(0, Math.min(2, sp.getInt("train_speed", 0)));
+                stepperRow(rows, "Train speed (ST)", trainNames[ti], accent, () -> {
+                    ScopedPrefs.putInt(a, registry, settingsScope, "train_speed", (ti + 2) % 3);
+                    host.onRefresh();
+                }, () -> {
+                    ScopedPrefs.putInt(a, registry, settingsScope, "train_speed", (ti + 1) % 3);
+                    host.onRefresh();
+                });
             }
             if (cfg.achievementsHandler != null) {
                 final File achFile = new File(filesDir(), "saves/achievements.txt");

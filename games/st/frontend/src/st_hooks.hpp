@@ -122,6 +122,7 @@ void set_wide_extra(int extra);
 void set_pad_active(bool on);
 // The Button actions setting (the train's overdrive, st_train_speed: on also while the pointer is shown).
 void set_pad_play(bool on);
+void set_train_speed(int setting);  // the "Train speed" setting (st_train.hpp, speeds); -1: a patched ROM, its own
 // Lock-on (st_lock.hpp), every frame: the way from Link to the enemy (radians, 0 towards +z) and how far; null: none. `face`:
 // he looks at it as he stands and walks (not while an item is held ready: that turns him itself).
 struct Locked {

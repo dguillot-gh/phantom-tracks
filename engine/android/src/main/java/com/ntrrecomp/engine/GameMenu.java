@@ -1180,6 +1180,11 @@ final class GameMenu {
                 prefs.edit().putBoolean("train_controls", on).apply();
                 sendTrainOptions(prefs);
             });
+            final int trainSpeed = Math.max(0, Math.min(2, prefs.getInt("train_speed", 0)));
+            choiceRow(list, "train.speed", null, new String[] {"Normal", "1.5x", "2x"}, trainSpeed, null, i -> {
+                prefs.edit().putInt("train_speed", i).apply();
+                NativeInput.nativeSetTrainSpeed(i);
+            });
             toggleRow(list, "train.detent", null, prefs.getBoolean("reverse_detent", true), on -> {
                 prefs.edit().putBoolean("reverse_detent", on).apply();
                 sendTrainOptions(prefs);
