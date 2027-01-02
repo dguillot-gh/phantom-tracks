@@ -289,6 +289,11 @@ public class LauncherUxTest {
         near(300, l[2]); near(150, l[3]); near(350, l[0]); near(650, l[1]);
         l = LauncherUx.artLogo(400, 200, 500, 900, 200, true, 14, 800);
         near(400, l[2]); near(14, l[1]);
+        // At the top it keeps clear of the buttons: as it is, moved, or smaller (and still in its shape).
+        assertArrayEquals(l, LauncherUx.artLogoBetween(l, 200, 800), .001);
+        assertArrayEquals(new double[] {250, 14, 400, 200}, LauncherUx.artLogoBetween(l, 200, 650), .001);
+        assertArrayEquals(new double[] {400, 14, 200, 100}, LauncherUx.artLogoBetween(l, 400, 600), .001);
+        assertArrayEquals(new double[] {700, 14, 0, 0}, LauncherUx.artLogoBetween(l, 700, 600), .001);
         near(0, LauncherUx.artFade(1000, 1000, false)); near(1, LauncherUx.artFade(1000, 1450, false));
         near(1, LauncherUx.artFade(0, 5, false)); near(1, LauncherUx.artFade(1000, 1000, true));
     }

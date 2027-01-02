@@ -619,9 +619,9 @@ final class LauncherLook {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setBackgroundColor(0xFF080C18);
         final FrameLayout stage = new FrameLayout(a);
-        picker = new PickerView(host, landscape, reduced);
-        stage.addView(picker, new FrameLayout.LayoutParams(-1, -1));
         final LinearLayout header = new LinearLayout(a);
+        picker = new PickerView(host, landscape, reduced, header);
+        stage.addView(picker, new FrameLayout.LayoutParams(-1, -1));
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(14), dp(10), dp(14), dp(10));
         header.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
@@ -660,10 +660,12 @@ final class LauncherLook {
         private final Art[] arts = new Art[2];
         private final String[] status = new String[2];
         private final int[] statusColour = new int[2];
+        private final ViewGroup header;  // the buttons over the scenes: a gap, then Settings and the others
         private int downSide = -1;
 
-        PickerView(Host host, boolean landscape, boolean reduced) {
+        PickerView(Host host, boolean landscape, boolean reduced, ViewGroup header) {
             super(a);
+            this.header = header;
             this.host = host;
             this.landscape = landscape;
             this.reduced = reduced;
@@ -822,8 +824,10 @@ final class LauncherLook {
                 if (own[i] != null) {
                     final double tall = (landscape ? h * (.20 + .04 * on) : h * .13);
                     final double foot = y + dp(6);
-                    if (fine[i] < 1) drawLogo(c, own[i].plainLogo, own[i], centre, sideW, tall, foot, on, in[i] * (1 - fine[i]));
-                    drawLogo(c, own[i].fineLogo, own[i], centre, sideW, tall, foot, on, in[i] * fine[i]);
+                    // (at the top: between the seam and the buttons)
+                    final float from = i == 0 ? dp(8) : Math.max(seamTop, seamBot) + dp(4);
+                    if (fine[i] < 1) drawLogo(c, own[i].plainLogo, own[i], centre, sideW, tall, foot, from, on, in[i] * (1 - fine[i]));
+                    drawLogo(c, own[i].fineLogo, own[i], centre, sideW, tall, foot, from, on, in[i] * fine[i]);
                 }
                 if (on > .35 && status[i] != null) {
                     paint.setTypeface(Typeface.DEFAULT_BOLD);
@@ -843,10 +847,13 @@ final class LauncherLook {
         }
 
         private void drawLogo(Canvas c, Bitmap b, LauncherArt.Shown s, float centre, float sideW, double tall, double foot,
-                              double on, double alpha) {
+                              float from, double on, double alpha) {
             if (b == null || alpha <= 0) return;
-            drawLit(c, b, LauncherUx.artLogo(b.getWidth(), b.getHeight(), centre, sideW - dp(28), tall, s.logoTop, dp(14), foot),
-                    .8 + .2 * on, alpha);
+            // (upright there is no room beside the buttons: under them)
+            double[] r = LauncherUx.artLogo(b.getWidth(), b.getHeight(), centre, sideW - dp(28), tall, s.logoTop,
+                    landscape ? dp(14) : header.getHeight(), foot);
+            if (s.logoTop && landscape) r = LauncherUx.artLogoBetween(r, from, header.getChildAt(0).getRight() - dp(8));
+            drawLit(c, b, r, .8 + .2 * on, alpha);
         }
 
         private void drawLit(Canvas c, Bitmap b, double[] r, double light, double alpha) {

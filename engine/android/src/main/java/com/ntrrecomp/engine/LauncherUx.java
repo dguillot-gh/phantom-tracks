@@ -266,6 +266,11 @@ final class LauncherUx {
         if (w > Math.max(0, room)) { h *= Math.max(0, room) / w; w = Math.max(0, room); }
         return new double[] {centre - w / 2, top ? head : foot - h, w, h};
     }
+    /** A logo at the top, moved and if need be made smaller to stay between `left` (the seam) and `right` (the buttons). */
+    static double[] artLogoBetween(double[] r, double left, double right) {
+        final double k = r[2] <= 0 ? 1 : clamp01((right - left) / r[2]), w = r[2] * k;
+        return new double[] {Math.max(left, Math.min(r[0] + (r[2] - w) / 2, right - w)), r[1], w, r[3] * k};
+    }
     /** How far something has faded in, 0..1, `since` uptime (0: it was there from the start). */
     static double artFade(long since, long now, boolean still) {
         return still || since == 0 ? 1 : smooth(clamp01((now - since) / 450.0));
