@@ -346,6 +346,25 @@ int main() {
         for (int i = 0; i <= z::Controller::kCool && !seq.busy(); i++) c.frame(r.mem(), in, seq);
         CHECK(first_touch(seq, x, y) && x == 26 && y == 128);
     }
+    // ...and with the key still held after it while her icons are gone for a moment: letting go is no tap.
+    for (const bool free_move : {false, true}) {
+        Ram r;
+        world(r);
+        z::steer() = {}, z::steer().on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, false, true);
+        in.free_move = free_move, in.key = in.call = true;
+        c.frame(r.mem(), in, seq);
+        seq.cancel();
+        in.call = false, in.icons = {};
+        for (int i = 0; i < 5; i++) c.frame(r.mem(), in, seq);
+        in.icons = icons(false, true);
+        for (int i = 0; i < 5; i++) c.frame(r.mem(), in, seq);
+        in.key = false;
+        for (int i = 0; i < 3; i++) c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy() && !z::steer().mode);
+    }
     // ...and not while the stick is hers, nor while her path is drawn.
     for (const bool free_move : {false, true}) {
         Ram r;

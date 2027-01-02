@@ -516,7 +516,9 @@ Out Controller::frame(const Mem& m, const In& in, ntr::TouchSeq& seq) {
     if (!up && her && link && riding(lx, ly, lz, wx, wy, wz)) up = aboard = true;  // (aboard: no icons, she still moves)
     else if (up) aboard = link && riding(lx, ly, lz, wx, wy, wz);
     if (!up) {
+        const bool used = in.key && (used_ || called_ || hold_ >= kHold);
         *this = Controller{};  // (finish keeps what is held)
+        used_ = used;  // (her icons go while he calls her: the key let go after that is no tap)
         s.mode = false, s.push = false, s.drawing = false, s.halt = 0, s.warp = 0;
         return finish();
     }
