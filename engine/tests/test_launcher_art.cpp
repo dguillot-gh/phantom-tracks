@@ -145,7 +145,10 @@ static void test_read(const fs::path& dir) {
     uint32_t seed = 1;
     for (int k = 0; k < 200; k++) {
         Bytes bad = whole;
-        for (int i = 0; i < 20; i++) bad[(seed = seed * 1664525u + 1013904223u) % 0x500] = uint8_t(seed >> 24);
+        for (int i = 0; i < 20; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            bad[seed % 0x500] = uint8_t(seed >> 24);
+        }
         write(p, bad);
         la::read(p, "st", 0, art);
     }
