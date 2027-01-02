@@ -1299,7 +1299,7 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
     // the per-game Settings categories.
     if (two_games)  // the same row, key and default as Android; one game stays Original
         row("Home layout", {"Original", "Side by side"},
-            ux::clamp_layout(std::atoi(cfg_get(shared, "launcher_layout", "0").c_str())), Kind::Stepper,
+            ux::clamp_layout(std::atoi(cfg_get(shared, "launcher_layout", std::to_string(ux::kDefaultLayout)).c_str())), Kind::Stepper,
             "Original is the library. Side by side is the two games split by a slanted seam.",
             "launcher_layout");
     row("Volume", volumes, std::clamp(std::atoi(cfg_get(shared, "volume", "8").c_str()), 0, 10), Kind::Stepper,
@@ -2081,7 +2081,7 @@ int main(int argc, char* argv[]) {
         {
             view.splash_fade = cfg_get(shared_cfg, "splash_fade", "0") != "0";
             view.launcher_layout = ntr::launcher_ux::clamp_layout(
-                std::atoi(cfg_get(shared_cfg, "launcher_layout", "0").c_str()));
+                std::atoi(cfg_get(shared_cfg, "launcher_layout", std::to_string(ntr::launcher_ux::kDefaultLayout)).c_str()));
             // Every time the launcher is opened, not first launch only: the
             // old splash_seen key is retired and never read for gating (the
             // value is passed only so the tested rule says so). Skip, reduced

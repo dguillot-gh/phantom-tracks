@@ -241,12 +241,12 @@ final class LauncherLook {
         final int accent = activeAccent();
         final boolean landscape = isLandscape();
 
-        focusHomeActive = page == PAGE_HERO && LauncherUx.focusLayout(uxPrefs().getInt(LauncherUx.KEY_LAYOUT, 0),
+        focusHomeActive = page == PAGE_HERO && LauncherUx.focusLayout(uxPrefs().getInt(LauncherUx.KEY_LAYOUT, LauncherUx.DEFAULT_LAYOUT),
                 registry.isSuite(), registry.games().size());
         // Side by side is a landscape composition, so the launcher holds landscape while
         // that layout is chosen; Original restores normal orientation. Launcher only:
         // the game activity keeps its own portrait/landscape choice untouched.
-        final boolean sideBySide = LauncherUx.focusLayout(uxPrefs().getInt(LauncherUx.KEY_LAYOUT, 0),
+        final boolean sideBySide = LauncherUx.focusLayout(uxPrefs().getInt(LauncherUx.KEY_LAYOUT, LauncherUx.DEFAULT_LAYOUT),
                 registry.isSuite(), registry.games().size());
         final int wantOrientation = sideBySide
                 ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -1227,7 +1227,7 @@ final class LauncherLook {
         } else if (settingsCategory == CAT_LAUNCHER) { // Launcher: this game's music and picture, then both games
             final SharedPreferences ux = uxPrefs();
             if (registry.isSuite() && registry.games().size() == 2) {
-                final int layout = LauncherUx.clampLayout(ux.getInt(LauncherUx.KEY_LAYOUT, 0));
+                final int layout = LauncherUx.clampLayout(ux.getInt(LauncherUx.KEY_LAYOUT, LauncherUx.DEFAULT_LAYOUT));
                 final Runnable flipLayout = () -> { ux.edit().putInt(LauncherUx.KEY_LAYOUT, 1 - layout).apply(); host.onRefresh(); };
                 stepperRow(rows, "Home layout", layout == 1 ? "Side by side" : "Original", accent, flipLayout, flipLayout);
             }

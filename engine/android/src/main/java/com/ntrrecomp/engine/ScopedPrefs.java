@@ -391,7 +391,7 @@ final class ScopedPrefs {
                     .putInt(LauncherUx.KEY_VOLUME, LauncherUx.DEFAULT_VOLUME)
                     .putInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0)
                     .putInt(LauncherUx.KEY_LAUNCH_SOUND, LauncherUx.LAUNCH_PUZZLE)
-                    .putInt(LauncherUx.KEY_LAYOUT, 0);
+                    .putInt(LauncherUx.KEY_LAYOUT, LauncherUx.DEFAULT_LAYOUT);
             for (GameConfig g : registry.games()) {
                 ux.putBoolean(LauncherUx.continuePictureKey(g.gameId), false);
                 ux.remove(LauncherUx.musicKey(g.gameId));  // nothing stored is the title theme
