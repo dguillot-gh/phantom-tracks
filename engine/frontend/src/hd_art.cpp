@@ -32,7 +32,8 @@ std::string file(const std::filesystem::path& p) {
     return std::string(std::istreambuf_iterator<char>(f), {});
 }
 
-// `list`: "up <texels to a DS pixel>", then a line per piece: id (hex), w, h, x, y, mean r, g, b; # starts a comment.
+// `list`: "up <texels to a DS pixel>", then a line per piece: id (hex), w, h, x, y, mean r, g, b, and "offmap" for one
+// that maps do not show; # starts a comment.
 bool read(const std::string& png, const std::string& list) {
     SDL_IOStream* io = SDL_IOFromConstMem(png.data(), png.size());
     SDL_Surface* raw = io ? SDL_LoadPNG_IO(io, true) : nullptr;
@@ -57,10 +58,11 @@ bool read(const std::string& png, const std::string& list) {
     for (std::string line; std::getline(in, line);) {
         unsigned id, r, g, b;
         int w, h, x, y;
+        char more[8] = "";
         if (std::sscanf(line.c_str(), "up %d", &up) == 1) continue;
-        if (std::sscanf(line.c_str(), "%x %d %d %d %d %u %u %u", &id, &w, &h, &x, &y, &r, &g, &b) != 8) continue;
+        if (std::sscanf(line.c_str(), "%x %d %d %d %d %u %u %u %7s", &id, &w, &h, &x, &y, &r, &g, &b, more) < 8) continue;
         if (up < 1 || w < 8 || h < 8 || w > 64 || h > 64 || x < 0 || y < 0 || x + w * up > width || y + h * up > height) return false;
-        pieces.push_back({id, int16_t(w), int16_t(h), x, y, {uint8_t(r), uint8_t(g), uint8_t(b)}});
+        pieces.push_back({id, int16_t(w), int16_t(h), x, y, {uint8_t(r), uint8_t(g), uint8_t(b)}, !std::strcmp(more, "offmap")});
     }
     if (pieces.empty()) return false;
     g_rgba = std::move(rgba);

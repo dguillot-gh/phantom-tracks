@@ -223,6 +223,9 @@ Verb obj_verb(const Peek& peek, uint32_t o, float& head, float& tap_h) {
     // a rail map over its altar, at the top of the Tower's sections (d_main rooms 2, 6, 11 and 15): a chest to the game
     // (MapObjectUnkGELG, on MapObjectChestBase: 3 there to take, 8 taken), under an ID of its own. Its picture floats a unit up.
     if (id == fcc('G', 'E', 'L', 'G') && st == 3) return head = 2.2f, tap_h = 0.5f, Verb::Grab;
+    // a free ring of a two-ringed door. Without it A took whatever was in reach: on the Tower's first floor a helper nobody sees,
+    // between the two rings, which sent Link from the right one to the left.
+    if (id == fcc('D', 'R', 'T', 'W') && st == 0) return head = 1.5f, tap_h = 0.7f, Verb::Grab;
     return Verb::None;
 }
 
@@ -327,6 +330,20 @@ bool foes(const Peek& peek, const Release& rel, Here& link, std::vector<Foe>& ou
         if (float size; strikeable(peek, a, rel, size)) out.push_back(foe_at(peek, a));
     });
     return true;
+}
+
+bool held_ring(const Peek& peek, Ring& out) {
+    float x, y, z, a;
+    const uint32_t m = peek(kMapObjManager);
+    if (!in_ram(m) || !link_world(peek, x, y, z, a)) return false;
+    const uint32_t t0 = peek(m), t1 = peek(m + 4);
+    for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
+        const uint32_t o = peek(p), prof = in_ram(o) ? peek(o + 0x3C) : 0;
+        if (!in_ram(prof) || peek(prof + 0x10) != fcc('D', 'R', 'T', 'W') || half_at(peek, o + 0x16) != 1) continue;
+        const float rx = q12(peek(o + 4)), rz = q12(peek(o + 12));
+        if (std::hypot(rx - x, rz - z) < 1.1f && std::fabs(q12(peek(o + 8)) - y) < 1.0f) return out = {x, y, z, rx, rz}, true;
+    }
+    return false;
 }
 
 bool foe_alive(const Peek& peek, uint32_t ref, Foe& out) {

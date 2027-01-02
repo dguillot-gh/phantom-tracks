@@ -95,6 +95,9 @@ bool scene_camera(const std::vector<Entry>& e, Camera& c);
 // (as `b` sees it), or an element of its 3x3 part more than 0.5 (a turn of some 30 degrees). (Not its translation as
 // loaded, which moves by the eye's distance from the world's origin times the turn.)
 bool camera_cut(const std::vector<Entry>& a, const std::vector<Entry>& b);
+// For a log: whether the lens jumped, and how tall the picture is a unit away (0: no perspective).
+bool lens_cut(const std::vector<Entry>& a, const std::vector<Entry>& b);
+double lens_height(const std::vector<Entry>& e);
 // The share of b's objects (chunks with a place) found again where they were in `a`, in the world (0 to 1): high when
 // a cut stays in the same place, about 0 across a fade to somewhere else.
 double same_place(const std::vector<Entry>& a, const std::vector<Entry>& b);
@@ -109,6 +112,23 @@ bool camera_look_fits(const Camera& a, double depth_a, const Camera& b, double d
 // How far the camera turns from `a` to `b` (degrees, the shortest arc) and how far its eye moves (world units).
 // False when either has no rotation to read.
 bool camera_change(const Camera& a, const Camera& b, double& turn, double& moved);
+// Tells a cut to a shot from close by from a camera that moves. One step alone does not: the story's first talk in Spirit
+// Tracks cuts to a shot 3.8 units and 4 degrees away, and a camera that glides over goes as far in a step. But that one
+// gathers speed (the quickest start seen in either game: 0.8 units in a step of two frames), and before a cut the camera
+// stood, or moved far less. One of these for each screen's 3D.
+class CameraSteps {
+public:
+    // The next scene's camera. True: out of line with the step before it. `cut`: known for a cut by itself. `by_hand`: the
+    // player turns the camera (the free camera: at once at full speed); then a quick step is no cut.
+    bool jumped(const Camera& now, uint64_t vblank, bool cut, bool by_hand);
+    void reset() { *this = {}; }
+
+private:
+    Camera last_;
+    uint64_t at_ = 0;
+    bool have_ = false, known_ = false;  // (known_: the step before, below, was one of a move, or none)
+    double moved_ = 0, turn_ = 0;        // units and degrees a frame
+};
 // The view-space transform that makes `game` into `want` (for apply_view: p game rot + move = p want).
 void view_from(const Camera& game, const Camera& want, double rot[3][3], double move[3]);
 // Every whole matrix loaded in a position mode is followed by the view-space affine transform `rot` (3x3, rows) and

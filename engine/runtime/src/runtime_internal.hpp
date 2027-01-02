@@ -182,6 +182,7 @@ public:
     uint16_t video16(uint32_t address) const override;
     bool poke32(uint32_t address, uint32_t value) override;
     bool engine_a_on_top() const override;
+    void camera_by_hand() override;
     bool screen_swap() const override;
 
     // ---- save states (savestate.cpp) ----

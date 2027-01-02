@@ -81,6 +81,11 @@ add_test(NAME button_map COMMAND test_button_map)
 add_executable(test_minimap ${NTR_ENGINE_DIR}/tests/test_minimap.cpp)
 target_include_directories(test_minimap PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME minimap COMMAND test_minimap)
+
+# The maps' finer pixels (runtime/include/ntr/fine_pixels.hpp, header only): the rule keeps to the picture's own colours.
+add_executable(test_fine_pixels ${NTR_ENGINE_DIR}/tests/test_fine_pixels.cpp)
+target_include_directories(test_fine_pixels PRIVATE ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME fine_pixels COMMAND test_fine_pixels)
 # The Single screen layout (frontend/src/single_screen.hpp, header only): scenes, where each screen goes, touch.
 add_executable(test_single_screen ${NTR_ENGINE_DIR}/tests/test_single_screen.cpp)
 target_include_directories(test_single_screen PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
@@ -399,6 +404,11 @@ add_test(NAME st_mic COMMAND test_st_mic)
 add_executable(test_st_block test_st_block.cpp)
 target_include_directories(test_st_block PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_block COMMAND test_st_block)
+
+# Letting go of a two-ringed door's ring (frontend/src/st_door.hpp): B, A, the stick held away, and whose they are.
+add_executable(test_st_door test_st_door.cpp)
+target_include_directories(test_st_door PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME st_door COMMAND test_st_door)
 
 # Layout::Auto (auto_settle.hpp, cameras.hpp, layout.hpp).
 add_executable(test_auto_layout ${NTR_ENGINE_DIR}/tests/test_auto_layout.cpp)

@@ -191,6 +191,11 @@ add_executable(test_menu_chord ${NTR_ENGINE_DIR}/tests/test_menu_chord.cpp)
 target_include_directories(test_menu_chord PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME menu_chord COMMAND test_menu_chord)
 
+# A scene's "Skip" by Start, both games (frontend/src/scene_skip.hpp, header only).
+add_executable(test_scene_skip ${NTR_ENGINE_DIR}/tests/test_scene_skip.cpp)
+target_include_directories(test_scene_skip PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME scene_skip COMMAND test_scene_skip)
+
 # Interpreter attribution census (engine/runtime/src/interp_census.{hpp,cpp}).
 add_executable(test_interp_census ${NTR_ENGINE_DIR}/tests/test_interp_census.cpp ${NTR_ENGINE_DIR}/runtime/src/interp_census.cpp)
 target_include_directories(test_interp_census PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
