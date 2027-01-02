@@ -125,5 +125,6 @@ ov000 02067548 before st_bmg_entry                # func_ov000_02067568
 # stick has her. The controls are the USA release's only (st::zelda::usable): elsewhere the hooks pass through.
 ov093 0216b040 before  st_zelda_step_pre          # func_ov093_0216b060
 ov093 0216b040 after   st_zelda_step_post         # ...the same function
+ov093 02170520 instead st_zelda_path_state        # standing: where her path sends her (a Wrecker waits while it is drawn)
 ov093 0216b5ec instead st_zelda_pathdraw          # func_ov093_0216b60c
 ov093 021691c0 instead st_zelda_pathmark          # func_ov093_021691e0

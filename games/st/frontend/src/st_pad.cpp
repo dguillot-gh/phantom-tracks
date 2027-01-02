@@ -765,6 +765,17 @@ extern "C" void st_zelda_step_post(NtrCpu* c, const uint32_t*) {
     st::zelda::step_post(guest_mem(c), g_zelda_hold);
     g_zelda_hold = {};
 }
+// What her path sends her into from standing (BKIE ov093 0x02170520: 6 walking, 0x20 a Warp Phantom's eye, 0x24 a Wrecker
+// rolling up), `instead`. A Wrecker rolls on through the walk's hold above, so she stays standing till the path is drawn: what
+// the game itself answers while the stylus draws (+0x100).
+extern "C" int st_zelda_path_state(NtrCpu* c) {
+    st::zelda::Steer& s = st::zelda::steer();
+    if (!s.on || !s.drawing || st::zelda::kind(guest_mem(c)) != st::zelda::fcc('P', 'M', 'T', 'D')) return 0;
+    zelda_floor(c, s);  // (no step of hers to ask in)
+    c->r[0] = ntr_rd8(c, ntr_rd32(c, c->r[0] + 0x20) + 0xE8) == 1 ? 0 : 2;
+    return 1;
+}
+
 // func_ov093_0216b60c (the DS's path line on the floor) and func_ov093_021691e0 (its end marker), `instead`: not
 // drawn while the stick has her (the port fills her path itself).
 extern "C" int st_zelda_pathdraw(NtrCpu*) { return st::zelda::skip_path_line(st::zelda::steer()) ? 1 : 0; }
