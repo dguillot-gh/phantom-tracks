@@ -17,7 +17,12 @@
 #include "Args.h"
 #include "arm7core.hpp"
 #include "GPU.h"
+#ifdef NTR_METAL
+#include "GPU_Metal.h"
+#include "MetalContext.h"
+#else
 #include "GPU_OpenGL.h"
+#endif
 #include "GPU_Soft.h"
 #include "NDSCart.h"
 #include "SPU.h"
@@ -699,7 +704,7 @@ void RuntimeImpl::end_frame() {
         frame.top = static_cast<const uint32_t*>(top);
         frame.bottom = static_cast<const uint32_t*>(bottom);
     } else {
-        frame.gl_texture = *static_cast<const GLuint*>(top);
+        frame.gl_texture = *static_cast<const unsigned*>(top);
         frame.scale = video_.scale;
         frame.wide_extra = video_.wide_extra;
         // (POWCNT1 bit 15: engine A on the top screen; as the frame was drawn, third_party/CMakeLists.txt)
@@ -1438,7 +1443,9 @@ void RuntimeImpl::apply_cpu_speed(int multiplier) {
 // Whether the compute renderer can run: desktop OpenGL 4.3, or on the phone OpenGL ES 3.1+ with its compute functions
 // (the shaders are made GLSL ES by third_party/gles_compute_fixes.cmake). Logged once.
 static bool compute_available() {
-#ifdef __ANDROID__
+#ifdef NTR_METAL
+    return false;
+#elif defined(__ANDROID__)
     static int ok = -1;
     if (ok < 0) {
         GLint major = 0, minor = 0;
@@ -1459,6 +1466,13 @@ static bool compute_available() {
 void RuntimeImpl::apply_video(VideoSettings s) {
     melonDS::NDS& n = *nds;
     s.scale = std::clamp(s.scale, 1, 16);
+#ifdef NTR_METAL
+    if (s.renderer != Renderer::Software && !ntr::mtl::available()) {
+        log("video: no Metal device, using the software renderer\n");
+        s.renderer = Renderer::Software;
+    }
+    if (s.renderer == Renderer::Compute) s.renderer = Renderer::OpenGL;
+#else
     if (s.renderer != Renderer::Software && !glEnable) {
         log("video: no OpenGL context, using the software renderer\n");
         s.renderer = Renderer::Software;
@@ -1467,6 +1481,7 @@ void RuntimeImpl::apply_video(VideoSettings s) {
         log("video: the compute renderer cannot run here (it needs OpenGL 4.3, or OpenGL ES 3.1), using OpenGL\n");
         s.renderer = Renderer::OpenGL;
     }
+#endif
     // (The widescreen picture is made by the OpenGL and compute renderers only.)
     if (s.renderer != Renderer::Compute) melonDS::FfccComputeOutputWidth = 0;
     if (s.renderer == Renderer::Software) s.wide_extra = 0;
@@ -1487,8 +1502,13 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     // A new width needs the renderer's textures made again. The OpenGL renderer does that by itself (SetRenderSettings
     // below; a scene of the Single layout with a width of its own then comes without the pause of a new renderer, its
     // shaders compiled again); the others are made anew.
+#ifdef NTR_METAL
+    using HardwareRenderer = melonDS::MetalRenderer;
+#else
+    using HardwareRenderer = melonDS::GLRenderer;
+#endif
     const bool resize = video_applied_ && s.renderer == Renderer::OpenGL && video_.renderer == Renderer::OpenGL &&
-                        s.wide_extra != video_.wide_extra && dynamic_cast<melonDS::GLRenderer*>(&n.GetRenderer());
+                        s.wide_extra != video_.wide_extra && dynamic_cast<HardwareRenderer*>(&n.GetRenderer());
     if (resize) layer_jobs_.reset(true);
     if (!resize && (!video_applied_ || s.renderer != video_.renderer || s.wide_extra != video_.wide_extra)) {
         // (the layer jobs' textures: deleted in the context they were made in while a GL renderer follows one; with
@@ -1500,8 +1520,12 @@ void RuntimeImpl::apply_video(VideoSettings s) {
                 n.SetRenderer(std::make_unique<melonDS::SoftRenderer>(n));
                 break;
             }
+#ifdef NTR_METAL
+            n.SetRenderer(std::make_unique<melonDS::MetalRenderer>(n));
+#else
             n.SetRenderer(std::make_unique<melonDS::GLRenderer>(n, s.renderer == Renderer::Compute));
-            if (dynamic_cast<melonDS::GLRenderer*>(&n.GetRenderer())) break;
+#endif
+            if (dynamic_cast<HardwareRenderer*>(&n.GetRenderer())) break;
             const Renderer next = fallback_renderer(s.renderer);
             log("video: the %s renderer failed to start (a shader did not compile or link), using the %s renderer\n",
                 renderer_name(s.renderer), renderer_name(next));
@@ -1540,7 +1564,11 @@ void RuntimeImpl::apply_video(VideoSettings s) {
 // (melonDS's GPU::DoSavestate). A new one for each load cost some 7 MB that never came back, though it
 // frees all it made (so the graphics driver's, it seems), and the time to compile the shaders again.
 void RuntimeImpl::restart_video() {
+#ifdef NTR_METAL
+    if (video_applied_ && dynamic_cast<melonDS::MetalRenderer*>(&nds->GetRenderer())) {
+#else
     if (video_applied_ && dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer())) {
+#endif
         layer_jobs_.reset(true);
         if (cinema_) cinema_->forget();
         if (lighting_) lighting_->forget();
@@ -1603,7 +1631,11 @@ void RuntimeImpl::hook_post3d() {
 
 unsigned RuntimeImpl::render_between(double x) {
     if (!gx_ || !gx_->display_rate) return 0;
+#ifdef NTR_METAL
+    auto* gl = dynamic_cast<melonDS::MetalRenderer*>(&nds->GetRenderer());
+#else
     auto* gl = dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer());
+#endif
     if (!gl) return 0;
     if (!between_) between_ = std::make_unique<GlBetween>();
     return gx_->render_between(x, [&] { return between_->render(*gl); });
@@ -1611,7 +1643,11 @@ unsigned RuntimeImpl::render_between(double x) {
 
 unsigned RuntimeImpl::render_dual(double t) {
     if (!gx_ || !gx_->display_rate) return 0;
+#ifdef NTR_METAL
+    auto* gl = dynamic_cast<melonDS::MetalRenderer*>(&nds->GetRenderer());
+#else
     auto* gl = dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer());
+#endif
     if (!gl) return 0;
     if (!between_) between_ = std::make_unique<GlBetween>();
     return gx_->render_dual(t, [&] { return between_->render(*gl); });
@@ -1619,7 +1655,11 @@ unsigned RuntimeImpl::render_dual(double t) {
 
 unsigned RuntimeImpl::render_shown() {
     if (!gx_) return 0;
+#ifdef NTR_METAL
+    auto* gl = dynamic_cast<melonDS::MetalRenderer*>(&nds->GetRenderer());
+#else
     auto* gl = dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer());
+#endif
     if (!gl) return 0;
     if (!between_) between_ = std::make_unique<GlBetween>();
     if (const unsigned tex = gx_->render_shown([&] { return between_->render(*gl); })) return tex;
@@ -1635,7 +1675,11 @@ void set_link_sprites(const LinkSprites* sprites) { melonDS::FfccLinkSprites = s
 const char* renderer_name(Renderer r) {
     switch (r) {
     case Renderer::Software: return "software";
+#ifdef NTR_METAL
+    case Renderer::OpenGL: return "Metal";
+#else
     case Renderer::OpenGL: return "OpenGL";
+#endif
     case Renderer::Compute: return "compute";
     }
     return "?";

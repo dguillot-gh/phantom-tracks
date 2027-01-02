@@ -27,9 +27,14 @@ static void write(const fs::path& p, const std::string& text) {
     std::ofstream(p, std::ios::binary) << text;
 }
 
+#ifdef __APPLE__
+static constexpr const char* kExt = ".dylib";
+#else
+static constexpr const char* kExt = ".so";
+#endif
 static const fs::path root = fs::temp_directory_path() / "ntr_test_game_compile";
 static const fs::path gen = root / "work" / "gen", rt = root / "rt", game = root / "game";
-static const fs::path module = game / "game.so", cache = game / "objcache" / "tcc";
+static const fs::path module = game / (std::string("game") + kExt), cache = game / "objcache" / "tcc";
 static int step = 0;
 
 // Builds the module and returns what its answer() gives (-1: the build failed or the module would not load).
@@ -43,10 +48,13 @@ static int build(const std::string& compiler, ntr::CompileReport& r) {
         return -1;
     }
     // (a copy per step: the loader would hand back an earlier step's module for the same path)
-    const fs::path copy = root / ("load" + std::to_string(step++) + ".so");
+    const fs::path copy = root / ("load" + std::to_string(step++) + kExt);
     fs::copy_file(module, copy, fs::copy_options::overwrite_existing);
     void* h = dlopen(copy.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (!h) return -1;
+    if (!h) {
+        std::fprintf(stderr, "dlopen failed: %s\n", dlerror());
+        return -1;
+    }
     const auto answer = reinterpret_cast<int (*)()>(dlsym(h, "answer"));
     const int v = answer ? answer() : -1;
     dlclose(h);
@@ -68,7 +76,10 @@ int main() {
     // The game: three C files like the recompiler's (funcs.h shared, a runtime header from rt/).
     write(rt / "rt.h", "#define BASE 40\n");
     write(gen / "funcs.h", "#include \"rt.h\"\nint part_a(void);\nint part_b(void);\n");
-    write(gen / "funcs_000.c", "#include \"funcs.h\"\nint part_a(void) { return BASE; }\n");
+    write(gen / "funcs_000.c",
+          "#include \"funcs.h\"\n"
+          "void *memcpy(void *, const void *, unsigned long);\n"
+          "int part_a(void) { int b = BASE; int out = 0; memcpy(&out, &b, sizeof(out)); return out; }\n");
     write(gen / "funcs_001.c", "#include \"funcs.h\"\nint part_b(void) { return 2; }\n");
     write(gen / "func_table.c", "#include \"funcs.h\"\nint answer(void) { return part_a() + part_b(); }\n");
     ntr::CompileReport r;

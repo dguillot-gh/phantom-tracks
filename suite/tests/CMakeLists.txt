@@ -99,6 +99,8 @@ set_source_files_properties(${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c TARGET
 target_include_directories(test_obj_cache PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/third_party/tinycc)
 if(WIN32)
   target_include_directories(test_obj_cache PRIVATE ${NTR_ENGINE_DIR}/third_party/tinycc/config/windows)
+elseif(APPLE)
+  target_include_directories(test_obj_cache PRIVATE ${NTR_ENGINE_DIR}/third_party/tinycc/config/macos)
 else()
   target_include_directories(test_obj_cache PRIVATE ${NTR_ENGINE_DIR}/third_party/tinycc/config/linux)
 endif()
@@ -113,8 +115,13 @@ if(NOT WIN32)
     ${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c)
   set_source_files_properties(${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c TARGET_DIRECTORY test_game_compile
     PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
+  if(APPLE)
+    set(NTR_TEST_TCC_CFG ${NTR_ENGINE_DIR}/third_party/tinycc/config/macos)
+  else()
+    set(NTR_TEST_TCC_CFG ${NTR_ENGINE_DIR}/third_party/tinycc/config/linux)
+  endif()
   target_include_directories(test_game_compile PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/third_party/tinycc
-    ${NTR_ENGINE_DIR}/third_party/tinycc/config/linux)
+    ${NTR_TEST_TCC_CFG})
   target_compile_definitions(test_game_compile PRIVATE "NTR_TEST_TCC_DIR=\"${NTR_ENGINE_DIR}/third_party/tinycc\"")
   target_link_libraries(test_game_compile PRIVATE ntr_common ${CMAKE_DL_LIBS})
   add_test(NAME game_compile COMMAND test_game_compile)
@@ -292,3 +299,19 @@ target_compile_definitions(test_boss_rush_launcher PRIVATE NTR_EMBEDDED_PH_BOSSE
 target_include_directories(test_boss_rush_launcher PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
 add_test(NAME boss_rush_launcher COMMAND test_boss_rush_launcher)
 set_tests_properties(boss_rush_launcher PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
+if(NTR_METAL)
+  add_executable(test_metal_shaders
+    ${NTR_ENGINE_DIR}/tests/test_metal_shaders.mm
+    ${NTR_REPO_DIR}/backends/melonds/metal/MetalContext.mm)
+  set_source_files_properties(
+    ${NTR_ENGINE_DIR}/tests/test_metal_shaders.mm
+    ${NTR_REPO_DIR}/backends/melonds/metal/MetalContext.mm
+    PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_include_directories(test_metal_shaders PRIVATE
+    ${NTR_REPO_DIR}/backends/melonds/metal
+    ${NTR_ENGINE_DIR}/frontend/src
+    ${NTR_ENGINE_DIR}/runtime/src)
+  target_link_libraries(test_metal_shaders PRIVATE "-framework Metal" "-framework QuartzCore" "-framework Foundation")
+  add_test(NAME metal_shaders COMMAND test_metal_shaders)
+endif()

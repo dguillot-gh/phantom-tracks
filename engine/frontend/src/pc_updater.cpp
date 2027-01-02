@@ -266,6 +266,12 @@ bool wants_asset(const std::string& name, Platform p) {
                (name.find("windows") != std::string::npos && name.size() > 4 &&
                 name.compare(name.size() - 4, 4, ".zip") == 0);
     }
+    if (p == Platform::MacOS) {
+        const bool is_dmg = name.size() > 4 && name.compare(name.size() - 4, 4, ".dmg") == 0;
+        const bool is_mac_zip = name.find("macos") != std::string::npos && name.size() > 4 &&
+                                name.compare(name.size() - 4, 4, ".zip") == 0;
+        return is_dmg || is_mac_zip;
+    }
     return name == "PhantomTracks-x86_64.AppImage" ||
            (name.size() > 9 && name.compare(name.size() - 9, 9, ".AppImage") == 0);
 }
@@ -663,6 +669,8 @@ std::optional<ReleaseInfo> check_now(const std::string& current_version, std::st
     }
 #ifdef _WIN32
     return find_release(body, current_version, Platform::Windows);
+#elif defined(__APPLE__)
+    return find_release(body, current_version, Platform::MacOS);
 #else
     return find_release(body, current_version, Platform::Linux);
 #endif
@@ -850,6 +858,19 @@ bool apply_and_relaunch(const ReleaseInfo& rel, const fs::path& downloaded_file,
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
     return true;
+#elif defined(__APPLE__)
+    if (downloaded_file.extension() == ".dmg") {
+        const pid_t pid = fork();
+        if (pid == 0) {
+            std::string path_s = downloaded_file.string();
+            char* const argv[] = {const_cast<char*>("open"), const_cast<char*>(path_s.c_str()), nullptr};
+            execvp("/usr/bin/open", argv);
+            _exit(127);
+        }
+        return false;
+    }
+    SDL_OpenURL(rel.html_url.c_str());
+    return false;
 #else
     const char* appimage = std::getenv("APPIMAGE");
     if (appimage && *appimage) {

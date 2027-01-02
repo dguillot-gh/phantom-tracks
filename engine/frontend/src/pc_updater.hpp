@@ -11,7 +11,7 @@
 
 namespace ntr::updater {
 
-enum class Platform { Windows, Linux };
+enum class Platform { Windows, Linux, MacOS };
 
 struct ReleaseInfo {
     std::string tag;          // e.g. "suite-v0.2.0"

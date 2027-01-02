@@ -8,7 +8,7 @@
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/P3nqgTarW)
 [![Roadmap](https://img.shields.io/badge/roadmap-project%20board-2ea44f?logo=github)](https://github.com/users/dguillot-gh/projects/3)
 
-A native port of **The Legend of Zelda: Spirit Tracks** (Nintendo DS) to Windows and Android. The game's ARM9 code
+A native port of **The Legend of Zelda: Spirit Tracks** (Nintendo DS) to Windows, macOS (native Metal), Linux and Android. The game's ARM9 code
 (the main program and all 114 overlays, about 32,500 functions) is statically recompiled to C and compiled ahead of
 time instead of emulated; the rest of the DS comes from [melonDS](https://github.com/melonDS-emu/melonDS). It is the
 sister project of [phantom-hourglass-recomp](https://github.com/dguillot-gh/phantom-hourglass-recomp): the same engine,
@@ -38,7 +38,7 @@ For anyone who wants to join.
 ## Features
 
 **Picture**
-- Software, OpenGL and Compute renderers: 2x-8x on a PC, up to 4x on a phone
+- Software, OpenGL/Metal and Compute renderers: 2x-8x on a PC, up to 4x on a phone
 - Widescreen 16:10 (Steam Deck, tablets), 16:9 and 21:9: the 3D fills the screen, actors are drawn across the whole
   wide picture (no pop-in at the sides), cutscenes fill it too (the game's letterbox spans the width), and the HUD
   (hearts, timer, Menu button, the train's lever and horn cord) sits at the picture's edges and still answers touches

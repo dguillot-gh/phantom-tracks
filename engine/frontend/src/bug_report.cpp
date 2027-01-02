@@ -19,6 +19,8 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(__APPLE__)
+#include "mac_platform.hpp"
 #else
 #include <sys/utsname.h>
 #endif
@@ -54,6 +56,8 @@ std::string os_name() {
     char text[96];
     std::snprintf(text, sizeof text, "Windows %lu.%lu build %lu", v.major, v.minor, v.build);
     return text;
+#elif defined(__APPLE__)
+    return ntr::mac_os_version();
 #else
     utsname u{};
     if (uname(&u) != 0) return SDL_GetPlatform();
@@ -160,6 +164,14 @@ fs::path write_bug_report(const BugReportInfo& info, std::string& error) {
     if (fs::exists(d / "game" / (NTR_GAME_SHORT "_game.dll"), ec))
         out << "Game:     game/" NTR_GAME_SHORT "_game.dll, " << (fs::file_size(d / "game" / (NTR_GAME_SHORT "_game.dll"), ec) >> 10)
             << " KB, built by the exe with SHA-1 " << first_line(read_text(d / "game" / (NTR_GAME_SHORT "_game.id"), 100)) << "\n";
+    else if (fs::exists(d / "game" / ("lib" NTR_GAME_SHORT "_game.dylib"), ec))
+        out << "Game:     game/lib" NTR_GAME_SHORT "_game.dylib, "
+            << (fs::file_size(d / "game" / ("lib" NTR_GAME_SHORT "_game.dylib"), ec) >> 10)
+            << " KB, built by the app with SHA-1 " << first_line(read_text(d / "game" / (NTR_GAME_SHORT "_game.id"), 100)) << "\n";
+    else if (fs::exists(d / "game" / ("lib" NTR_GAME_SHORT "_game.so"), ec))
+        out << "Game:     game/lib" NTR_GAME_SHORT "_game.so, "
+            << (fs::file_size(d / "game" / ("lib" NTR_GAME_SHORT "_game.so"), ec) >> 10)
+            << " KB, built by the program with SHA-1 " << first_line(read_text(d / "game" / (NTR_GAME_SHORT "_game.id"), 100)) << "\n";
     section(out, "settings.ini", read_text(d / "settings.ini", 16 * 1024));
     section(out, "perf.txt (frame timing, one line a second, the last two minutes of play)", read_text(d / "perf.txt", 40 * 1024));
     section(out, "opt-build.log (the game build)", read_text(d / "opt-build.log", 24 * 1024));
@@ -180,9 +192,14 @@ fs::path write_bug_report(const BugReportInfo& info, std::string& error) {
 
 bool open_bug_report(const fs::path& report, const BugReportInfo& info, std::string& error) {
     std::error_code ec;
+#ifdef __APPLE__
+    ntr::mac_reveal_file(fs::absolute(report, ec).string());
+#else
     const auto u8 = fs::absolute(info.data_dir, ec).generic_u8string();
-    const std::string folder = "file:///" + std::string(u8.begin(), u8.end());
+    const std::string u8_str(u8.begin(), u8.end());
+    const std::string folder = (!u8_str.empty() && u8_str[0] == '/') ? "file://" + u8_str : "file:///" + u8_str;
     if (!SDL_OpenURL(folder.c_str())) error = "Cannot open the data folder: " + std::string(SDL_GetError());
+#endif
 
     // The repo's bug form (.github/ISSUE_TEMPLATE/bug_report.yml), its fields filled in by their ids. A short summary
     // only (the file has the rest): a long URL is refused. A dropdown given an option it doesn't have stays unpicked.
@@ -193,6 +210,8 @@ bool open_bug_report(const fs::path& report, const BugReportInfo& info, std::str
     const char* region_name = region == 'E' ? "USA" : region == 'P' ? "Europe" : region == 'J' ? "Japan" : "";
 #ifdef _WIN32
     const char* platform = "Windows";
+#elif defined(__APPLE__)
+    const char* platform = "macOS";
 #else
     const char* platform = "Linux";
 #endif

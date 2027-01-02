@@ -163,8 +163,23 @@ endif()
 
 # ---- the program ----
 add_executable(PhantomHourglass src/main.cpp ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_ENGINE_SRC}/game_module.cpp ${NTR_ENGINE_SRC}/read_ahead.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_warp.cpp src/ph_dev.cpp ${NTR_ENGINE_SRC}/dev_menu.cpp ${NTR_ENGINE_SRC}/save_sink.cpp ${NTR_ENGINE_SRC}/dev_save.cpp ${NTR_ENGINE_SRC}/dev_states.cpp src/ph_text.cpp ${NTR_ENGINE_SRC}/bmg_text.cpp src/ph_dialogue.cpp src/ph_dialogue_rules.cpp
-               ${PH_HD_FONT_SRC} ${PH_BUTTON_ICONS_SRC} ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/gl_present.cpp ${NTR_ENGINE_SRC}/screen_filter.cpp ${NTR_ENGINE_SRC}/upscaler.cpp ${NTR_ENGINE_SRC}/rom_sprites.cpp ${NTR_ENGINE_SRC}/ui_text.cpp ${NTR_ENGINE_SRC}/menu.cpp ${NTR_ENGINE_SRC}/menu_draw.cpp ${NTR_ENGINE_SRC}/menu_model.cpp ${NTR_ENGINE_SRC}/rom_art.cpp ${NTR_ENGINE_SRC}/link_costume.cpp ${NTR_ENGINE_SRC}/http_get.cpp src/achievements.cpp
-               ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp ${NTR_ENGINE_SRC}/bug_report.cpp ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/target_hud.cpp ${NTR_ENGINE_SRC}/item_targets.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp src/ph_actions.cpp src/ph_aim.cpp src/ph_targets.cpp src/ph_boat.cpp src/ph_sailing.cpp src/ph_sea_calls.cpp src/ph_sea_chart.cpp src/ph_pad_hooks.cpp src/ph_chu_drive.cpp               ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp ${NTR_ENGINE_SRC}/boss_rush_host.cpp ${NTR_ENGINE_SRC}/boss_rush_ui.cpp src/ph_boss_rush.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp src/ph_freecam.cpp src/ph_mapobj.cpp src/ph_prompt.cpp src/ph_lock.cpp src/ph_fast_travel.cpp src/ph_fast_travel_hooks.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp src/ph_adventure.cpp src/ph_adventure_art.cpp src/ph_adventure_draw.cpp src/ph_minigames.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp)
+               ${PH_HD_FONT_SRC} ${PH_BUTTON_ICONS_SRC} ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/screen_filter.cpp ${NTR_ENGINE_SRC}/upscaler.cpp ${NTR_ENGINE_SRC}/rom_sprites.cpp ${NTR_ENGINE_SRC}/ui_text.cpp ${NTR_ENGINE_SRC}/menu.cpp ${NTR_ENGINE_SRC}/menu_draw.cpp ${NTR_ENGINE_SRC}/menu_model.cpp ${NTR_ENGINE_SRC}/rom_art.cpp ${NTR_ENGINE_SRC}/link_costume.cpp src/achievements.cpp
+               ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp ${NTR_ENGINE_SRC}/bug_report.cpp ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/target_hud.cpp ${NTR_ENGINE_SRC}/item_targets.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp src/ph_actions.cpp src/ph_aim.cpp src/ph_targets.cpp src/ph_boat.cpp src/ph_sailing.cpp src/ph_sea_calls.cpp src/ph_sea_chart.cpp src/ph_pad_hooks.cpp src/ph_chu_drive.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp ${NTR_ENGINE_SRC}/boss_rush_host.cpp ${NTR_ENGINE_SRC}/boss_rush_ui.cpp src/ph_boss_rush.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp src/ph_freecam.cpp src/ph_mapobj.cpp src/ph_prompt.cpp src/ph_lock.cpp src/ph_fast_travel.cpp src/ph_fast_travel_hooks.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp src/ph_adventure.cpp src/ph_adventure_art.cpp src/ph_adventure_draw.cpp src/ph_minigames.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp)
+if(NTR_METAL)
+  target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/mtl_present.mm ${NTR_ENGINE_SRC}/mtl_present_ui.mm)
+  target_compile_definitions(PhantomHourglass PRIVATE NTR_METAL=1 NTR_UPSCALER_NO_GL=1)
+  set_source_files_properties(${NTR_ENGINE_SRC}/mtl_present.mm ${NTR_ENGINE_SRC}/mtl_present_ui.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(PhantomHourglass PRIVATE "-framework Metal" "-framework QuartzCore")
+else()
+  target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/gl_present.cpp)
+endif()
+if(APPLE)
+  target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/mac_platform.mm ${NTR_ENGINE_SRC}/http_get_mac.mm)
+  set_source_files_properties(${NTR_ENGINE_SRC}/mac_platform.mm ${NTR_ENGINE_SRC}/http_get_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(PhantomHourglass PRIVATE "-framework Cocoa" "-framework Foundation" "-framework UniformTypeIdentifiers")
+else()
+  target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/http_get.cpp)
+endif()
 target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"" "NTR_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")
 target_include_directories(PhantomHourglass PRIVATE src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/remaster/boss_rush ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
 set_target_properties(PhantomHourglass PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
@@ -187,7 +202,7 @@ target_link_libraries(PhantomHourglass PRIVATE ntr_runtime ntr_common SDL3::SDL3
 # TinyCC, LGPL), into the data folder. Its headers and the recompiler configs (both releases) are packed into the
 # program. ----
 option(NTR_RUNTIME_ONLY "Build lean runtime exe without embedded launcher/TinyCC/clang" OFF)
-if((WIN32 OR (UNIX AND NOT APPLE)) AND NOT NTR_RUNTIME_ONLY)  # (Windows and desktop Linux; Android returned above)
+if((WIN32 OR UNIX) AND NOT NTR_RUNTIME_ONLY)  # (Windows, Linux and macOS; Android returned above)
   set(TCC_DIR ${NTR_ENGINE_DIR}/third_party/tinycc)
   include(${NTR_ENGINE_DIR}/tools/tinycc_id.cmake)  # (NTR_TCC_ID: the object cache's name for TinyCC)
   ntr_tinycc_id(NTR_TCC_ID ${TCC_DIR})
@@ -199,6 +214,8 @@ if((WIN32 OR (UNIX AND NOT APPLE)) AND NOT NTR_RUNTIME_ONLY)  # (Windows and des
     target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/win_pick.cpp)
     target_link_libraries(PhantomHourglass PRIVATE comdlg32)
     target_include_directories(PhantomHourglass PRIVATE ${TCC_DIR}/config/windows)
+  elseif(APPLE)
+    target_include_directories(PhantomHourglass PRIVATE ${TCC_DIR}/config/macos)
   else()
     target_include_directories(PhantomHourglass PRIVATE ${TCC_DIR}/config/linux)
   endif()

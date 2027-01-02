@@ -13,6 +13,7 @@
 #include <ctime>
 #include <fstream>
 #include <map>
+#include "renderer_choice.hpp"
 #include <random>
 #include <set>
 #include <sstream>
@@ -338,12 +339,12 @@ void choices() {
     CHECK(choose_row(kRowResolution, 3, s) == MenuResult::Changed && s.scale == 6);
     CHECK(choose_row(kRowWide, 2, s) == MenuResult::Changed && s.wide && s.wide_mode == 1);  // (16:9)
     CHECK(choose_row(kRowWide, 0, s) == MenuResult::Changed && !s.wide);
-    // Software and OpenGL only: Compute is for developers (--renderer compute), and a run on it shows OpenGL.
+    // Software and GPU only: Compute is for developers (--renderer compute), and a run on it shows the GPU renderer.
     CHECK(choose_row(kRowRenderer, 2, s) == MenuResult::None && s.gpu && !s.compute);
     s.compute = true;
     {
         const MenuRow* r = find(s, kRowRenderer);
-        CHECK(r && r->choices.size() == 2 && r->choices[1] == "OpenGL" && r->chosen == 1);
+        CHECK(r && r->choices.size() == 2 && r->choices[1] == ntr::renderer_choice::kGpuName && r->chosen == 1);
     }
     CHECK(choose_row(kRowTextures, 1, s) == MenuResult::None);  // (a Compute run: no texture filtering)
     CHECK(choose_row(kRowRenderer, 1, s) == MenuResult::Changed && s.gpu && !s.compute);

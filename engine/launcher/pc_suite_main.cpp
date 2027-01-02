@@ -56,6 +56,9 @@
 #endif
 #include "vehicle_binds.hpp"
 #include "pc_updater.hpp"
+#ifdef __APPLE__
+#include "mac_platform.hpp"
+#endif
 #include "save_pack.hpp"
 #include "renderer_choice.hpp"
 #include "suite_paths.hpp"
@@ -114,20 +117,22 @@ std::string u8(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
+using ntr::suite_paths::utf8_path;
+
 fs::path suite_default_data_root() {
 #ifdef _WIN32
     if (const char* appdata = std::getenv("APPDATA"); appdata && *appdata)
-        return fs::u8path(appdata) / "PhantomTracks";
+        return utf8_path(appdata) / "PhantomTracks";
     return fs::current_path() / "PhantomTracksData";
 #elif defined(__APPLE__)
     if (const char* home = std::getenv("HOME"); home && *home)
-        return fs::u8path(home) / "Library" / "Application Support" / "PhantomTracks";
+        return utf8_path(home) / "Library" / "Application Support" / "PhantomTracks";
     return fs::current_path() / "PhantomTracksData";
 #else
     if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg)
-        return fs::u8path(xdg) / "PhantomTracks";
+        return utf8_path(xdg) / "PhantomTracks";
     if (const char* home = std::getenv("HOME"); home && *home)
-        return fs::u8path(home) / ".local" / "share" / "PhantomTracks";
+        return utf8_path(home) / ".local" / "share" / "PhantomTracks";
     return fs::current_path() / "PhantomTracksData";
 #endif
 }
@@ -135,15 +140,15 @@ fs::path suite_default_data_root() {
 fs::path legacy_pc_data_dir(const ntr::GameDescriptor& g) {
 #ifdef _WIN32
     if (const char* appdata = std::getenv("APPDATA"); appdata && *appdata)
-        return fs::u8path(appdata) / g.legacy_pc_vendor / g.legacy_pc_folder;
+        return utf8_path(appdata) / g.legacy_pc_vendor / g.legacy_pc_folder;
 #elif defined(__APPLE__)
     if (const char* home = std::getenv("HOME"); home && *home)
-        return fs::u8path(home) / "Library" / "Application Support" / g.legacy_pc_vendor / g.legacy_pc_folder;
+        return utf8_path(home) / "Library" / "Application Support" / g.legacy_pc_vendor / g.legacy_pc_folder;
 #else
     if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg)
-        return fs::u8path(xdg) / g.legacy_pc_vendor / g.legacy_pc_folder;
+        return utf8_path(xdg) / g.legacy_pc_vendor / g.legacy_pc_folder;
     if (const char* home = std::getenv("HOME"); home && *home)
-        return fs::u8path(home) / ".local" / "share" / g.legacy_pc_vendor / g.legacy_pc_folder;
+        return utf8_path(home) / ".local" / "share" / g.legacy_pc_vendor / g.legacy_pc_folder;
 #endif
     return {};
 }
@@ -169,7 +174,10 @@ std::string exe_filename(const char* stem) {
 fs::path current_exe_dir() {
 #ifdef _WIN32
     const std::string p = ntr::win_exe_path();
-    if (!p.empty()) return fs::u8path(p).parent_path();
+    if (!p.empty()) return utf8_path(p).parent_path();
+#elif defined(__APPLE__)
+    const std::string p = ntr::mac_exe_path();
+    if (!p.empty()) return utf8_path(p).parent_path();
 #elif defined(__linux__)
     std::error_code ec;
     const fs::path p = fs::read_symlink("/proc/self/exe", ec);
@@ -182,9 +190,12 @@ fs::path current_exe_dir() {
 fs::path current_exe_path() {
 #ifdef _WIN32
     const std::string p = ntr::win_exe_path();
-    if (!p.empty()) return fs::u8path(p);
+    if (!p.empty()) return utf8_path(p);
+#elif defined(__APPLE__)
+    const std::string p = ntr::mac_exe_path();
+    if (!p.empty()) return utf8_path(p);
 #elif defined(__linux__)
-    if (const char* appimage = std::getenv("APPIMAGE"); appimage && *appimage) return fs::u8path(appimage);
+    if (const char* appimage = std::getenv("APPIMAGE"); appimage && *appimage) return utf8_path(appimage);
     std::error_code ec;
     const fs::path p = fs::read_symlink("/proc/self/exe", ec);
     if (!ec) return p;
@@ -197,7 +208,10 @@ std::string current_exe_sha1() {
     fs::path exe;
 #ifdef _WIN32
     const std::string p = ntr::win_exe_path();
-    if (!p.empty()) exe = fs::u8path(p);
+    if (!p.empty()) exe = utf8_path(p);
+#elif defined(__APPLE__)
+    const std::string p = ntr::mac_exe_path();
+    if (!p.empty()) exe = utf8_path(p);
 #elif defined(__linux__)
     exe = fs::read_symlink("/proc/self/exe", ec);
 #endif
@@ -259,6 +273,8 @@ std::string format_mtime(const fs::path& p) {
 std::string pick_rom_dialog(std::string& error) {
 #ifdef _WIN32
     return ntr::win_pick_rom(error);
+#elif defined(__APPLE__)
+    return ntr::mac_pick_rom(error);
 #else
     FILE* pipe = popen("zenity --file-selection --title=\"Select Nintendo DS ROM\" --file-filter=\"NDS ROMs (*.nds) | *.nds\" 2>/dev/null", "r");
     if (!pipe) {
@@ -278,6 +294,8 @@ std::string pick_rom_dialog(std::string& error) {
 std::string pick_save_pack_dialog(std::string& error) {
 #ifdef _WIN32
     return ntr::win_pick_zip(error);
+#elif defined(__APPLE__)
+    return ntr::mac_pick_zip(error);
 #else
     FILE* pipe = popen("zenity --file-selection --title=\"Select a save pack (.zip)\" --file-filter=\"Save pack (*.zip) | *.zip\" 2>/dev/null", "r");
     if (!pipe) {
@@ -297,6 +315,8 @@ std::string pick_save_pack_dialog(std::string& error) {
 std::string pick_picture_dialog(std::string& error) {
 #ifdef _WIN32
     return ntr::win_pick_picture(error);
+#elif defined(__APPLE__)
+    return ntr::mac_pick_picture(error);
 #else
     FILE* pipe = popen("zenity --file-selection --title=\"Choose a picture for the launcher background\" --file-filter=\"Pictures (*.png, *.jpg) | *.png *.jpg *.jpeg *.PNG *.JPG *.JPEG\" 2>/dev/null", "r");
     char buf[4096] = {};
@@ -315,8 +335,7 @@ void open_folder_in_os(const fs::path& dir) {
 #ifdef _WIN32
     ShellExecuteW(nullptr, L"open", dir.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #elif defined(__APPLE__)
-    std::string cmd = "open \"" + u8(dir) + "\" &";
-    std::system(cmd.c_str());
+    ntr::mac_open_folder(u8(dir));
 #else
     std::string cmd = "xdg-open \"" + u8(dir) + "\" >/dev/null 2>&1 &";
     std::system(cmd.c_str());
@@ -615,12 +634,16 @@ std::string copy_data_with_progress(ntr::launcher::Window& win, const ntr::launc
 bool relaunch_self() {
     const fs::path exe = current_exe_path();
     if (exe.empty()) return false;
+#ifdef __APPLE__
+    return ntr::mac_relaunch_self(u8(exe));
+#else
     const std::string exe_s = u8(exe);
     const char* argv[] = {exe_s.c_str(), nullptr};
     SDL_Process* p = SDL_CreateProcess(argv, false);
     if (!p) return false;
     SDL_DestroyProcess(p);  // (does not end it: the new launcher runs on its own)
     return true;
+#endif
 }
 
 // Where the game programs packed into this exe are written: <data>/runtime/<this launcher's sha1> (set in main).
@@ -902,20 +925,26 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
 
         // Graphics
-        {"Renderer", {"Software", "OpenGL"}, ren_idx, {true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
+        {"Renderer", {"Software", ntr::renderer_choice::kGpuName}, ren_idx, {true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
         {"Resolution", {"2x", "4x", "6x", "8x"}, scale_idx, {gpu, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "Internal 3D resolution", "scale"},
-        // (texture filtering: the OpenGL renderer only; with Compute or Software no xBR / HQ choices are shown)
+        // (texture filtering: the GPU renderer only; with Compute or Software no xBR / HQ choices are shown)
         {"Texture filter",
          ren_idx == 1 ? std::vector<std::string>{"Off", "Smooth", "xBR 2x", "xBR 3x", "xBR 4x", "HQ2x", "HQ3x", "HQ4x"}
                       : std::vector<std::string>{"Off", "Smooth"},
          ren_idx == 1 ? tex_idx : 0, ren_idx == 1 ? std::vector<bool>(8, true) : std::vector<bool>{true, false},
-         Kind::Stepper, int(Category::Graphics), ren_idx == 1 ? "OpenGL renderer" : "OpenGL renderer only", "tex_filter"},
+         Kind::Stepper, int(Category::Graphics),
+         ren_idx == 1 ? (ntr::renderer_choice::kIsMetal ? "Metal renderer" : "OpenGL renderer")
+                      : (ntr::renderer_choice::kIsMetal ? "Metal renderer only" : "OpenGL renderer only"),
+         "tex_filter"},
         {"Link's clothes",
          clothes_purple ? std::vector<std::string>{"Original", "Red", "Blue", "Purple"}
                         : std::vector<std::string>{"Original", "Red", "Blue"},
          gpu ? clothes_idx : 0,
          clothes_purple ? std::vector<bool>{true, gpu, gpu, gpu} : std::vector<bool>{true, gpu, gpu},
-         Kind::Stepper, int(Category::Graphics), gpu ? "Multiplayer costume colour" : "OpenGL or Compute renderer only", "link_clothes"},
+         Kind::Stepper, int(Category::Graphics),
+         gpu ? "Multiplayer costume colour"
+             : (ntr::renderer_choice::kIsMetal ? "Metal renderer only" : "OpenGL or Compute renderer only"),
+         "link_clothes"},
         {"Picture scaling", {"Sharp pixels", "Smooth"}, is_on(get("smooth", "0")) ? 1 : 0, {}, Kind::Stepper, int(Category::Graphics), "", "smooth"},
         {"Screen filter",
          {"None", "Sharp pixels", "Smooth edges", "CRT", "Scanlines", "LCD Grid", "Handheld Color",
@@ -1029,7 +1058,11 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         opts.push_back({"Spirit Flute Auto Duet", {"Off", "On"}, is_on(get("auto_duet", "0")) ? 1 : 0, {}, Kind::Toggle,
                         int(Category::Accessibility), "Plays your part of the Lokomo duets", "auto_duet"});
     }
-    opts.push_back({"HD text and menus", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Dialogue in the RocknRoll One font; with OpenGL, also hearts, icons and menus", "hd_text"});
+    opts.push_back({"HD text and menus", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility),
+                    ntr::renderer_choice::kIsMetal
+                        ? "Dialogue in the RocknRoll One font; with Metal, also hearts, icons and menus"
+                        : "Dialogue in the RocknRoll One font; with OpenGL, also hearts, icons and menus",
+                    "hd_text"});
     opts.back().badge = "BETA";
     opts.push_back({"Subtitles", {"Off", "On"}, is_on(get("subtitles", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Mirror top-screen dialogue on touch screen", "subtitles"});
     opts.push_back({"Ship and train hints", {"Off", "On"}, is_on(get("vehicle_hints", "1")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Your buttons beside the ship's and the train's controls", "vehicle_hints"});
@@ -1284,7 +1317,7 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
     std::vector<std::string> music = {"Off", "Title theme"};
     for (size_t i = 1; i < tracks.size(); i++)
         music.push_back("Track " + std::to_string(i + 1) + " of " + std::to_string(tracks.size()));
-    for (auto& f : files) music.push_back(fs::u8path(f).stem().string());
+    for (auto& f : files) music.push_back(utf8_path(f).stem().string());
     std::vector<std::string> volumes;
     for (int i = 0; i <= 10; i++) volumes.push_back(std::to_string(i * 10) + "%");
     const std::string picture = cfg_get(shared, ux::continue_picture_key(game),
@@ -1627,7 +1660,7 @@ int main(int argc, char* argv[]) {
     // --data-dir, else data/ beside the program with portable.txt (a USB stick, another drive), else per user
     const fs::path program_dir = ntr::suite_paths::program_folder(current_exe_dir(), std::getenv("APPIMAGE"));
     // (made absolute: the game is handed these paths, and a shortcut may start the launcher from anywhere)
-    const fs::path cli_data_dir = opt.data_dir.empty() ? fs::path{} : fs::absolute(fs::u8path(opt.data_dir));
+    const fs::path cli_data_dir = opt.data_dir.empty() ? fs::path{} : fs::absolute(utf8_path(opt.data_dir));
     const fs::path per_user_root = suite_default_data_root();
     ntr::suite_paths::DataRoot root = ntr::suite_paths::resolve(cli_data_dir, program_dir, per_user_root);
     std::string portable_error;
@@ -1661,7 +1694,7 @@ int main(int argc, char* argv[]) {
     if (opt.mode == cli::Mode::Install) {
         fs::path kept;
         std::string err;
-        const ntr::GameDescriptor* g = keep_rom_copy(fs::u8path(opt.rom), data_root, kept, err);
+        const ntr::GameDescriptor* g = keep_rom_copy(utf8_path(opt.rom), data_root, kept, err);
         if (!g) {
             std::fprintf(stderr, "%s\n", err.c_str());
             return cli::kCannotStart;
@@ -1683,6 +1716,8 @@ int main(int argc, char* argv[]) {
     }
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) return 1;
+    // Destroy Music and Window before SDL_Quit() runs (otherwise Cmd+Q crashes inside SDL_DestroyAudioStream).
+    struct SdlGuard { ~SdlGuard() { SDL_Quit(); } } sdl_guard;
 
     // Straight into a game (--game <id> --continue or --start), with the player's settings as Play / Continue passes
     // them. A game that is installed but not built for this version is built first, on the usual progress screen. With
@@ -1702,10 +1737,7 @@ int main(int argc, char* argv[]) {
                 bv.version = NTR_BUILD_LABEL;
                 bv.selected_game = selected;
                 ready = bw.ok() && build_game_with_progress(bw, bv, g, gdir, rom, mod, exe_id);
-                if (!ready) {
-                    SDL_Quit();
-                    return cli::kCannotStart;
-                }
+                if (!ready) return cli::kCannotStart;
             }
             const auto merged = ntr::suite_cfg::merged_for_game(data_root / "shared.ini", gdir / "settings.ini");
             std::vector<std::string> args = {u8(rom), "--no-launcher", "--data-dir", u8(gdir), "--module", u8(mod)};
@@ -1714,17 +1746,13 @@ int main(int argc, char* argv[]) {
             const auto sh = ntr::suite_cfg::load_ini(data_root / "shared.ini");
             const auto lo = sh.find(ntr::launch_options::key(g.id));
             const int rc = spawn_game(exe, args, lo != sh.end() ? lo->second : std::string());
-            SDL_Quit();
             return rc < 0 ? cli::kCannotStart : rc;
         }
     }
 
     ntr::launcher::Window win("Phantom Tracks", suite::kHdFontData, suite::kHdFontSize);
-    if (!win.ok()) {
-        SDL_Quit();
-        return 1;
-    }
-    if (!cli_shots.empty()) { const int rc = run_screenshots(win, fs::u8path(cli_shots)); SDL_Quit(); return rc; }
+    if (!win.ok()) return 1;
+    if (!cli_shots.empty()) return run_screenshots(win, utf8_path(cli_shots));
 
     if (!portable_error.empty())
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Portable copy", portable_error.c_str(), nullptr);
@@ -2050,7 +2078,7 @@ int main(int argc, char* argv[]) {
                        (playing ? "|on" : "|off");
             want.rom = active_rom;
             want.cache = data_root / "music" / (std::string(active_desc.id) + ".wav");
-            if (!choice.file.empty()) want.file = data_root / "music" / fs::u8path(choice.file);
+            if (!choice.file.empty()) want.file = data_root / "music" / utf8_path(choice.file);
             else if (choice.track >= 0 && choice.track < int(tracks.size())) want.track = tracks[size_t(choice.track)];
             want.enabled = playing && choice.track >= 0;
             music.ensure(want);  // at t=0, before the splash draws; same key never restarts
@@ -2204,7 +2232,7 @@ int main(int argc, char* argv[]) {
                 std::string err;
                 const std::string zip = pick_save_pack_dialog(err);
                 if (!zip.empty()) {
-                    const ntr::dev::ImportResult r = ntr::dev::import_save_pack_zip(fs::u8path(zip), data_root / "games");
+                    const ntr::dev::ImportResult r = ntr::dev::import_save_pack_zip(utf8_path(zip), data_root / "games");
                     if (!r.error.empty()) err = "Dev saves: " + r.error;
                     else toast_msg = "Dev saves: " + std::to_string(r.ph) + " PH and " + std::to_string(r.st) + " ST story saves imported";
                     std::fprintf(stderr, "dev saves: %s -> PH %d, ST %d %s\n", zip.c_str(), r.ph, r.st, r.error.c_str());
@@ -2231,7 +2259,7 @@ int main(int argc, char* argv[]) {
                 if (chosen == 0) {
                     if (!ntr::launcher_background::remove(dir)) err = "Could not remove the background.";
                 } else if (const std::string picked = pick_picture_dialog(err); !picked.empty()) {
-                    err = ntr::launcher_background::import_picture(fs::u8path(picked), dir);
+                    err = ntr::launcher_background::import_picture(utf8_path(picked), dir);
                 }
                 if (!err.empty()) toast_msg = err;
             } else if (key.rfind("ov_", 0) == 0) {  // this game's own settings.ini, whatever Settings' scope
@@ -2519,7 +2547,7 @@ int main(int argc, char* argv[]) {
             fs::path dst_rom;
             std::string copy_err;
             const ntr::GameDescriptor* matched_game =
-                keep_rom_copy(fs::u8path(picked), data_root, dst_rom, copy_err,
+                keep_rom_copy(utf8_path(picked), data_root, dst_rom, copy_err,
                               act == ntr::launcher::Action::ChangeRom ? active_desc.id : nullptr);
             if (!matched_game) {
                 const char* title = copy_err.rfind("That file", 0) == 0     ? "Unsupported ROM"
@@ -2667,6 +2695,5 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    SDL_Quit();
     return 0;
 }

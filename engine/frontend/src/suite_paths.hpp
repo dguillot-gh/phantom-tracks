@@ -8,11 +8,20 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ntr::suite_paths {
 
 namespace fs = std::filesystem;
+
+inline fs::path utf8_path(std::string_view s) {
+#if defined(__cpp_char8_t)
+    return fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(s.data()), s.size()));
+#else
+    return fs::u8path(s);
+#endif
+}
 
 inline std::string utf8(const fs::path& p) {
     const auto s = p.u8string();
@@ -27,9 +36,14 @@ inline constexpr const char* kDataFolder = "data";
 inline constexpr const char* kCopyInProgress = ".portable-copy-in-progress";
 
 // The folder the player sees the program in. An AppImage runs from a read-only mount (/tmp/.mount_*), so its own
-// folder is the one $APPIMAGE (the .AppImage file) is in, not /proc/self/exe's.
+// folder is the one $APPIMAGE (the .AppImage file) is in, not /proc/self/exe's. A macOS .app bundle keeps its binary
+// under <Name>.app/Contents/MacOS/, so portable.txt and data/ live beside the .app bundle.
 inline fs::path program_folder(const fs::path& exe_dir, const char* appimage_env) {
-    if (appimage_env && *appimage_env) return fs::u8path(appimage_env).parent_path();
+    if (appimage_env && *appimage_env) return utf8_path(appimage_env).parent_path();
+    if (exe_dir.filename() == "MacOS" && exe_dir.parent_path().filename() == "Contents") {
+        const fs::path bundle = exe_dir.parent_path().parent_path();
+        if (bundle.extension() == ".app") return bundle.parent_path();
+    }
     return exe_dir;
 }
 

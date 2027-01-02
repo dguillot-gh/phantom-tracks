@@ -8,7 +8,7 @@
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/P3nqgTarW)
 [![Roadmap](https://img.shields.io/badge/roadmap-project%20board-2ea44f?logo=github)](https://github.com/users/dguillot-gh/projects/3)
 
-A native port of **The Legend of Zelda: Phantom Hourglass** (Nintendo DS) to Windows, Linux and Android. The game's
+A native port of **The Legend of Zelda: Phantom Hourglass** (Nintendo DS) to Windows, macOS (native Metal), Linux and Android. The game's
 ARM9 code is statically recompiled to C and compiled ahead of time instead of emulated; the rest of the DS comes from
 [melonDS](https://github.com/melonDS-emu/melonDS).
 
@@ -35,7 +35,7 @@ For anyone who wants to join.
 
 ## Features
 
-- Software, OpenGL and Compute renderers, up to 8x on PC and 4x on Android
+- Software, OpenGL/Metal and Compute renderers, up to 8x on PC and 4x on Android
 - Widescreen (16:9 and 21:9) with Compute
 - HD dialogue text (vector font at screen resolution)
 - 67 offline achievements with a Trophies viewer (matching RetroAchievements set #14323)
