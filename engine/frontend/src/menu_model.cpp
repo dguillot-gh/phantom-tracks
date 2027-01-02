@@ -670,10 +670,10 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         std::vector<bool> en = {true, on, on};
         if (st) choices.push_back(tr("Purple", "Morado")), en.push_back(on);
         std::string help = st
-            ? tr("Swap Link's clothes for a multiplayer colour without changing your save. The engineer's uniform and the train driver keep their colours.",
-                 "Cambia la ropa de Link por un color del multijugador sin modificar tu partida. El uniforme de maquinista y el conductor del tren conservan sus colores.")
-            : tr("Swap Link's clothes for a multiplayer colour without changing your save.",
-                 "Cambia la ropa de Link por un color del multijugador sin modificar tu partida.");
+            ? tr("Swap Link's clothes for a multiplayer colour without changing your save: on foot, on the train, on the maps and in the Collection. The engineer's uniform keeps its colours.",
+                 "Cambia la ropa de Link por un color del multijugador sin modificar tu partida: a pie, en el tren, en los mapas y en la Colección. El uniforme de maquinista conserva sus colores.")
+            : tr("Swap Link's clothes for a multiplayer colour without changing your save: on foot, on the ship and on the maps.",
+                 "Cambia la ropa de Link por un color del multijugador sin modificar tu partida: a pie, en el barco y en los mapas.");
         r = choice(kRowLinkClothes, "graphics.link_clothes", tr("Link's clothes", "Ropa de Link"),
                    std::move(choices), on ? saved : 0, std::move(help), std::move(en));
         if (!s.link_clothes_ok)

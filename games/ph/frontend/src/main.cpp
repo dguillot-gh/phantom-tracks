@@ -7085,6 +7085,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "ph: Link's clothes unavailable (%s)\n", lc_err.c_str());
         ntr::pad::link_clothes_ok.store(shared.link_clothes_ok);
         ntr::set_link_costume_swap(shared.link_clothes_ok ? &ntr::link_costume_swap_callback : nullptr);
+        ntr::set_link_sprites(shared.link_clothes_ok ? ntr::link_costume_sprites() : nullptr);
     }
     shared.adventure_art.build(rom);  // (the same files in both releases)
 #ifndef __ANDROID__

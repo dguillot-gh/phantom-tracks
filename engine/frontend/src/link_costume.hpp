@@ -2,6 +2,8 @@
 // Reads the game's own NSBTX costume textures from the player's ROM once at startup, decodes them into melonDS's
 // RGB6A5 format, and swaps DecodingBuffer in GPU3D_Texcache::GetTexture when normal Link's 64x64 format-5 `main`
 // texture is decoded (before the 3D texture filter, so xBR/HQx also upscale costumes).
+// The games have such a costume for that one texture only. Link in the train's cab (ST, a small model of his own) and
+// his head on the maps and the clothes' pictures get the same colours by LinkColours: what the costume made of each green of `main`.
 #pragma once
 
 #include <array>
@@ -11,6 +13,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "ntr/link_sprites.hpp"
 
 namespace ntr {
 
@@ -53,6 +57,25 @@ bool decode_tex5_rgb6a5(std::span<const uint8_t> texels, std::span<const uint8_t
 // 64-bit FNV-1a hash over RGB6A5 pixels.
 uint64_t hash_rgb6a5(const uint32_t* pixels, size_t count);
 
+// The greens of Link's clothes in another colour, from the same texture in green and in that colour.
+class LinkColours {
+public:
+    // Two RGB6A5 textures of `count` pixels. False if the first has no greens.
+    bool learn(const uint32_t* green, const uint32_t* other, size_t count);
+    bool ready() const { return ready_; }
+    // r, g, b: 0 to 1. `from`: how much greener than red (g / r) a colour must be to change, `full`: to change wholly
+    // (Link's hair is yellow, some of it slightly green; the edges of a drawing are in between).
+    // `calm`: no lighter than the clothes mostly are (the heads' small caps are of a brighter green than the texture,
+    // and would come out in the pale colour of its collar).
+    void apply(float& r, float& g, float& b, float from, float full, bool calm = false) const;
+
+private:
+    static constexpr int kSteps = 64;  // (of brightness)
+    std::array<std::array<float, 3>, kSteps> step_{};
+    int usual_ = 0;  // (the step most of the clothes are in)
+    bool ready_ = false;
+};
+
 class LinkCostumeBank {
 public:
     static constexpr uint32_t kWidth = 64;
@@ -79,16 +102,34 @@ public:
     // When choice == 0 (Original), returns false immediately without hashing or comparing.
     bool maybe_swap(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice) const;
 
+    // A texture of Link's green clothes that has no costume of its own (RGB6A5): it gets the costumes' colours. After
+    // load_decoded(); load_from_rom() does it itself (ST: Link in the train's cab, the clothes as he is given them).
+    bool add_texture(std::span<const uint32_t> green, uint32_t width, uint32_t height);
+
+    // ntr::LinkSprites (ntr/link_sprites.hpp).
+    bool recolour_sprite(uint32_t* pixels, int w, int h, int choice) const;
+    uint32_t recolour_texel(uint32_t rgba, int choice) const;
+
 private:
     std::vector<uint32_t> normal_;
     uint64_t normal_hash_ = 0;
     std::array<std::vector<uint32_t>, 3> costumes_;  // 0: Red, 1: Blue, 2: Purple
+    std::array<LinkColours, 3> colours_;
+    struct Texture {
+        uint32_t width = 0, height = 0;
+        std::array<std::vector<uint32_t>, 4> look;  // as LinkClothes
+    };
+    std::vector<Texture> more_;
     bool ready_ = false;
     bool allow_purple_ = false;
 };
 
+// Whether a 2D sprite (HdArtPiece::id) is a picture of Link in his green clothes, or of the clothes, in either game.
+bool is_link_sprite(uint32_t id);
+
 // Process-wide bank populated once at startup and used by link_costume_swap_callback.
 LinkCostumeBank& global_link_costumes();
 void link_costume_swap_callback(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice);
+const LinkSprites* link_costume_sprites();
 
 }  // namespace ntr

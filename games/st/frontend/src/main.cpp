@@ -6634,6 +6634,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "st: Link's clothes unavailable (%s)\n", lc_err.c_str());
         ntr::pad::link_clothes_ok.store(shared.link_clothes_ok);
         ntr::set_link_costume_swap(shared.link_clothes_ok ? &ntr::link_costume_swap_callback : nullptr);
+        ntr::set_link_sprites(shared.link_clothes_ok ? ntr::link_costume_sprites() : nullptr);
     }
     if (!is_europe) shared.adventure_art.build(rom);  // (the USA release's file names)
 #ifndef __ANDROID__

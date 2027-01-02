@@ -211,7 +211,7 @@ final class MenuRows {
                         + "redraw the pixel art 2 to 4 times larger, and are more work.");
         add("graphics.link_clothes", GRAPHICS, "", "Link's clothes", CHOICE,
                 "Wear Link's multiplayer costume colour during normal play (GPU renderers). Changes at once without "
-                        + "a restart. Flat 2D menus stay green.");
+                        + "a restart, also on the maps.");
         add("graphics.fixes", GRAPHICS, "3D", "3D fixes", CHOICE,
                 "Seams: fewer gaps between the 3D's polygons (GPU renderers). Warp: steadier textures on surfaces the "
                         + "camera looks along.");
