@@ -2036,6 +2036,10 @@ public:
             ph::freecam::state().frame(enabled, on, cam != 0, float((right_rests ? 0 : s_.right_x.load())) / 1000.0f,
                                        float((right_rests ? 0 : s_.right_y.load())) / 1000.0f, cam ? rt_->peek32(cam + 0x160) : 0, message || cutscene,
                                        ph::freecam::limits_for(course));
+            // (3D between the game's pictures: a quick turn by the player is no camera cut)
+            const ntr::freecam::FreeCam& turned = ph::freecam::state();
+            if (turned.yaw() != cam_yaw_was_ || turned.height() != cam_height_was_) rt_->camera_by_hand();
+            cam_yaw_was_ = turned.yaw(), cam_height_was_ = turned.height();
         }
         // Lock-on (ph_lock.hpp): a controller's LT, pulled with no item out (then it is the item's quick action), on foot
         // with Button actions. It stays while he takes an item out, and aims it. Link's only: not while Gongoron is played.
@@ -5539,6 +5543,7 @@ private:
     ntr::TouchPoint rub_touch_;
     bool rub_prompt_ = false;
     bool script_cam_ = false;  // a script's camera step turned the free camera on (a test starts from the defaults)
+    float cam_yaw_was_ = 0, cam_height_was_ = 0;  // the free camera in the frame before
     ntr::WheelCycle script_wheel_;
     int script_wheel_mode_ = -1;
     uint32_t rub_keys_ = 0;         // A and B as held last frame

@@ -2065,6 +2065,10 @@ public:
             st::freecam::state().frame(enabled, on, free_cam_steer, vraw_.rx, vraw_.ry, 0, dialogue || cutscene,
                                        st::freecam::limits_for(st::warp::course_name(st::warp::current_course()),
                                                                st::warp::current_map()));
+            // (3D between the game's pictures: a quick turn by the player is no camera cut)
+            const ntr::freecam::FreeCam& turned = st::freecam::state();
+            if (turned.yaw() != cam_yaw_was_ || turned.height() != cam_height_was_) rt_->camera_by_hand();
+            cam_yaw_was_ = turned.yaw(), cam_height_was_ = turned.height();
         }
         bool menu_bar = false;       // (a bar is open that the selector may play)
         {
@@ -5177,6 +5181,7 @@ private:
     st::showcase::Tab showcase_last_tab_ = st::showcase::Tab::Items;  // (the first time; then the one used last, as in Phantom Hourglass)
     st::rail::Picker rail_picker_;           // the Rail Map with buttons (st_rail_route.hpp)
     bool script_cam_ = false;  // a script's camera step turned the free camera on (a test starts from the defaults)
+    float cam_yaw_was_ = 0, cam_height_was_ = 0;  // the free camera in the frame before
     ntr::WheelCycle script_wheel_;
     int script_wheel_mode_ = -1;
     bool rail_pointer_ = false;              // ... the pointer up there with no controller

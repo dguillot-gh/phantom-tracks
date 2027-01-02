@@ -348,6 +348,9 @@ public:
     // nothing written, elsewhere.
     // From Host::on_frame.
     virtual bool poke32(uint32_t, uint32_t) { return false; }
+    // The player turns the camera in this frame (a free camera, which the game knows nothing of): its quick steps are no
+    // camera cuts. From Host::on_frame.
+    virtual void camera_by_hand() {}
     // Engine A (the 3D one) shows on the top screen now (POWCNT1 bit 15), as the game last set it. Phantom Hourglass
     // moves it there when the map comes down to the touch screen. From Host::on_frame.
     virtual bool engine_a_on_top() const { return false; }
