@@ -201,6 +201,11 @@ int main() {
         CHECK(std::fabs(tap - 0.5f) < 0.01f);
         CHECK(p::obj_verb(m.peek(), object(m, 11, fcc('G', 'E', 'L', 'G'), 0, 0, 1, 7), head, tap) == Verb::None);
         CHECK(p::obj_verb(m.peek(), object(m, 12, fcc('G', 'E', 'L', 'G'), 0, 0, 1, 8), head, tap) == Verb::None);
+        // a two-ringed door's ring: free (0), held (1), open (5)
+        CHECK(p::obj_verb(m.peek(), object(m, 13, fcc('D', 'R', 'T', 'W'), 0, 0, 1, 0), head, tap) == Verb::Grab);
+        CHECK(tap == 0.7f);
+        CHECK(p::obj_verb(m.peek(), object(m, 14, fcc('D', 'R', 'T', 'W'), 0, 0, 1, 1), head, tap) == Verb::None);
+        CHECK(p::obj_verb(m.peek(), object(m, 15, fcc('D', 'R', 'T', 'W'), 0, 0, 1, 5), head, tap) == Verb::None);
         const uint32_t door = object(m, 8, fcc('D', 'O', 'P', 'A'), 0, 0, 1);
         CHECK(p::obj_verb(m.peek(), door, head, tap) == Verb::Check);
         m.set(door + 0x50, 1);

@@ -223,6 +223,9 @@ Verb obj_verb(const Peek& peek, uint32_t o, float& head, float& tap_h) {
     // a rail map over its altar, at the top of the Tower's sections (d_main rooms 2, 6, 11 and 15): a chest to the game
     // (MapObjectUnkGELG, on MapObjectChestBase: 3 there to take, 8 taken), under an ID of its own. Its picture floats a unit up.
     if (id == fcc('G', 'E', 'L', 'G') && st == 3) return head = 2.2f, tap_h = 0.5f, Verb::Grab;
+    // a free ring of a two-ringed door. Without it A took whatever was in reach: on the Tower's first floor a helper nobody sees,
+    // between the two rings, which sent Link from the right one to the left.
+    if (id == fcc('D', 'R', 'T', 'W') && st == 0) return head = 1.5f, tap_h = 0.7f, Verb::Grab;
     return Verb::None;
 }
 
