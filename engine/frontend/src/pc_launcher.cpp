@@ -10,10 +10,10 @@
 #include <cstdio>
 #include <initializer_list>
 
+#include "launcher_plain.hpp"
 #include "stb_truetype.h"
 #ifdef NTR_SUITE_BUILD
 #include "boss_rush_launcher.hpp"
-#include "launcher_plain.hpp"
 #endif
 
 // The controller illustrations (cmake/ControllerArt.cmake): Kenney's Input Prompts, CC0.
@@ -1052,7 +1052,7 @@ SDL_Texture* Window::art_texture(const std::shared_ptr<const ArtPixels>& p) {
 const std::shared_ptr<const ArtPixels>& Window::plain(int kind) {
     auto& p = plain_[kind ? 1 : 0];
     if (!p) {
-        RomPicture s = launcher_plain::scene(kind ? "st" : "ph");
+        auto s = launcher_plain::scene(kind ? "st" : "ph");
         p = std::make_shared<const ArtPixels>(ArtPixels{s.w, s.h, std::move(s.argb)});
     }
     return p;
@@ -1060,7 +1060,7 @@ const std::shared_ptr<const ArtPixels>& Window::plain(int kind) {
 const std::shared_ptr<const ArtPixels>& Window::name_art(int kind) {
     auto& p = names_[kind ? 1 : 0];
     if (!p) {
-        RomPicture s = launcher_plain::name(kind ? "st" : "ph");
+        auto s = launcher_plain::name(kind ? "st" : "ph");
         p = std::make_shared<const ArtPixels>(ArtPixels{s.w, s.h, std::move(s.argb)});
     }
     return p;
