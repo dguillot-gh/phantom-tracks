@@ -498,7 +498,7 @@ Out Controller::frame(const Mem& m, const In& in, ntr::TouchSeq& seq) {
     gone_ = in.icons.view ? 0 : gone_ + 1;
     float wx = 0, wy = 0, wz = 0;
     const bool her = her_world(m, wx, wy, wz);
-    bool up = (in.icons.view || ((s.mode || pen_.on || pen_.back) && gone_ < kGone)) && her;
+    bool up = (in.icons.view || ((s.mode || pen_.on || pen_.back || view_ours_ || order_.wait > 0) && gone_ < kGone)) && her;
     float lx = 0, ly = 0, lz = 0;
     const bool link = link_world(m, lx, ly, lz);
     link_ok_ = link, link_wx_ = lx, link_wz_ = lz;
