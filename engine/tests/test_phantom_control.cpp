@@ -328,9 +328,9 @@ void herself() {  // no Phantom: a path with its pen followed, and neither sword
     r.g.take(), r.step();
     r.in.mouse = r.in.right_button = true, r.in.mx = 160, r.in.my = 96, r.step(), r.in.mx = 220, r.step(2);
     CHECK(r.g.take() == "down draw pen draw ");
-    Rig q;  // (a Phantom's pen is not asked about)
+    Rig q;  // (a Phantom's pen too)
     q.step(), q.in.swap = true, q.in.lx = 1, q.step(5);
-    CHECK(q.g.take() == "draw draw draw draw ");
+    CHECK(q.g.take() == "down draw pen draw pen draw pen draw ");
 }
 
 void wrecker() {

@@ -291,6 +291,7 @@ void PhantomAdapter::act_on(const Target& t) {
         line.push_back({x + (t.pos.x - x) * k, y, z + (t.pos.z - z) * k});
     }
     follow(false);
+    if (pen_ && far_pen(zelda::steer())) focus(true);
     order_ = {kPatience, std::move(line), t.id, t.kind == PhantomTargetKind::Eye};
 }
 

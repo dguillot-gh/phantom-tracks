@@ -87,7 +87,7 @@ private:
     Mem m_;
     Frame f_;
     ntr::TouchSeq* seq_ = nullptr;
-    bool pen_ = false;       // (a path is drawn as herself: ground_at is at its pen's height)
+    bool pen_ = false;       // (a path is drawn: ground_at is at its pen's height)
     float pen_y_ = 0;
     bool steered_ = false, rolling_ = false, shield_ = false;
     bool was_rolling_ = false;  // (the player's roll, not the game's own)
