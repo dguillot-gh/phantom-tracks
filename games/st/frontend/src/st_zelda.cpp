@@ -257,8 +257,9 @@ bool icon_sprite(const ntr::ObjRect& o) {
     return tile == 0x133 || (tile >= 0x170 && tile <= 0x17F) || (tile >= 0x1A3 && tile <= 0x1B6);  // the face, Call, the ring
 }
 
-bool swirl_sprite(const ntr::ObjRect& o) {
-    return (o.a2 & 0x3FF) == 0x199 && o.w() == 16 && o.h() == 16 && o.priority == 2 && o.mode == 0;
+bool floor_sprite(const ntr::ObjRect& o) {
+    const int tile = o.a2 & 0x3FF;
+    return o.priority == 2 && o.mode == 0 && ((tile >= 0x150 && tile <= 0x15F) || (tile >= 0x199 && tile <= 0x1A2));
 }
 
 Steer& steer() {
