@@ -16,6 +16,8 @@ namespace ntr {
 struct AimHintKeys {
     std::string pick, use, back, item;  // the aim stick or the direction keys; RT or A; B; the one button (DS R)
     std::string flick;                  // ... the stick that picks while RT is held (never the left one); empty: `pick`
+    std::string item_l;                 // ... the same as DS L
+    AimHintKeys with_left() const { AimHintKeys k = *this; return k.item = item_l, k; }  // (L is the one held)
     bool operator==(const AimHintKeys&) const = default;
 };
 
@@ -32,11 +34,12 @@ constexpr HintDevice hint_device(bool phone, bool pad_there, bool pad_last) {
 struct AimHintNames {
     std::string a, b, r, rt, stick, ways[4];
     bool rt_free = true, arrows = true;
+    std::string l;
 };
 inline AimHintKeys aim_hint_keys(HintDevice device, const AimHintNames& n) {
     AimHintKeys k;
     const bool pad = device == HintDevice::Pad;
-    k.use = pad && n.rt_free ? n.rt : n.a, k.back = n.b, k.item = n.r;
+    k.use = pad && n.rt_free ? n.rt : n.a, k.back = n.b, k.item = n.r, k.item_l = n.l;
     if (device != HintDevice::Keys) k.pick = pad && !n.stick.empty() ? n.stick : tr("Stick", "Palanca");
     else if (n.arrows) k.pick = tr("Arrows", "Flechas");
     else

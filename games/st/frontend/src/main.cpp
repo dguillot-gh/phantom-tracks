@@ -1530,14 +1530,15 @@ public:
         last_touch_mode_ = touch_mode, last_link_free_ = link_free;
         // (B or the map key went down: the log's line, below)
         const bool screen_b = (pressed & ntr::KeyB) != 0, screen_map = (pressed & ntr::KeyDown) && (held & ntr::KeySelect);
-        // Item aiming "One button" (one_button.hpp): R (the player's own button for it) is the item's alone: it readies it, aims
-        // it and, let go, uses it. L is as ever.
+        // Item aiming "One button" (one_button.hpp): L or R (the player's own buttons for them) is the item's alone: it
+        // readies it, aims it and, let go, uses it.
         {
             ntr::OneButton::In oi;
             oi.on = pad_play && s_.pad_mode.load() != 2 && s_.aim_mode.load() == int(ntr::AimMode::OneButton);
             if (oi.on) {
                 oi.free = link_free, oi.stop = last_cutscene_;
-                oi.held = held & ntr::KeyR, oi.pressed = pressed & ntr::KeyR;
+                one_keys_.take(held, pressed, one_.busy(), oi.held, oi.pressed);
+                oi.touch = touching;
                 oi.b_held = held & ntr::KeyB, oi.b_pressed = pressed & ntr::KeyB;
                 oi.use = (!s_.rt_mapped.load() && vraw_.rt >= 0.5f) || (held & ntr::KeyA) || (live && s_.aim_mouse_valid.load() && s_.aim_mouse_l.load());
                 oi.toggle = s_.item_hold.load() == 1;
@@ -1551,7 +1552,8 @@ public:
             }
             const bool was = one_.active();
             const ntr::OneButton::Out oo = one_.step(oi);
-            if (oo.mine) held &= ~ntr::KeyR, pressed &= ~ntr::KeyR;
+            if (oi.on) one_keys_.hide(oo.mine, one_.busy(), held, pressed);
+            else one_keys_.reset();
             if (oo.ready) held |= ntr::KeyR, pressed |= was ? 0u : uint32_t(ntr::KeyR);
             if (oo.eat_b) held &= ~ntr::KeyB, pressed &= ~ntr::KeyB;
             // (nothing of the arrows walks him while he aims; A is a use button then)
@@ -1559,7 +1561,7 @@ public:
         }
         // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again)
         hold_.step(pad_play && s_.item_hold.load() == 1, link_free,
-                   one_.active() ? uint32_t(ntr::KeyL) : ntr::KeyL | ntr::KeyR, held, pressed);
+                   one_.active() ? 0u : ntr::KeyL | ntr::KeyR, held, pressed);
         // The controller's pointer (pointer.hpp): a stylus, on any ROM and with or without Button actions. Up by
         // itself where Link cannot move (the game's screens, a conversation, the train), not in a cutscene (nothing
         // to touch); the right stick brings it up anywhere, a cutscene too (not on the train: there it is the
@@ -1635,6 +1637,7 @@ public:
                 }
             }
             const bool threw = targets_.throwing();
+            if (one_.drop()) aim_.reset(), targets_.reset();
             targets_.set_one_button(one_.active());
             if (one_.active()) one_.shape(ar), actx.stand = one_.stands();
             actx.blowing = blow || blow_sample, actx.camera_turned = st::camera_turned();
@@ -4221,7 +4224,7 @@ private:
                                           : one_.aiming() ? !aim_targeted_ ? ntr::AimHint::OneFree : targets_.chaining() ? ntr::AimHint::OneChain : ntr::AimHint::OneMark
                                           : !one_.active() && aim_targeted_ && targets_.chaining() ? ntr::AimHint::Chain : ntr::AimHint::None;
             if (view.vehicle_hints && aim_hint != ntr::AimHint::None)  // (what the buttons do: a boomerang's targets, the one button)
-                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, hint_keys.aim, s_.item_hold.load() == 1),
+                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, one_.active() && one_keys_.left() ? hint_keys.aim.with_left() : hint_keys.aim, s_.item_hold.load() == 1),
                                    single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
                                           : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())});
             if (!flute_single)
@@ -5108,7 +5111,8 @@ private:
     bool last_shop_page_ = false, last_shop_on_ = false;
     // The item-aware aiming (item_aim.hpp): on while an item is held ready, its marks drawn instead of the pointer.
     ntr::ItemAim aim_;
-    ntr::OneButton one_;  // Item aiming "One button": R is the item's alone
+    ntr::OneButton one_;  // Item aiming "One button"
+    ntr::ItemButtons one_keys_{ntr::KeyL, ntr::KeyR};  // ... either of them
     bool aim_touched_ = false;  // (its pen was down last frame; how far this touch went to clear a moved HUD piece)
     int aim_shift_x_ = 0, aim_shift_y_ = 0;
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
@@ -8430,7 +8434,7 @@ int main(int argc, char** argv) {
                                            : std::string(ntr::kDsButtonNames[ds]);
                     };
                     ntr::AimHintNames an;
-                    an.a = of(ntr::kDsA), an.b = of(ntr::kDsB), an.r = of(ntr::kDsR), an.rt_free = rt_free;
+                    an.a = of(ntr::kDsA), an.b = of(ntr::kDsB), an.r = of(ntr::kDsR), an.l = of(ntr::kDsL), an.rt_free = rt_free;
                     if (pad_names) an.rt = pad_text_name(pad, ntr::kPadRightTrigger, icons_on);
                     if (pad_names && icons_on) an.stick = ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick);
                     if (key_names) {
