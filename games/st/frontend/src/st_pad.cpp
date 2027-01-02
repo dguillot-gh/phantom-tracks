@@ -772,7 +772,9 @@ extern "C" int st_zelda_path_state(NtrCpu* c) {
     st::zelda::Steer& s = st::zelda::steer();
     if (!s.on || !s.drawing || st::zelda::kind(guest_mem(c)) != st::zelda::fcc('P', 'M', 'T', 'D')) return 0;
     zelda_floor(c, s);  // (no step of hers to ask in)
-    c->r[0] = ntr_rd8(c, ntr_rd32(c, c->r[0] + 0x20) + 0xE8) == 1 ? 0 : 2;
+    const uint32_t her = ntr_rd32(c, c->r[0] + 0x20);
+    ntr_wr8(c, her + 0xE8, 0), ntr_wr16(c, her + 0xEA, 0);  // (not following him, as with the stylus: else she soon turns to that,
+    c->r[0] = 2;                                            // and the path is gone)
     return 1;
 }
 
