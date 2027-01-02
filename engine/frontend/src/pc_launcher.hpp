@@ -216,7 +216,8 @@ struct View {
     int openings = 0;  // launcher_ux::OpeningMode, a trial: the home page with the games' openings playing
     const unsigned char* flat_font = nullptr;  // (its letters: RocknRoll One)
     std::function<OpeningShown(int)> opening;
-    std::function<void(bool home, bool in_use)> openings_play;  // every turn of run(): the page is up, the window is in use
+    // Every turn of run(): the page is up, the window is in use, the intro does not cover it any more.
+    std::function<void(bool home, bool in_use, bool seen)> openings_play;
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
     BossRushLauncherModel* boss_rush = nullptr;
 };

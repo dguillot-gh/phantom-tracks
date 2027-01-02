@@ -261,7 +261,7 @@ void Window::draw_strip(const View& view, const std::vector<Stop>& stops) {
     const OpeningShown shown = view.opening ? view.opening(sel) : OpeningShown{};
     if (page_ == 7) draw_flat_settings(view, stops);
     else {
-        const std::string line = !g.installed ? "Bring your own dump, or drop a .nds ROM here." : g.resume_time;
+        const std::string line = !g.installed ? "Bring your own dump, or drop a .nds ROM here." : resume ? "Last played " + g.resume_time : "";
         if (!line.empty()) {
             const float tw = std::min(text_width(line, kButton) + 24, W - float(kStripW) - 80);
             const SDL_FRect r{W - 40 - tw, float(p.line.y), tw, float(p.line.h)};
@@ -335,7 +335,7 @@ void Window::draw_flat_settings(const View& view, const std::vector<Stop>& stops
         round_rect({W - 24, float(kFlatTop) + (h - k) * float(flat_first_) / float(n - kFlatRows), 4, k}, 0, kDots, 255);
     }
     if (!n) text(x, bl(float(kFlatTop) + 34, kButton), "Not on this page yet: see All settings below.", kButton, kPaperDim);
-    if (about >= 0) text_lines(x, 574, view.options[size_t(about)].sublabel, kBody, kPaperDim, right - x, 22, 3);
+    if (about >= 0) text_lines(x, 574, view.options[size_t(about)].sublabel, kButton, kPaperDim, right - x, 24, 3);
     const int music = view.music_hint ? view.music_hint() : 0;
     const char* const links[3] = {"All settings", "Launcher options", music == 2 ? "Unmute music" : "Mute music"};
     for (int i = 0; i < 3; i++) {

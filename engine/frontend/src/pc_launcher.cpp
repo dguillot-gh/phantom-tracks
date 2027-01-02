@@ -4006,7 +4006,8 @@ Action Window::run(View& view) {
             const SDL_WindowFlags flags = SDL_GetWindowFlags(window_);
             const bool in_use = script_ ? script_->in_use()
                                         : (flags & SDL_WINDOW_INPUT_FOCUS) && !(flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
-            view.openings_play((page_ == 0 && openings_home(view)) || strip_up(view), in_use);
+            const bool seen = !splash_active_ || splash_.skip_at >= 0 || splash_.t >= (splash_.fade_only ? 1.40 : 2.48);  // (it parts)
+            view.openings_play((page_ == 0 && openings_home(view)) || strip_up(view), in_use, seen);
         }
         if (rest_game_ >= 0 && (page_ != 0 || !openings_home(view) || rest_game_ == view.selected_game)) rest_game_ = -1;
         if (rest_game_ >= 0 && SDL_GetTicks() - rest_since_ >= kOpeningRestMs && !splash_active_ && !splash_swallow_) {

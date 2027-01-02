@@ -20,11 +20,11 @@
 
 namespace ntr::opening_video {
 
-inline constexpr int kVersion = 2;                 // another look of the file: made again
+inline constexpr int kVersion = 3;                 // another look of the file: made again
 inline constexpr int kFps = 30, kStep = 2;         // every second frame of the game's 60
 inline constexpr int kWindowW = 1280, kWindowH = 720;  // the game's (hidden) window
 inline constexpr int kW = 1120, kH = 720;          // its middle: what is beside the logo strip (no side of Split is wider)
-inline constexpr int kQuality = 82;
+inline constexpr int kQuality = 72;
 inline constexpr int kBlend = 15;                  // the pictures at the end that turn into those at the start
 inline constexpr const char* kFolder = "launcher_opening";  // in the game's data folder
 inline constexpr const char* kFile = "opening.ptv";

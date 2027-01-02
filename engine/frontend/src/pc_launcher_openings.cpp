@@ -99,6 +99,7 @@ bool Openings::record(const Want& w, const std::string& key) {
         SDL_DestroyProcess(p);
     }
     fs::remove_all(work, ec);
+    fs::remove(fs::path(file_of(w.dir)) += ".part", ec);  // (stopped in the middle)
     ov::Reader r;
     return r.open(file_of(w.dir), key);
 }

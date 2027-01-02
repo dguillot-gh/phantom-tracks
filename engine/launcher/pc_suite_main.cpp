@@ -2213,8 +2213,8 @@ int main(int argc, char* argv[]) {
         }
         if (openings_mode) {
             view.opening = [&openings](int game) { return openings.shown(game); };
-            view.openings_play = [&openings, &music, selected](bool home, bool in_use) {
-                openings.play(home && in_use, selected, music.status() != ntr::launcher::Music::Status::Making);
+            view.openings_play = [&openings, &music, selected](bool home, bool in_use, bool seen) {
+                openings.play(home && in_use, selected, seen && music.status() != ntr::launcher::Music::Status::Making);
                 music.set_hold(!openings.started());
                 music.set_waiting(!in_use);
             };
