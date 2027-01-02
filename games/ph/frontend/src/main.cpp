@@ -202,6 +202,7 @@
 #include "embedded_toolchain.hpp"
 #include "game_builder.hpp"
 #include "pc_launcher.hpp"
+#include "pc_launcher_art.hpp"
 #include "rom_note.hpp"
 #ifdef _WIN32
 namespace ntr { std::string win_pick_rom(std::string& error); std::string win_exe_path(); }  // win_pick.cpp
@@ -6521,8 +6522,11 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
     bool stored = true;  // (a change that could not be written is tried once more on the way out: the game reads the file)
     ntr::launcher::Window win(kTitle, ph::kHdFontData, ph::kHdFontSize);
     if (!win.ok()) return 1;  // (no window for it: straight into the game, as before)
+    ntr::launcher::RomArt rom_art;  // the game's paintings and logo, from the ROM: another painting each time it opens
+    const int art_turn = ntr::launcher::art_turn("ph", rom_path.empty() ? kept_rom(data_dir) : rom_path, data_dir);
     const auto build = [&](fs::path rom) {
         std::error_code ec;
+        rom_art.stop();  // (it may be reading the ROM)
         win.hide();
         if (first_run_setup(data_dir, rom, module)) {
             rom_path = rom;
@@ -6600,6 +6604,10 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
         };
         v.has_controls = true;
         v.buttons = s.buttons;
+        std::array<ntr::launcher::RomArt::Want, 2> want;
+        want[0] = {"ph", rom, data_dir, art_turn, true};
+        rom_art.ensure(want, 0);
+        v.rom_art = [&rom_art](int) { return rom_art.shown(0); };
         const ntr::launcher::Action action = win.run(v);
         if (!stored) stored = save_settings(settings_path, s);
         switch (action) {

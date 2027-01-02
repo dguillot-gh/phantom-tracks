@@ -75,18 +75,6 @@ extern const unsigned char kHdFontData[];
 extern const size_t kHdFontSize;
 extern const unsigned char kSuiteIconData[];
 extern const size_t kSuiteIconDataSize;
-extern const unsigned char kPhCoverData[];
-extern const size_t kPhCoverDataSize;
-extern const unsigned char kStCoverData[];
-extern const size_t kStCoverDataSize;
-extern const unsigned char kPhSceneData[];
-extern const size_t kPhSceneDataSize;
-extern const unsigned char kStSceneData[];
-extern const size_t kStSceneDataSize;
-extern const unsigned char kPhTitleData[];
-extern const size_t kPhTitleDataSize;
-extern const unsigned char kStTitleData[];
-extern const size_t kStTitleDataSize;
 extern const unsigned char kMarkData[];
 extern const size_t kMarkDataSize;
 }  // namespace suite
@@ -477,13 +465,7 @@ bool build_game_with_progress(ntr::launcher::Window& win, const ntr::launcher::V
         bp.percent = std::clamp(pct, 0, 100);
         bp.elapsed_sec = (SDL_GetTicks() - t0) / 1000;
         bp.accent = g.accent_rgb;
-        if (std::strcmp(g.id, "ph") == 0) {
-            bp.cover_png = suite::kPhCoverData;
-            bp.cover_png_size = suite::kPhCoverDataSize;
-        } else {
-            bp.cover_png = suite::kStCoverData;
-            bp.cover_png_size = suite::kStCoverDataSize;
-        }
+        bp.game = std::strcmp(g.id, "st") == 0;
         win.render_build_progress(view, bp);
         SDL_Delay(16);
     }
@@ -1322,10 +1304,10 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
     // This game only: its music, continue picture and background.
     row("Music", music, ux::music_row_index(choice, tracks, files), Kind::Stepper, music_help, "ov_music");
     row("Continue picture", {"Scene", "Picture"}, picture != "0" ? 1 : 0, Kind::Stepper,
-        "For this game: where you left off, or its scene. Anyone who opens this can see it.",
+        "For this game: where you left off, or its own picture. Anyone who opens this can see it.",
         "ov_continue_picture");
-    row("Background", {"Original scene", "Your picture"}, background ? 1 : 0, Kind::Stepper,
-        "For this game: a PNG or JPG of your own, shown before the scene and the continue picture. Original scene removes it.",
+    row("Background", {"The game's own", "Your picture"}, background ? 1 : 0, Kind::Stepper,
+        "For this game: a PNG or JPG of your own, shown before the game's own and the continue picture. The game's own removes it.",
         "ov_background");
     // Updates.
     row("Check automatically", {"Off", "On"}, cfg_get(shared, "update_auto", "1") != "0" ? 1 : 0, Kind::Toggle,
@@ -1349,7 +1331,7 @@ std::array<int, 3> centre_of(const fs::path& png) {
 
 // Headless screenshots of synthetic states: no data root, updater, music or
 // ROM is touched. Run with dummy video and the software renderer.
-// With --data-dir as well, Side by side with the art of the ROMs there
+// With --data-dir as well, both layouts with the art of the ROMs there
 // (only read; the art is made in `dir`) in every painting, window shape and
 // state, and how long each took, in the terminal.
 int run_screenshots(ntr::launcher::Window& win, const fs::path& dir, const fs::path& roms) {
@@ -1371,10 +1353,6 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir, const fs::p
             g.installed = i == 1 || ph_ready; g.can_play = g.installed; g.has_save = true;
             g.resume_time = i == 0 && ph_ready ? "2026-12-13 21:41" : "";
             g.game_line = g.installed ? "Built (12 MB)" : "Not installed";
-            g.scene_png = i == 0 ? suite::kPhSceneData : suite::kStSceneData;
-            g.scene_png_size = i == 0 ? suite::kPhSceneDataSize : suite::kStSceneDataSize;
-            g.title_png = i == 0 ? suite::kPhTitleData : suite::kStTitleData;
-            g.title_png_size = i == 0 ? suite::kPhTitleDataSize : suite::kStTitleDataSize;
             g.rom_path = std::string("C:\\Users\\you\\AppData\\Roaming\\PhantomTracks\\games\\") + g.id +
                          (i == 0 ? "\\rom\\azee.nds" : "\\rom\\bkie.nds");
             g.saves_path = std::string("C:\\Users\\you\\AppData\\Roaming\\PhantomTracks\\games\\") + g.id + "\\saves\\";
@@ -1570,13 +1548,13 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir, const fs::p
         static constexpr Shape kShapes[] = {{"1920x1080", 1920, 1080}, {"1280x800", 1280, 800}, {"1024x768", 1024, 768},
                                             {"2560x1080", 2560, 1080}, {"854x480", 854, 480}};
         const auto art_shot = [&](const ntr::launcher::RomArt& art, int sel, const std::string& name, const Shape& s,
-                                  const std::function<void(ntr::launcher::View&)>& change = {}) {
+                                  const std::function<void(ntr::launcher::View&)>& change = {}, int page = 0) {
             auto v = make(sel);
             v.launcher_layout = 1;
             v.rom_art = [&art](int game) { return art.shown(game); };
             if (change) change(v);
             n++;
-            ok += win.capture(v, 0, u8(dir / (name + "-" + s.name + ".png")), -1, false, -1, s.w, -1, -1, s.h) ? 1 : 0;
+            ok += win.capture(v, page, u8(dir / (name + "-" + s.name + ".png")), -1, false, -1, s.w, -1, -1, s.h) ? 1 : 0;
         };
         // (the worker as the launcher has it: until `ready` says so, at most two minutes)
         const auto wait = [](const std::function<bool()>& ready) {
@@ -1611,7 +1589,20 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir, const fs::p
                 art_shot(art, 0, "art-" + std::to_string(turn + 1) + "-ph", s);
                 art_shot(art, 1, "art-" + std::to_string(turn + 1) + "-st", s);
             }
+            for (int game = 0; game < 2; game++) {
+                const auto original = [](auto& v) { v.launcher_layout = 0; };
+                const std::string of = std::to_string(turn + 1) + (game ? "-st" : "-ph");
+                art_shot(art, game, "original-" + of, kShapes[0], original);
+                art_shot(art, game, "original-details-" + of, kShapes[0], original, 4);
+                // A game's own program, without the other: its launcher has one game and no list of them.
+                art_shot(art, game, "one-game-" + of, kShapes[0], [&](auto& v) {
+                    v.suite_settings = false, v.games.clear(), v.art = game;
+                    v.rom_art = [&art, game](int) { return art.shown(game); };
+                });
+            }
             if (turn) continue;
+            for (const Shape& s : kShapes)
+                art_shot(art, 0, "original", s, [](auto& v) { v.launcher_layout = 0; });
             art_shot(art, 0, "art-update", kShapes[0], [](auto& v) { v.update_available = true; v.update_banner = "Update available"; });
             art_shot(art, 0, "art-continue-picture", kShapes[0], [&](auto& v) {
                 v.games[0].continue_picture = true, v.games[0].resume_picture = u8(dir / "home-ph.png");
@@ -1624,6 +1615,7 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir, const fs::p
                 alone.ensure(one, 0);
                 wait([&] { return alone.shown(int(only)).fine != nullptr; });
                 art_shot(alone, int(only), std::string("art-only-") + one[only].game, kShapes[0]);
+                art_shot(alone, int(only), std::string("original-only-") + one[only].game, kShapes[0], [](auto& v) { v.launcher_layout = 0; });
             }
         }
         {
@@ -1902,7 +1894,7 @@ int main(int argc, char* argv[]) {
     start_update_check(false);
     std::string toast_msg;
     ntr::launcher::Music music;
-    // Side by side's pictures from the ROMs: another painting each time the launcher opens, in turn.
+    // The games' pictures from the ROMs: another painting each time the launcher opens, in turn.
     ntr::launcher::RomArt rom_art;
     std::array<int, 2> art_turn{};
     {
@@ -1977,21 +1969,6 @@ int main(int argc, char* argv[]) {
             ge.installed = !rom.empty();
             ge.can_play = ge.installed && fs::is_regular_file(mod, ec);
             ge.old_build = ge.can_play && !ntr::game_is_current(mod, exe_id);
-            if (std::strcmp(g.id, "ph") == 0) {
-                ge.cover_png = suite::kPhCoverData;
-                ge.cover_png_size = suite::kPhCoverDataSize;
-                ge.scene_png = suite::kPhSceneData;
-                ge.scene_png_size = suite::kPhSceneDataSize;
-                ge.title_png = suite::kPhTitleData;
-                ge.title_png_size = suite::kPhTitleDataSize;
-            } else {
-                ge.cover_png = suite::kStCoverData;
-                ge.cover_png_size = suite::kStCoverDataSize;
-                ge.scene_png = suite::kStSceneData;
-                ge.scene_png_size = suite::kStSceneDataSize;
-                ge.title_png = suite::kStTitleData;
-                ge.title_png_size = suite::kStTitleDataSize;
-            }
             if (ge.installed) {
                 const uintmax_t sz = fs::file_size(rom, ec) / (1024 * 1024);
                 ge.rom_line = u8(rom.filename()) + ", " + std::to_string(sz) + " MB";
@@ -2198,8 +2175,7 @@ int main(int argc, char* argv[]) {
                 want[i].dir = data_root / "games" / games[i].id;
                 want[i].rom = kept_rom(want[i].dir, games[i]);
                 want[i].turn = art_turn[i];
-                want[i].on = games.size() == 2 && ntr::launcher_ux::clamp_layout(view.launcher_layout) == 1 &&
-                             view.games[i].background.empty();
+                want[i].on = view.games[i].background.empty();
             }
             rom_art.ensure(want, selected);
         };
@@ -2336,7 +2312,7 @@ int main(int argc, char* argv[]) {
                 sh[ntr::launcher_ux::continue_picture_key(active_desc.id)] = std::to_string(chosen);
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
             } else if (key == "ov_background") {
-                // Your picture asks for the file each time (a cancel changes nothing), Original scene removes the copy.
+                // Your picture asks for the file each time (a cancel changes nothing), The game's own removes the copy.
                 const fs::path dir = data_root / "games" / active_desc.id;
                 std::string err;
                 if (chosen == 0) {

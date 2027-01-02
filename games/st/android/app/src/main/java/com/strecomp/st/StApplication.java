@@ -74,7 +74,6 @@ public final class StApplication extends NtrApplication {
                 .wideHelp("With OpenGL, shows more of the world at the sides.")
                 .launcherActivityClass(LauncherActivity.class)
                 .gameActivityClass(GameActivity.class)
-                .backgroundFactory(c -> new LauncherArt())
                 .achievementsHandler(new GameConfig.AchievementsHandler() {
                     @Override
                     public String menuLabel(File filesDir, boolean useNative) {

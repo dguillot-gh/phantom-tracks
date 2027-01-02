@@ -49,7 +49,7 @@ add_custom_command(
   COMMENT "Embedding HD font (Inter-Bold.ttf) for Phantom Tracks"
   VERBATIM)
 
-# Embedded PNG assets (suite icon + PH/ST cover art)
+# Embedded PNG assets (suite icon, hourglass mark)
 function(suite_embed_png out_var input_file sym_name)
   set(out_cpp ${CMAKE_CURRENT_BINARY_DIR}/${sym_name}_data.cpp)
   add_custom_command(
@@ -65,12 +65,6 @@ function(suite_embed_png out_var input_file sym_name)
 endfunction()
 
 suite_embed_png(SUITE_ICON_SRC ${CMAKE_CURRENT_SOURCE_DIR}/res/icon.png kSuiteIconData)
-suite_embed_png(SUITE_PH_COVER_SRC ${NTR_REPO_DIR}/games/ph/android/app/src/main/res/drawable-nodpi/launcher_cover.png kPhCoverData)
-suite_embed_png(SUITE_ST_COVER_SRC ${NTR_REPO_DIR}/games/st/android/app/src/main/res/drawable-nodpi/launcher_cover.png kStCoverData)
-suite_embed_png(SUITE_PH_SCENE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/res/scene_ph.png kPhSceneData)
-suite_embed_png(SUITE_ST_SCENE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/res/scene_st.png kStSceneData)
-suite_embed_png(SUITE_PH_TITLE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/res/title_ph.png kPhTitleData)
-suite_embed_png(SUITE_ST_TITLE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/res/title_st.png kStTitleData)
 # The mapping page's controller illustrations (Kenney, CC0)
 include(${NTR_ENGINE_DIR}/cmake/ControllerArt.cmake)
 ntr_controller_art(SUITE_CONTROLLER_ART_SRC)
@@ -137,12 +131,6 @@ add_executable(PhantomTracks
   ${SUITE_TOOLCHAIN_CPP}
   ${SUITE_HD_FONT_SRC}
   ${SUITE_ICON_SRC}
-  ${SUITE_PH_COVER_SRC}
-  ${SUITE_ST_COVER_SRC}
-  ${SUITE_PH_SCENE_SRC}
-  ${SUITE_ST_SCENE_SRC}
-  ${SUITE_PH_TITLE_SRC}
-  ${SUITE_ST_TITLE_SRC}
   ${SUITE_MARK_SRC}
   ${SUITE_CONTROLLER_ART_SRC}
   ${NTR_ENGINE_SRC}/pc_launcher_music.cpp

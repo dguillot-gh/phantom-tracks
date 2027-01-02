@@ -61,7 +61,6 @@ public final class PhApplication extends NtrApplication {
                 .wideHelp("With OpenGL, shows more of the world at the sides. Some objects may appear late at the edges.")
                 .launcherActivityClass(LauncherActivity.class)
                 .gameActivityClass(GameActivity.class)
-                .backgroundFactory(c -> c.getDrawable(R.drawable.launcher_background))
                 .achievementsHandler(new GameConfig.AchievementsHandler() {
                     @Override
                     public String menuLabel(File filesDir, boolean useNative) {

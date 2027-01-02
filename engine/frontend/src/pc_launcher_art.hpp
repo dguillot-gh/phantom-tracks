@@ -11,14 +11,14 @@
 namespace ntr::launcher {
 // The PC launcher's pictures from the player's ROMs (launcher_art.hpp), made in one background thread of low priority:
 // for both games the one on show first, then those of the next openings. Nothing waits for it: until a picture is there
-// the launcher draws its own scene.
+// the launcher draws its plain one (launcher_plain.hpp).
 class RomArt {
 public:
     struct Want {
         std::string game;               // "ph", "st"
         std::filesystem::path rom, dir; // (no ROM: no art)
         int turn = 0;                   // which painting is on show
-        bool on = false;                // the layout shows it
+        bool on = false;                // it is shown (the player has no background of their own)
     };
     ~RomArt() { stop(); }
     // What to have for the games (the chosen one first). The same again is a no-op once it is made.
@@ -35,4 +35,7 @@ private:
     mutable std::mutex lock_;
     std::array<RomArtShown, 2> shown_;
 };
+// A single game's launcher: whose turn it is this time, kept in a file in its data folder (the suite has it in its settings).
+int art_turn(const std::string& game, const std::filesystem::path& rom, const std::filesystem::path& dir);
+
 }  // namespace ntr::launcher

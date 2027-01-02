@@ -11,9 +11,10 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Side by side's pictures from the player's own ROM: a story painting and the logo of each game (launcher_art.hpp, in
+/** The games' pictures from the player's own ROM: a story painting and the logo of each game (launcher_art.hpp, in
  *  libntrmusic.so, the same as on the PC). Enlarged once on a quiet thread, never while a game runs or the launcher is
- *  away, and kept in the game's own folder. Without them, or if anything fails, the launcher's drawn scene stays. */
+ *  away, and kept in the game's own folder. Without them, or if anything fails, the
+ *  plain picture stays (plain(), drawn in code). */
 final class LauncherArt {
     /** Where the native side puts the pictures. */
     interface Sink { void show(int[] painting, int w, int h, int[] logo, int logoW, int logoH, boolean fine); }
@@ -68,11 +69,9 @@ final class LauncherArt {
 
     Shown shown(String gameId) { return shown.get(gameId); }
 
-    /** What Side by side shows now, the chosen game first. The same again does nothing. */
+    /** What the launcher shows now, in either layout, the chosen game first. The same again does nothing. */
     void ensure(GameConfig chosen) {
         if (!LauncherMusic.available()) return;
-        final boolean side = LauncherUx.focusLayout(prefs().getInt(LauncherUx.KEY_LAYOUT, LauncherUx.DEFAULT_LAYOUT),
-                registry.isSuite(), registry.games().size());
         final java.util.List<Want> wants = new java.util.ArrayList<>();
         final StringBuilder all = new StringBuilder();
         for (GameConfig g : registry.games()) {
@@ -81,7 +80,7 @@ final class LauncherArt {
             w.game = g.gameId; w.rom = rom.getAbsolutePath(); w.dir = dir.getAbsolutePath();
             final Integer turn = turns.get(g.gameId);
             w.turn = turn == null ? -1 : turn;
-            final boolean on = side && w.turn >= 0 && rom.isFile() && !new File(dir, LauncherLook.BG_FILE).isFile();
+            final boolean on = w.turn >= 0 && rom.isFile() && !new File(dir, LauncherLook.BG_FILE).isFile();
             w.key = on ? LauncherUx.fileStamp(w.rom, rom.lastModified(), rom.length()) + "|" + w.turn : "";
             if (!w.key.equals(keys.get(g.gameId))) shown.remove(g.gameId);
             keys.put(g.gameId, w.key);
@@ -152,6 +151,22 @@ final class LauncherArt {
             try { thread0.join(1000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
+    private static final Map<String, Bitmap> plain = new HashMap<>();
+    /** Our own plain picture of a game, or its name (launcher_plain.hpp): nothing of the game's. Null without the library. */
+    static Bitmap plain(String gameId, boolean name) {
+        final String key = gameId + name;
+        Bitmap b = plain.get(key);
+        if (b == null && LauncherMusic.available()) {
+            final int[] size = new int[2], px = nativePlain(gameId, name, size);
+            if (px != null && size[0] > 0) {
+                b = Bitmap.createBitmap(px, size[0], size[1], Bitmap.Config.ARGB_8888);
+                plain.put(key, b);
+            }
+        }
+        return b;
+    }
+
+    private static native int[] nativePlain(String game, boolean name, int[] size);
     private static native void nativeAllow(long job);
     private static native int nativeCount(String game);
     private static native int nativeNextTurn(String game, int last);

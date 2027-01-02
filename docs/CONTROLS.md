@@ -656,7 +656,7 @@ options). Any key or button skips the intro. Dropping a ROM file on the window
 installs it.
 
 Launcher options > Background puts a PNG or JPG of your own behind a game, each game its own. The launcher keeps a copy, so the
-original can be moved. Original scene removes it.
+original can be moved. The game's own removes it.
 
 Gamepad navigation in the launcher is fixed by position and does not follow the DS map: the
 bottom face button or Start confirms, the right face button goes back, the left one is the game page, the top one music,

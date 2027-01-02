@@ -1,6 +1,7 @@
 #include "pc_launcher_art.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <fstream>
 namespace ntr::launcher {
 namespace {
 std::shared_ptr<const ArtPixels> pixels(const RomPicture& p) {
@@ -68,4 +69,13 @@ void RomArt::run(std::array<Want, 2> want, int chosen) {
     std::lock_guard<std::mutex> g(lock_);
     done_ = true;
 }
+int art_turn(const std::string& game, const std::filesystem::path& rom, const std::filesystem::path& dir) {
+    const auto file = dir / "launcher_art_turn";
+    int last = -1;
+    if (std::ifstream f(file); f && !(f >> last)) last = -1;
+    const int turn = launcher_art::next_turn(game, last);
+    if (!rom.empty()) std::ofstream(file) << turn << '\n';
+    return turn;
+}
+
 }  // namespace ntr::launcher

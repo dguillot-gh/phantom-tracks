@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "launcher_art.hpp"
+#include "launcher_plain.hpp"
 #include "png.hpp"
 
 namespace fs = std::filesystem;
@@ -290,9 +291,29 @@ static void test_make(const fs::path& dir) {
     la::remove(ph);
 }
 
+// Without a ROM: each game's own plain picture (4:3, whole, no two alike) and its name on clear.
+static void test_plain() {
+    const auto at = [](const ntr::RomPicture& p, int x, int y) { return p.argb[size_t(y) * size_t(p.w) + size_t(x)]; };
+    ntr::RomPicture scene[2], name[2];
+    for (int i = 0; i < 2; i++) {
+        const std::string game = i ? "st" : "ph";
+        scene[i] = ntr::launcher_plain::scene(game), name[i] = ntr::launcher_plain::name(game);
+        CHECK(scene[i].w * 3 == scene[i].h * 4 && scene[i].argb.size() == size_t(scene[i].w) * size_t(scene[i].h));
+        for (const uint32_t p : scene[i].argb) CHECK(p >> 24 == 255);
+        CHECK(name[i].w > name[i].h * 3 && name[i].argb.size() == size_t(name[i].w) * size_t(name[i].h));
+        int solid = 0, clear = 0;
+        for (const uint32_t p : name[i].argb) solid += p == 0xFFFAF7ECu, clear += p >> 24 == 0;
+        CHECK(solid > name[i].w * name[i].h / 12 && clear > name[i].w);
+        for (int x = 0; x < name[i].w; x++) CHECK(at(name[i], x, 0) >> 24 < 60 && at(name[i], x, name[i].h - 1) >> 24 < 60);
+    }
+    CHECK(scene[0].argb != scene[1].argb && name[0].w > name[1].w);
+    CHECK(ntr::launcher_plain::scene("ph").argb == scene[0].argb);  // (the same each time)
+}
+
 int main() {
     const fs::path dir = fs::temp_directory_path() / ("ntr_launcher_art_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(dir / "ph" / la::kFolder);
+    test_plain();
     test_turns();
     test_png();
     test_read(dir);

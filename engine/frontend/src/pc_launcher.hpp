@@ -96,14 +96,8 @@ struct GameEntry {
     bool can_migrate = false;
     std::string legacy_import_line;
     bool can_import_legacy = false;
-    const unsigned char* cover_png = nullptr;
-    size_t cover_png_size = 0;
-    const unsigned char* scene_png = nullptr;  // original picker scene
-    size_t scene_png_size = 0;
     std::string resume_picture;  // validated by caller against resume.state
     bool resume_bottom_half = false;
-    const unsigned char* title_png = nullptr;  // original baked title sprite
-    size_t title_png_size = 0;
     bool continue_picture = false;  // this game's own opt-in
     std::string background;  // the player's own picture (launcher_background.hpp), before every other; "" = none
     bool has_save = false;
@@ -204,7 +198,7 @@ struct View {
     // 0 = no music hint, 1 = on, 2 = off, 3 = making; read live when set.
     std::function<int()> music_hint;
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
-    std::function<RomArtShown(int)> rom_art;  // Side by side: a game's pictures as they are now, asked every frame
+    std::function<RomArtShown(int)> rom_art;  // a game's pictures as they are now, asked every frame (one game: of 0)
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
     BossRushLauncherModel* boss_rush = nullptr;
 };
@@ -218,6 +212,7 @@ struct BuildProgress {
     int percent = 0;           // 0..100
     uint64_t elapsed_sec = 0;
     uint32_t accent = 0x22B8CF;
+    int game = -1;  // whose picture is beside the title (0 or 1; -1: cover_png)
     const unsigned char* cover_png = nullptr;
     size_t cover_png_size = 0;
 };
@@ -302,10 +297,11 @@ private:
     bool ui_hot(const std::vector<Stop>& stops, int ui, int arg = 0) const;
     void pc_button(const SDL_FRect& r, const std::string& label, uint32_t accent, bool primary, bool hot,
                    bool enabled = true);
-    // The scene whole (contain, never cover), or the game's continue picture
-    // whole when it is opted in and current; true when a picture was drawn.
-    bool scene_card(const GameEntry& g, int game, const SDL_FRect& r, bool picture);
-    void title_fit(const GameEntry& g, const SDL_FRect& box, bool centre, int alpha = 255);
+    // The player's own background, else the game's continue picture, whole,
+    // when it is opted in and current (then true), else the game's painting.
+    bool scene_card(const View& view, int game, const SDL_FRect& r, bool picture);
+    // The game's logo (rom_art), or its name until there is one.
+    void title_fit(const View& view, int game, const SDL_FRect& box, bool centre);
     std::vector<Stop> layout_suite(const View& view) const;
     std::vector<int> launcher_rows(const View& view) const;
     Action suite_key(View& view, int code);  // launcher_ux pages: one input vocabulary
@@ -400,6 +396,14 @@ private:
     std::vector<ArtTex> art_;  // both games' pictures from the ROM
     SDL_Texture* art_texture(const std::shared_ptr<const ArtPixels>& p);
     uint64_t art_since_[2] = {}, art_fine_since_[2] = {};  // (0: not there) when each came: they fade in
+    struct ArtNow { RomArtShown art; double in = 0, fine = 0; };  // in, fine: how far each has faded in
+    ArtNow art_now(const View& view, int game, bool wanted = true);
+    void title_art(const ArtNow& now, int kind, const SDL_FRect& box, bool centre);
+    // The game's painting filling `r` (rounded), our own plain picture under it until it is there.
+    void painting(const ArtNow& now, int kind, const SDL_FRect& r, float radius);
+    std::shared_ptr<const ArtPixels> plain_[2], names_[2];  // (launcher_plain.hpp, drawn when first needed)
+    const std::shared_ptr<const ArtPixels>& plain(int kind);
+    const std::shared_ptr<const ArtPixels>& name_art(int kind);
     bool art_still_ = false;  // a screenshot: no fading
     bool art_fading_ = false;
     float smooth_build_pct_ = 0.0f;

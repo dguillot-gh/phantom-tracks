@@ -7,6 +7,7 @@
 #include <string>
 
 #include "launcher_art.hpp"
+#include "launcher_plain.hpp"
 
 namespace {
 std::atomic<long long> g_art{0};  // the job that may go on; any other gives up
@@ -25,6 +26,15 @@ jintArray ints(JNIEnv* env, const ntr::RomPicture& p) {
 }  // namespace
 
 extern "C" {
+
+// size: {width, height} comes back in it
+JNIEXPORT jintArray JNICALL Java_com_ntrrecomp_engine_LauncherArt_nativePlain(JNIEnv* env, jclass, jstring game, jboolean name,
+                                                                              jintArray size) {
+    const auto p = name ? ntr::launcher_plain::name(utf8(env, game)) : ntr::launcher_plain::scene(utf8(env, game));
+    const jint wh[2] = {p.w, p.h};
+    env->SetIntArrayRegion(size, 0, 2, wh);
+    return ints(env, p);
+}
 
 JNIEXPORT void JNICALL Java_com_ntrrecomp_engine_LauncherArt_nativeAllow(JNIEnv*, jclass, jlong job) { g_art = job; }
 

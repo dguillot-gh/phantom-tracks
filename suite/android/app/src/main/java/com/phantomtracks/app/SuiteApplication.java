@@ -2,13 +2,11 @@ package com.phantomtracks.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.graphics.drawable.GradientDrawable;
 
 import com.ntrrecomp.engine.GameConfig;
 import com.ntrrecomp.engine.GameRegistry;
 import com.ntrrecomp.engine.NtrApplication;
 import com.phrecomp.ph.PhAchievementsUi;
-import com.strecomp.st.LauncherArt;
 
 import java.io.File;
 
@@ -95,8 +93,6 @@ public final class SuiteApplication extends NtrApplication {
                 .wideHelp("With OpenGL, shows more of the world at the sides. Some objects may appear late at the edges.")
                 .launcherActivityClass(LauncherActivity.class)
                 .gameActivityClass(GameActivity.class)
-                .backgroundFactory(c -> new GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xFF0B1630, 0xFF0E3550, 0xFF061522}))
                 .achievementsHandler(new GameConfig.AchievementsHandler() {
                     @Override
                     public String menuLabel(File filesDir, boolean useNative) {
@@ -158,7 +154,6 @@ public final class SuiteApplication extends NtrApplication {
                 .wideHelp("With OpenGL, shows more of the world at the sides.")
                 .launcherActivityClass(LauncherActivity.class)
                 .gameActivityClass(GameActivity.class)
-                .backgroundFactory(c -> new LauncherArt())
                 .achievementsHandler(new GameConfig.AchievementsHandler() {
                     @Override
                     public String menuLabel(File filesDir, boolean useNative) {

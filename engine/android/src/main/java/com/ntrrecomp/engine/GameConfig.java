@@ -2,7 +2,6 @@ package com.ntrrecomp.engine;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.drawable.Drawable;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -15,10 +14,6 @@ import java.util.List;
 public final class GameConfig {
     public interface Provider {
         GameConfig gameConfig();
-    }
-
-    public interface BackgroundFactory {
-        Drawable create(Context c);
     }
 
     public interface AchievementsHandler {
@@ -83,7 +78,6 @@ public final class GameConfig {
 
     public final Class<? extends NtrLauncherActivity> launcherActivityClass;
     public final Class<? extends NtrGameActivity> gameActivityClass;
-    public final BackgroundFactory backgroundFactory;
     public final AchievementsHandler achievementsHandler;
 
     private GameConfig(Builder b) {
@@ -134,7 +128,6 @@ public final class GameConfig {
 
         this.launcherActivityClass = b.launcherActivityClass;
         this.gameActivityClass = b.gameActivityClass;
-        this.backgroundFactory = b.backgroundFactory;
         this.achievementsHandler = b.achievementsHandler;
     }
 
@@ -244,7 +237,6 @@ public final class GameConfig {
 
         private Class<? extends NtrLauncherActivity> launcherActivityClass;
         private Class<? extends NtrGameActivity> gameActivityClass;
-        private BackgroundFactory backgroundFactory;
         private AchievementsHandler achievementsHandler;
 
         public Builder gameId(String v) { gameId = v; return this; }
@@ -294,7 +286,6 @@ public final class GameConfig {
 
         public Builder launcherActivityClass(Class<? extends NtrLauncherActivity> v) { launcherActivityClass = v; return this; }
         public Builder gameActivityClass(Class<? extends NtrGameActivity> v) { gameActivityClass = v; return this; }
-        public Builder backgroundFactory(BackgroundFactory v) { backgroundFactory = v; return this; }
         public Builder achievementsHandler(AchievementsHandler v) { achievementsHandler = v; return this; }
 
         public GameConfig build() { return new GameConfig(this); }

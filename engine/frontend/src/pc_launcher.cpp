@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <utility>
 #include <cstdio>
 #include <initializer_list>
@@ -12,6 +13,7 @@
 #include "stb_truetype.h"
 #ifdef NTR_SUITE_BUILD
 #include "boss_rush_launcher.hpp"
+#include "launcher_plain.hpp"
 #endif
 
 // The controller illustrations (cmake/ControllerArt.cmake): Kenney's Input Prompts, CC0.
@@ -174,12 +176,12 @@ void render_rounded_rings(SDL_Renderer* ren, SDL_Texture* tex, const SDL_FRect& 
     SDL_RenderGeometry(ren, tex, v.data(), int(v.size()), idx.data(), int(idx.size()));
 }
 void render_rounded_texture(SDL_Renderer* ren, SDL_Texture* tex, const SDL_FRect& src, float tex_w,
-                            float tex_h, const SDL_FRect& dst, float radius) {
+                            float tex_h, const SDL_FRect& dst, float radius, float alpha = 1) {
     if (!tex || dst.w <= 0 || dst.h <= 0 || tex_w <= 0 || tex_h <= 0) return;
     const SDL_FRect uv{src.x / tex_w, src.y / tex_h, src.w / tex_w, src.h / tex_h};
     const float rad = std::min({radius, dst.w * 0.5f, dst.h * 0.5f});
     render_rounded_rings(ren, tex, dst, rad,
-                         {{-0.75f, {1, 1, 1, 0}}, {0.0f, {1, 1, 1, 1}}}, true, &uv);
+                         {{-0.75f, {1, 1, 1, 0}}, {0.0f, {1, 1, 1, alpha}}}, true, &uv);
 }
 
 constexpr int kItemsPage = 1 + ntr::kVehicleSets;
@@ -1047,6 +1049,52 @@ SDL_Texture* Window::art_texture(const std::shared_ptr<const ArtPixels>& p) {
     art_.push_back({p, tex});
     return tex;
 }
+const std::shared_ptr<const ArtPixels>& Window::plain(int kind) {
+    auto& p = plain_[kind ? 1 : 0];
+    if (!p) {
+        RomPicture s = launcher_plain::scene(kind ? "st" : "ph");
+        p = std::make_shared<const ArtPixels>(ArtPixels{s.w, s.h, std::move(s.argb)});
+    }
+    return p;
+}
+const std::shared_ptr<const ArtPixels>& Window::name_art(int kind) {
+    auto& p = names_[kind ? 1 : 0];
+    if (!p) {
+        RomPicture s = launcher_plain::name(kind ? "st" : "ph");
+        p = std::make_shared<const ArtPixels>(ArtPixels{s.w, s.h, std::move(s.argb)});
+    }
+    return p;
+}
+Window::ArtNow Window::art_now(const View& view, int game, bool wanted) {
+    ArtNow n;
+    if (wanted && view.rom_art) n.art = view.rom_art(game);
+    const uint64_t now = SDL_GetTicks();
+    const auto faded = [&](bool there, uint64_t& since) {
+        if (!there) { since = 0; return 0.0; }
+        if (!since) since = std::max<uint64_t>(now, 1);
+        const double t = art_still_ || view.splash_fade ? 1 : std::min(1.0, double(now - since) / 450.0);
+        art_fading_ = art_fading_ || t < 1;
+        return launcher_ux::smooth(t);
+    };
+    n.in = faded(!n.art.empty(), art_since_[game]);
+    n.fine = faded(n.art.fine != nullptr, art_fine_since_[game]);
+    if (!n.art.plain) n.fine = n.art.fine ? 1 : 0;
+    return n;
+}
+void Window::painting(const ArtNow& now, int kind, const SDL_FRect& r, float radius) {
+    const auto draw = [&](const std::shared_ptr<const ArtPixels>& p, double alpha, float fx, float fy, float zoom) {
+        SDL_Texture* tex = alpha > 0 ? art_texture(p) : nullptr;
+        if (!tex) return;
+        const auto d = launcher_ux::art_rect(p->w, p->h, r.x, r.x + r.w, r.y, r.y + r.h, r.w, fx, fy, zoom);
+        const double sx = p->w / d.w, sy = p->h / d.h;
+        render_rounded_texture(renderer_, tex, {float((r.x - d.x) * sx), float((r.y - d.y) * sy), float(r.w * sx), float(r.h * sy)},
+                               float(p->w), float(p->h), r, radius, float(alpha));
+    };
+    const RomArtShown& a = now.art;
+    if (now.in < 1) draw(plain(kind), 1, launcher_plain::kFocusX, launcher_plain::kFocusY, 1);
+    if (now.fine < 1) draw(a.plain, now.in, a.focus_x, a.focus_y, a.zoom);
+    draw(a.fine, now.in * now.fine, a.focus_x, a.focus_y, a.zoom);
+}
 // ---- The PC library, game page and launcher options -------------------------
 // A Windows launcher in the existing chrome, PC-native in shape: the 220-unit sidebar Settings already uses, a spacious
 // main pane for mouse and keyboard, the 2000x1440 scenes whole in panels of
@@ -1174,7 +1222,8 @@ void Window::pc_button(const SDL_FRect& r, const std::string& label, uint32_t ac
     const uint32_t c = !enabled ? kDim : primary ? kInkS : kWhite;
     text(r.x + (r.w - text_width(shown, size)) / 2, bl(r.y + r.h / 2 + kSizes[size] * 0.36f, size), shown, size, c);
 }
-bool Window::scene_card(const GameEntry& g, int game, const SDL_FRect& r, bool picture) {
+bool Window::scene_card(const View& view, int game, const SDL_FRect& r, bool picture) {
+    const GameEntry& g = view.games[size_t(game)];
     round_rect({r.x - 1, r.y - 1, r.w + 2, r.h + 2}, 12, kBorder, 255);
     round_rect(r, 11, kGameGround[game], 255);  // the designed backdrop behind a contained picture
     if (!g.background.empty()) {  // the player's own fills the card, its edges cut to fit
@@ -1199,25 +1248,24 @@ bool Window::scene_card(const GameEntry& g, int game, const SDL_FRect& r, bool p
             return true;
         }
     }
-    int iw = 0, ih = 0;
-    if (SDL_Texture* tex = ensure_png_texture(g.scene_png, g.scene_png_size, &iw, &ih); tex && iw > 0 && ih > 0) {
-        const SDL_FRect dst = frect(contain_rect(iw, ih, {r.x, r.y, r.w, r.h}));
-        render_rounded_texture(renderer_, tex, {0, 0, float(iw), float(ih)}, float(iw), float(ih), dst, r.h < 150 ? 7 : 11);  // the whole scene, always
-    }
+    painting(art_now(view, game), game, r, r.h < 150 ? 7 : 11);
     return false;
 }
-void Window::title_fit(const GameEntry& g, const SDL_FRect& box, bool centre, int alpha) {
-    int iw = 0, ih = 0;
-    SDL_Texture* tex = ensure_png_texture(g.title_png, g.title_png_size, &iw, &ih);
-    if (!tex || iw <= 0 || ih <= 0) {
-        text(centre ? box.x + (box.w - text_width(g.title, kF32)) / 2 : box.x, box.y + 12, g.title, kF32, kWhite, alpha);
-        return;
-    }
-    SDL_FRect dst = frect(contain_rect(iw, ih, {box.x, box.y, box.w, box.h}));
-    if (!centre) dst.x = box.x;
-    SDL_SetTextureAlphaMod(tex, Uint8(alpha));
-    SDL_RenderTexture(renderer_, tex, nullptr, &dst);
-    SDL_SetTextureAlphaMod(tex, 255);
+void Window::title_fit(const View& view, int game, const SDL_FRect& box, bool centre) {
+    title_art(art_now(view, game), game, box, centre);
+}
+void Window::title_art(const ArtNow& now, int kind, const SDL_FRect& box, bool centre) {
+    const auto draw = [&](const std::shared_ptr<const ArtPixels>& p, double alpha) {
+        SDL_Texture* t = alpha > 0 ? art_texture(p) : nullptr;
+        if (!t) return;
+        SDL_FRect dst = frect(contain_rect(p->w, p->h, {box.x, box.y, box.w, box.h}));
+        if (!centre) dst.x = box.x;
+        SDL_SetTextureAlphaMod(t, Uint8(a255(alpha)));
+        SDL_RenderTexture(renderer_, t, nullptr, &dst);
+    };
+    if (now.in < 1) draw(name_art(kind), 1 - now.in);
+    if (now.fine < 1) draw(now.art.plain_logo, now.in * (1 - now.fine));
+    draw(now.art.fine_logo, now.in * now.fine);
 }
 // The sidebar, shared with Settings and About: same rail, same colours.
 float Window::word_badge(const std::string& word, float x, float cy) {
@@ -1337,21 +1385,12 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
     round_rect({0, 0, W, 720}, 0, kInkS, 255);
     RomArtShown art[2];
     double art_in[2] = {}, fine_in[2] = {};  // how far each has faded in
-    art_fading_ = false;
-    const uint64_t now = SDL_GetTicks();
-    const auto faded = [&](bool there, uint64_t& since) {
-        if (!there) { since = 0; return 0.0; }
-        if (!since) since = std::max<uint64_t>(now, 1);
-        const double t = art_still_ || view.splash_fade ? 1 : std::min(1.0, double(now - since) / 450.0);
-        art_fading_ = art_fading_ || t < 1;
-        return launcher_ux::smooth(t);
-    };
     for (int i = 0; i < 2; i++) {
         const auto& g = view.games[size_t(i)];
         const double on = picker_on(raw, i);
         const float centre = i == 0 ? seam_mid / 2 : (seam_mid + W) / 2;
         // The player's own picture, else a current continue picture when
-        // opted in, else the game's own painting, else the scene.
+        // opted in, else the game's own painting, else our plain one.
         SDL_Texture* tex = nullptr;
         int iw = 0, ih = 0;
         SDL_FRect src{};
@@ -1369,14 +1408,9 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
                 picture = true;
             } else tex = nullptr;
         }
-        if (!tex && view.rom_art) art[i] = view.rom_art(i);
-        art_in[i] = faded(!art[i].empty(), art_since_[i]);
-        fine_in[i] = faded(art[i].fine != nullptr, art_fine_since_[i]);
-        if (!art[i].plain) fine_in[i] = art[i].fine ? 1 : 0;
-        if (!tex && art_in[i] < 1) {
-            tex = ensure_png_texture(g.scene_png, g.scene_png_size, &iw, &ih);
-            src = {0, 0, float(iw), float(ih)};
-        }
+        const bool own = tex != nullptr;
+        const ArtNow now = art_now(view, i, !own);
+        art[i] = now.art, art_in[i] = now.in, fine_in[i] = now.fine;
         // Drawn in thin clipped bands along the seam, not as two huge textured
         // triangles: the software renderer drops those (the first
         // screenshots came back with whole triangles missing), and the
@@ -1404,18 +1438,19 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
                                 src.w * scale, src.h * scale};
             behind_seam(tex, src, dst, picker_light(on, picture), 1);
         }
-        if (!art[i].empty()) {
+        if (!own) {  // the game's own painting, over our plain picture until it is there
             const double top = picker_seam_x(raw, kPickerRailH) + ox, foot = picker_seam_x(raw, kDesignH) + ox;
             const double widest = kPickerChosen + ox + (kDesignH / 2 - kPickerRailH) * kPickerSlant;
-            const auto painting = [&](const std::shared_ptr<const ArtPixels>& p, double alpha) {
+            const auto behind = [&](const std::shared_ptr<const ArtPixels>& p, double alpha, float fx, float fy, float zoom) {
                 SDL_Texture* t = alpha > 0 ? art_texture(p) : nullptr;
                 if (!t) return;
                 const SDL_FRect dst = frect(art_rect(p->w, p->h, i == 0 ? 0 : std::min(top, foot), i == 0 ? std::max(top, foot) : W,
-                                                     kPickerRailH, kDesignH, widest, art[i].focus_x, art[i].focus_y, art[i].zoom));
+                                                     kPickerRailH, kDesignH, widest, fx, fy, zoom));
                 behind_seam(t, {0, 0, float(p->w), float(p->h)}, dst, picker_light(on, false, true), alpha);
             };
-            if (fine_in[i] < 1) painting(art[i].plain, art_in[i]);
-            painting(art[i].fine, art_in[i] * fine_in[i]);
+            if (art_in[i] < 1) behind(plain(i), 1, launcher_plain::kFocusX, launcher_plain::kFocusY, 1);
+            if (fine_in[i] < 1) behind(art[i].plain, art_in[i], art[i].focus_x, art[i].focus_y, art[i].zoom);
+            behind(art[i].fine, art_in[i] * fine_in[i], art[i].focus_x, art[i].focus_y, art[i].zoom);
         }
         if (picture && i == sel) {
             const std::string tag = "Where you left off";
@@ -1434,7 +1469,12 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
         const float centre = i == 0 ? seam_mid / 2 : (seam_mid + W) / 2;
         const float side_w = i == 0 ? seam_mid : W - seam_mid;
         const float tw = std::min(side_w - 88, float(300 + 90 * on));  // clear of the slant at the title's foot
-        if (art_in[i] < 1) title_fit(g, {centre - tw / 2, 486, tw, 72}, true, a255(1 - art_in[i]));
+        if (art_in[i] < 1)
+            if (SDL_Texture* t = art_texture(name_art(i))) {
+                const SDL_FRect dst = frect(contain_rect(name_art(i)->w, name_art(i)->h, {centre - tw / 2, 486, tw, 72}));
+                SDL_SetTextureAlphaMod(t, Uint8(a255(1 - art_in[i])));
+                SDL_RenderTexture(renderer_, t, nullptr, &dst);
+            }
         if (!art[i].empty()) {
             const bool lower = !note_.empty() || (i == 0 && (view.update_available || view.update_ready));
             const auto logo = [&](const std::shared_ptr<const ArtPixels>& p, double alpha) {
@@ -1525,12 +1565,12 @@ void Window::draw_picker(const View& view, const std::vector<Stop>& stops) {
         if (view.update_downloading)
             round_rect({936, 60, 312 * std::clamp(view.update_progress, 0.0f, 1.0f), 3}, 2, kGold, 255);
     }
-    scene_card(g, sel, home_scene(), true);
+    scene_card(view, sel, home_scene(), true);
     // The game panel: title art, honest status, and the actions.
     const SDL_FRect panel{932, 92, 320, float(kHomeSceneH)};
     round_rect(panel, 12, kCardBg, 255);
     round_border(panel, 12, kBorder, 255);
-    title_fit(g, {954, 112, 276, 66}, true);
+    title_fit(view, sel, {954, 100, 276, 86}, true);
     const auto [status, colour] = picker_status(g);
     const float pw = text_width(status, kBody) + 34;
     round_rect({1092 - pw / 2, 192, pw, 28}, 14, kInkS, 255);
@@ -1558,7 +1598,7 @@ void Window::draw_picker(const View& view, const std::vector<Stop>& stops) {
     const SDL_FRect card{248, 591, 660, 101};
     round_rect(card, 12, kCardBg, 255);
     round_border(card, 12, kBorder, 255);
-    scene_card(other, 1 - sel, {260, 599, 118, 85}, false);
+    scene_card(view, 1 - sel, {260, 599, 118, 85}, false);
     text(398, 606, "ALSO IN YOUR LIBRARY", kSmall, kDim);
     text(398, 626, fit(other.title, kF22, 330), kF22, kText);
     text(398, 656, picker_status(other).first, kNote, picker_status(other).second);
@@ -1583,7 +1623,7 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
     text(368, 26, "Game details", kHeading, kText);
     if (view.update_available || view.update_ready)
         pc_button(update_rect(), update_label(view), kGold, false, ui_hot(stops, kUiUpdate), !view.update_downloading);
-    scene_card(g, sel, {248, 84, 400, 288}, true);
+    scene_card(view, sel, {248, 84, 400, 288}, true);
     const std::string rows[3] = {play_label(g.installed, g.old_build),
                                  g.resume_time.empty() ? "No resume point" : "Resume where you quit",
                                  install_label(g)};
@@ -1593,7 +1633,7 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
     // Launcher options is not a per-game action: it lives once, in the rail.
     if (g.installed) pc_button({248, 554, 400, 44}, "Change ROM", kGameLight[sel], false, ui_hot(stops, kUiChangeRom));
     text(248, 642, "Saves and settings are kept when a game is rebuilt.", kNote, kDim);
-    title_fit(g, {676, 80, 420, 68}, false);
+    title_fit(view, sel, {676, 74, 400, 78}, false);
     text(676, 156, fit(picker_status(g).first + (g.resume_time.empty() ? "" : "  ·  Resume point " + g.resume_time), kBody, 576), kBody, kMuted);
     pc_button({1082, 144, 170, 36}, "Remap controls", kGameLight[sel], false, ui_hot(stops, kUiRemap));
     const SDL_FRect card{676, 188, 576, 308};
@@ -2146,19 +2186,16 @@ void Window::draw_hero(const View& view, const std::vector<Stop>& stops, uint32_
     const float cx = kSidebarW;
     const float cw = w_ - kSidebarW;
 
-    // Scene-led hero: original picker scene, cover fallback, opt-in faded
-    // continue picture over it, opaque plates below for all text/buttons.
+    // The game's own painting (our plain picture without a ROM), its logo or name at the foot, the opt-in faded
+    // continue picture over it, opaque plates below for all text and buttons.
     const GameEntry* ge=nullptr;
     if(!view.games.empty()) ge=&view.games[size_t(std::clamp(view.selected_game,0,int(view.games.size())-1))];
-    int img_w=0,img_h=0; SDL_Texture* art=nullptr;
-    if(ge) art=ensure_png_texture(ge->scene_png,ge->scene_png_size,&img_w,&img_h);
-    if(!art&&ge) art=ensure_png_texture(ge->cover_png,ge->cover_png_size,&img_w,&img_h);
+    const int which=ge?std::clamp(view.selected_game,0,1):0, kind=ge?(ge->id=="st"):view.art;
     SDL_FRect hero{cx+24,24,cw-48,h_-190};
-    if(art&&img_w>0&&img_h>0){
-        float sc=std::max(hero.w/img_w,hero.h/img_h);
-        SDL_FRect src{(img_w-hero.w/sc)/2,(img_h-hero.h/sc)/2,hero.w/sc,hero.h/sc};
-        render_rounded_texture(renderer_,art,src,float(img_w),float(img_h),hero,14);
-    } else text(cx+48.0f,160.0f,view.title,kTitle,kText);
+    const ArtNow now=art_now(view,which);
+    painting(now,kind,hero,14);
+    const float logo_h=std::min(130.0f,hero.h*.34f);
+    title_art(now,kind,{hero.x+20,now.art.logo_top&&now.in>0?hero.y+12:hero.y+hero.h-logo_h-14,hero.w-40,logo_h},true);
     if(view.continue_picture&&ge&&!ge->resume_picture.empty()){
         int pw=0,ph=0;
         if(SDL_Texture* pic=ensure_file_texture(ge->resume_picture,&pw,&ph); pic&&pw>0&&ph>0){
@@ -2989,6 +3026,7 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
 
 void Window::draw(const View& view, const std::vector<Stop>& stops, bool present) {
     if (suite(view)) { w_ = float(sbs_width(view)); h_ = 720; }
+    art_fading_ = false;
     const uint32_t accent = active_accent(view);
     if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) {
         SDL_SetRenderDrawColor(renderer_, R(kMidnight), G(kMidnight), B(kMidnight), 255);
@@ -3180,7 +3218,12 @@ void Window::render_build_progress(const View& view, const BuildProgress& bp) {
     // Header: optional cover thumbnail + title + right-aligned compiler pill
     float title_x = cx + pad;
     int img_w = 0, img_h = 0;
-    if (SDL_Texture* cov = ensure_png_texture(bp.cover_png, bp.cover_png_size, &img_w, &img_h);
+    if (bp.game >= 0) {
+        art_still_ = true;  // (this page is not redrawn by the launcher's own loop)
+        painting(art_now(view, view.games.size() > 1 ? bp.game : 0), bp.game, {title_x, y, 44, 44}, 8);
+        art_still_ = false;
+        title_x += 58.0f;
+    } else if (SDL_Texture* cov = ensure_png_texture(bp.cover_png, bp.cover_png_size, &img_w, &img_h);
         cov && img_w > 0 && img_h > 0) {
         const float thumb = 44.0f;
         const float sc = std::min(thumb / float(img_w), thumb / float(img_h));
