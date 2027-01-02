@@ -157,9 +157,12 @@ void Openings::decode(Player& p, fs::path file, std::string key) {
         }
         wake_window();
     }
-    std::lock_guard<std::mutex> g(p.lock);
-    p.failed = true;
-    p.now.reset();
+    const bool damaged = r.at() > 0;  // (some of it played: the next start of the launcher makes it again)
+    r.close();
+    std::error_code ec;
+    if (damaged) fs::remove(file, ec);
+    { std::lock_guard<std::mutex> g(p.lock); p.failed = true, p.now.reset(); }
+    wake_window();
 }
 void Openings::play(bool active, int chosen, bool theme_ready) {
     constexpr uint64_t kSettle = 300, kFade = 900, kLongest = 10000;  // ms (kSettle: as the music's)

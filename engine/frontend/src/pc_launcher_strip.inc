@@ -171,7 +171,7 @@ void Window::draw_strip_scene(const View& view, int game, double alpha, bool fre
         return;
     }
     const OpeningShown shown = view.opening ? view.opening(game) : OpeningShown{};
-    const bool usable = !fresh_only || shown.fresh;
+    const bool usable = fresh_only ? shown.fresh : shown.frame || shown.expected;  // (not one that failed)
     SDL_Texture* video = usable ? video_texture(shown, game) : nullptr;
     double in = 0;
     if (!video) video_since_[game] = 0;

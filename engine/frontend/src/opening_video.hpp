@@ -279,6 +279,7 @@ public:
         at_++;
         return std::fread(jpeg.data(), 1, n, file_.f) == n;
     }
+    void close() { file_.close(); }
     bool rewind() { return at_ = 0, file_.f && std::fseek(file_.f, start_, SEEK_SET) == 0; }
     uint32_t at() const { return at_; }
 
