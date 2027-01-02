@@ -35,6 +35,20 @@ public class UpdateCheckTest {
         assertNull(r);
     }
 
+    /** The phone goes by the build's number (minutes, later is newer), not by the version's name. */
+    @Test
+    public void tenComesAfterNine() throws Exception {
+        final String both = "["
+                + "{\"tag_name\":\"suite-v0.2.10\",\"draft\":false,\"prerelease\":false,\"body\":\"versionCode: 528900\",\"assets\":[{\"name\":\"PhantomTracks.apk\",\"browser_download_url\":\"https://example.invalid/10.apk\"}]},"
+                + "{\"tag_name\":\"suite-v0.2.9\",\"draft\":false,\"prerelease\":false,\"body\":\"versionCode: 527000\",\"assets\":[{\"name\":\"PhantomTracks.apk\",\"browser_download_url\":\"https://example.invalid/9.apk\"}]}"
+                + "]";
+        final UpdateCheck.Release r = UpdateCheck.findRelease(both, "PhantomTracks.apk", "suite-v", false);
+        assertNotNull(r);
+        assertEquals("suite-v0.2.10", r.tag);
+        assertTrue(r.code > 527000L);
+        assertTrue(UpdateCheck.tagMatches("suite-v0.2.10", "suite-v"));
+    }
+
     @Test
     public void filtersByGameTagPrefixAndAllowsLegacyVTags() throws Exception {
         final String multiStream = "["
