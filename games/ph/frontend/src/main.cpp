@@ -9571,7 +9571,7 @@ int main(int argc, char** argv) {
             static float last_mx = mx, last_my = my;
             const uint32_t kb = menu_open ? 0u : keyboard_buttons(settings.buttons);
             const auto way = [kb](uint32_t less, uint32_t more) { return ((kb & more) ? 1 : 0) - ((kb & less) ? 1 : 0); };
-            const bool mouse_used = mouse_here && (mouse_buttons != 0 || std::hypot(mx - last_mx, my - last_my) > 0.5f);
+            const bool mouse_used = mouse_here && ntr::KeyAim::mouse_aims(mouse_buttons, std::hypot(mx - last_mx, my - last_my));
             last_mx = mx, last_my = my;
             key_aim.step(shared.aim_active.load(), way(ntr::KeyLeft, ntr::KeyRight), way(ntr::KeyUp, ntr::KeyDown), mouse_used,
                          SDL_GetTicks());

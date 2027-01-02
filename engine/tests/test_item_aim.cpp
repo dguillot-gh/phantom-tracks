@@ -1088,6 +1088,15 @@ void test_keys_or_mouse() {
     CHECK(k.x() == 0);  // (a new hold, the mouse used a moment ago: still its)
     k.step(true, 1, 0, false, 50 + ntr::KeyAim::kMouseRestMs);
     CHECK(k.x() == 1);  // (at rest long enough)
+
+    // The item button on a mouse's middle or side button (SDL's masks 2, 8, 16), held all the while: the keys still aim.
+    for (const uint32_t b : {2u, 8u, 16u}) {
+        ntr::KeyAim m;
+        for (uint64_t t = 0; t < 100; t += 16) m.step(true, t >= 48 ? -1 : 0, 0, ntr::KeyAim::mouse_aims(b, 0.0f), t);
+        CHECK(m.x() == -1);
+    }
+    CHECK(ntr::KeyAim::mouse_aims(1, 0) && ntr::KeyAim::mouse_aims(4, 0) && ntr::KeyAim::mouse_aims(8 | 1, 0));
+    CHECK(ntr::KeyAim::mouse_aims(0, 2.0f) && ntr::KeyAim::mouse_aims(16, 2.0f) && !ntr::KeyAim::mouse_aims(0, 0));
 }
 
 // Locked on to something: every item starts aimed there, and is the player's as soon as they aim.
