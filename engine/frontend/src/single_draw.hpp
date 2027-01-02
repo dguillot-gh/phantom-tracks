@@ -656,7 +656,7 @@ public:
     // scene is up or may come; off forgets what was kept).
     void want(LayerWants& wants, bool on) {
         if (!on) {
-            if (on_) held_.clear(), hud_.clear(), box_[0].shown = box_[1].shown = false;
+            if (on_) held_.clear(), hud_.clear(), field_.clear(), field_px_.clear(), box_[0].shown = box_[1].shown = false;
             on_ = false;
             return;
         }
@@ -665,8 +665,11 @@ public:
     }
     // Once a game frame: keeps each screen's 2D from the pictures this frame brought (of the frame before or an older
     // one: each says which screen engine A was on then, and the HUD's moves).
-    void judge(const Frame& f, bool count_game_frame) {
+    // `objs`: the touch screen's sprites, `on_field`: whether one marks a place on the floor (FieldSprites).
+    void judge(const Frame& f, bool count_game_frame, const std::vector<ObjRect>* objs = nullptr,
+               bool (*on_field)(const ObjRect&) = nullptr) {
         if (!on_ || !count_game_frame) return;
+        if (objs && on_field) field_.frame(*objs, on_field);
         for (int e = 0; e < 2; e++) {
             const Frame::LayerPicture* p = find_layer_read(f, k2d_[e]);
             if (!p || !p->pixels_new || !p->from) continue;
@@ -681,8 +684,11 @@ public:
             }
             if (e != 0 || p->from->wide_layer != 1) continue;
             // (the touch screen's HUD: where its pixels are, its moves)
+            std::vector<uint32_t>& own = held_.at(1, 0).px;
+            field_.lift(own, w, field_px_);
+            field_dirty_ = true;
             hud_.opaque.resize(size_t(w) * 192u);
-            for (size_t i = 0; i < hud_.opaque.size(); i++) hud_.opaque[i] = (p->pixels[i] >> 24) != 0;
+            for (size_t i = 0; i < hud_.opaque.size(); i++) hud_.opaque[i] = (own[i] >> 24) != 0;
             hud_.width = w;
             hud_.moves_count = std::min(p->from->hud_moves, int(hud_.moves.size()));
             for (int i = 0; i < hud_.moves_count; i++) {
@@ -696,6 +702,7 @@ public:
         for (int screen = 0; screen < 2; screen++)
             for (int e = 0; e < 2; e++) held_.at(screen, e).dirty = held_.at(screen, e).width > 0;
         for (Box& b : box_) b.dirty = b.shown;
+        field_dirty_ = true;
     }
     // The touch screen's own 2D (engine A's: a boss's name) over another screen's picture at `r`, as wide as that is.
     void draw_touch_2d(GlPresenter& gl, const Frame& f, const Rect& r, bool smooth) {
@@ -737,6 +744,14 @@ public:
                 // (a 256-pixel picture is the screen's DS pixels, the middle of its wide place)
                 const float side = (width - float(p.width)) * 0.5f / width;
                 const Rect where{r.x + r.w * side, r.y, r.w * float(p.width) / width, r.h};
+                if (screen == 1 && e == 0 && s.hud.w > 0 && field_px_.size() == p.px.size()) {
+                    // (what marks a place on the floor: under the HUD, where the touch screen is in the view. Image 3 is
+                    // free: engine B's picture of this screen is not shown with the HUD)
+                    const Rect& b = s.views.bottom;
+                    gl.image(3, field_dirty_ ? field_px_.data() : nullptr, p.width, 192,
+                             {b.x + b.w * side, b.y, b.w * float(p.width) / width, b.h}, smooth);
+                    field_dirty_ = false;
+                }
                 if (room && screen == 0) {
                     const float q = where.w * 0.25f, mid = s.picture.x + s.picture.w * 0.5f, u = s.picture.h / 192.0f;
                     const float out = room->hud > 0 ? std::min(room->hud * u, s.picture.w * 0.5f) : s.picture.w * 0.5f;
@@ -813,6 +828,9 @@ private:
     bool on_ = false;
     Box box_[2];  // (the top screen's message box, on either engine)
     HeldScreens2D held_;
+    FieldSprites field_;
+    std::vector<uint32_t> field_px_;  // (their pixels, as large as the HUD's picture)
+    bool field_dirty_ = false;
     OneCameraHud hud_;  // (the touch screen's HUD as kept: its pixels and moves; `where` set when drawn)
     // The 3D (engine A's BG0, its backdrop where it is clear) and each engine's 2D without bitmaps, read back.
     const LayerJob k3d_{0, LayerJob::BG0, true, false, false};

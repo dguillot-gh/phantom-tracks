@@ -2157,8 +2157,12 @@ public:
             const bool look = buttons_on && s_.choice_select.load();
             // (Zelda's icons; the train lever's side; a block's arrows)
             const bool debug = st::pad_debug();
+<<<<<<< HEAD
             const bool fb_on = ntr::pad::flute_buttons.load() && s_.flute_buttons_ok.load();
             st::set_touch_objs((look && debug) || s_.zelda_ok.load() || train_on || (buttons_on && link_free) || cutscene || st::menus::ui_shop_page(touch_mode) || (single_hints_ && s_.single_now.load()) || (fb_on && flute_active));
+=======
+            st::set_touch_objs((look && debug) || s_.zelda_ok.load() || train_on || (buttons_on && link_free) || cutscene || st::menus::ui_shop_page(touch_mode) || (single_hints_ && s_.single_now.load()) || one_cam_up_);
+>>>>>>> bb42e6fb (Spirit Tracks, Byrne's fight: the swirl at Zelda's feet is where she stands)
             const bool lr_ready = link_free && !train && (held & (ntr::KeyL | ntr::KeyR));
             const bool can = look && (link_free || game_bar) && !cutscene && !dialogue && !item && !lr_ready && !aiming &&
                              !seq_busy && !shop_.active && !flute_active;
@@ -4117,7 +4121,10 @@ private:
                 // Two-screen 3D as one picture: boss_cam (above). (His also frames the title so; here the title keeps
                 // its joined view, TitleJoined, which comes first.)
                 one_cam_.want(layer_want_, boss_cam);
-                one_cam_.judge(frame, count_game_frame);
+                std::vector<ntr::ObjRect> touch_sprites;
+                uint32_t touch_seq = 0;
+                if (boss_cam) st::touch_objs(1, touch_sprites, touch_seq);
+                one_cam_.judge(frame, count_game_frame, &touch_sprites, st::zelda::swirl_sprite);
                 sf.one_camera = boss_cam;
                 sf.peek = s_.single_peek.load();
                 if (ntr::single_scene_of(sf) != ntr::SingleScene::Field) s_.single_peek = false;  // (the field's)
