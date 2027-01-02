@@ -74,15 +74,19 @@ const NarcFile* by_name(const std::vector<NarcFile>& files, const std::string& n
 
 }  // namespace
 
-std::span<const uint8_t> nds_file(std::span<const uint8_t> rom, const std::string& path) {
-    if (rom.size() < 0x200) return {};
+std::pair<uint32_t, uint32_t> nds_range(std::span<const uint8_t> rom, const std::string& path) {
+    if (rom.size() < 0x200) return {0, 0};
     const uint32_t fnt = u32(rom, 0x40), fat = u32(rom, 0x48), fat_size = u32(rom, 0x4C);
-    if (fnt >= rom.size() || fat >= rom.size()) return {};
+    if (fnt >= rom.size() || fat >= rom.size()) return {0, 0};
     uint16_t id = 0;
-    if (!find(rom, fnt, 0xF000, path, id, 0) || size_t(id) * 8 + 8 > fat_size) return {};
+    if (!find(rom, fnt, 0xF000, path, id, 0) || size_t(id) * 8 + 8 > fat_size) return {0, 0};
     const uint32_t start = u32(rom, fat + size_t(id) * 8), end = u32(rom, fat + size_t(id) * 8 + 4);
-    if (end < start || end > rom.size()) return {};
-    return rom.subspan(start, end - start);
+    return end < start ? std::pair{0u, 0u} : std::pair{start, end};
+}
+
+std::span<const uint8_t> nds_file(std::span<const uint8_t> rom, const std::string& path) {
+    const auto [start, end] = nds_range(rom, path);
+    return end > rom.size() ? std::span<const uint8_t>{} : rom.subspan(start, end - start);
 }
 
 std::vector<uint8_t> unpack(std::span<const uint8_t> d) {

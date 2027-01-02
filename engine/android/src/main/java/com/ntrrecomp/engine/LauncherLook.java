@@ -1606,6 +1606,7 @@ final class LauncherLook {
                 {"TinyCC", "Embedded runtime C compiler for ROM modules"},
                 {"Inter Font", "UI typography"},
                 {"RocknRoll One Font", "HD dialogue typography"},
+                {"waifu2x (MIT)", "Enlarges the launcher's pictures from your ROM"},
                 {"stb_truetype", "Single-header TrueType font rasterizer"},
         };
         for (String[] c : credits) {

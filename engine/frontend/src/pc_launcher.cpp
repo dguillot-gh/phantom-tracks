@@ -1029,6 +1029,24 @@ SDL_Texture* Window::ensure_file_texture(const std::string& path, int* w, int* h
     if (h) *h = c.h;
     return c.tex;
 }
+SDL_Texture* Window::art_texture(const std::shared_ptr<const ArtPixels>& p) {
+    if (!p || p->w <= 0 || p->h <= 0) return nullptr;
+    for (const ArtTex& a : art_)
+        if (a.of == p) return a.tex;
+    std::erase_if(art_, [](const ArtTex& a) {  // nobody else has it any more: another one took its place
+        if (a.of.use_count() > 1) return false;
+        SDL_DestroyTexture(a.tex);
+        return true;
+    });
+    SDL_Texture* tex = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, p->w, p->h);
+    if (tex) {
+        SDL_UpdateTexture(tex, nullptr, p->argb.data(), p->w * 4);
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
+    }
+    art_.push_back({p, tex});
+    return tex;
+}
 // ---- The PC library, game page and launcher options -------------------------
 // A Windows launcher in the existing chrome, PC-native in shape: the 220-unit sidebar Settings already uses, a spacious
 // main pane for mouse and keyboard, the 2000x1440 scenes whole in panels of
@@ -1188,16 +1206,18 @@ bool Window::scene_card(const GameEntry& g, int game, const SDL_FRect& r, bool p
     }
     return false;
 }
-void Window::title_fit(const GameEntry& g, const SDL_FRect& box, bool centre) {
+void Window::title_fit(const GameEntry& g, const SDL_FRect& box, bool centre, int alpha) {
     int iw = 0, ih = 0;
     SDL_Texture* tex = ensure_png_texture(g.title_png, g.title_png_size, &iw, &ih);
     if (!tex || iw <= 0 || ih <= 0) {
-        text(centre ? box.x + (box.w - text_width(g.title, kF32)) / 2 : box.x, box.y + 12, g.title, kF32, kWhite);
+        text(centre ? box.x + (box.w - text_width(g.title, kF32)) / 2 : box.x, box.y + 12, g.title, kF32, kWhite, alpha);
         return;
     }
     SDL_FRect dst = frect(contain_rect(iw, ih, {box.x, box.y, box.w, box.h}));
     if (!centre) dst.x = box.x;
+    SDL_SetTextureAlphaMod(tex, Uint8(alpha));
     SDL_RenderTexture(renderer_, tex, nullptr, &dst);
+    SDL_SetTextureAlphaMod(tex, 255);
 }
 // The sidebar, shared with Settings and About: same rail, same colours.
 float Window::word_badge(const std::string& word, float x, float cy) {
@@ -1315,12 +1335,23 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
     const float W = float(sbs_width(view)), ox = float(picker_offset(W));
     const float seam_mid = float(picker_seam_mid(raw)) + ox;
     round_rect({0, 0, W, 720}, 0, kInkS, 255);
+    RomArtShown art[2];
+    double art_in[2] = {}, fine_in[2] = {};  // how far each has faded in
+    art_fading_ = false;
+    const uint64_t now = SDL_GetTicks();
+    const auto faded = [&](bool there, uint64_t& since) {
+        if (!there) { since = 0; return 0.0; }
+        if (!since) since = std::max<uint64_t>(now, 1);
+        const double t = art_still_ || view.splash_fade ? 1 : std::min(1.0, double(now - since) / 450.0);
+        art_fading_ = art_fading_ || t < 1;
+        return launcher_ux::smooth(t);
+    };
     for (int i = 0; i < 2; i++) {
         const auto& g = view.games[size_t(i)];
         const double on = picker_on(raw, i);
         const float centre = i == 0 ? seam_mid / 2 : (seam_mid + W) / 2;
         // The player's own picture, else a current continue picture when
-        // opted in, else the scene.
+        // opted in, else the game's own painting, else the scene.
         SDL_Texture* tex = nullptr;
         int iw = 0, ih = 0;
         SDL_FRect src{};
@@ -1338,31 +1369,53 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
                 picture = true;
             } else tex = nullptr;
         }
-        if (!tex) {
+        if (!tex && view.rom_art) art[i] = view.rom_art(i);
+        art_in[i] = faded(!art[i].empty(), art_since_[i]);
+        fine_in[i] = faded(art[i].fine != nullptr, art_fine_since_[i]);
+        if (!art[i].plain) fine_in[i] = art[i].fine ? 1 : 0;
+        if (!tex && art_in[i] < 1) {
             tex = ensure_png_texture(g.scene_png, g.scene_png_size, &iw, &ih);
             src = {0, 0, float(iw), float(ih)};
         }
-        if (tex && iw > 0 && ih > 0 && src.w > 0 && src.h > 0) {
-            // Fixed scale for the whole travel, centred on the moving side:
-            // the seam reveals the scene, it never zooms it. Drawn in thin
-            // clipped bands along the seam, not as two huge textured
-            // triangles: the software renderer drops those (the first
-            // screenshots came back with whole triangles missing), and the
-            // gold seam covers the bands' 0.8-unit steps.
-            const float scale = std::max({720.0f / src.h, 1280 * .80f / src.w, W * .60f / src.w});
-            const SDL_FRect dst{centre - src.w * scale / 2, (720 - src.h * scale) / 2,
-                                src.w * scale, src.h * scale};
-            const Uint8 light = Uint8(a255(picker_light(on, picture)));
-            SDL_SetTextureColorMod(tex, light, light, light);
+        // Drawn in thin clipped bands along the seam, not as two huge textured
+        // triangles: the software renderer drops those (the first
+        // screenshots came back with whole triangles missing), and the
+        // gold seam covers the bands' 0.8-unit steps.
+        const auto behind_seam = [&](SDL_Texture* t, const SDL_FRect& from, const SDL_FRect& dst, double light, double alpha) {
+            const Uint8 l = Uint8(a255(light));
+            SDL_SetTextureColorMod(t, l, l, l);
+            SDL_SetTextureAlphaMod(t, Uint8(a255(alpha)));
             for (int band = 0; band < 144; band++) {
                 const float y = band * 5.0f, seam = float(picker_seam_x(raw, y + 2.5)) + ox;
                 const SDL_Rect clip = i == 0 ? SDL_Rect{0, int(y), int(seam + .5f), 5}
                                              : SDL_Rect{int(seam + .5f), int(y), int(W) - int(seam + .5f), 5};
                 SDL_SetRenderClipRect(renderer_, &clip);
-                SDL_RenderTexture(renderer_, tex, &src, &dst);
+                SDL_RenderTexture(renderer_, t, &from, &dst);
             }
             SDL_SetRenderClipRect(renderer_, nullptr);
-            SDL_SetTextureColorMod(tex, 255, 255, 255);
+            SDL_SetTextureColorMod(t, 255, 255, 255);
+            SDL_SetTextureAlphaMod(t, 255);
+        };
+        if (tex && iw > 0 && ih > 0 && src.w > 0 && src.h > 0) {
+            // Fixed scale for the whole travel, centred on the moving side:
+            // the seam reveals the scene, it never zooms it.
+            const float scale = std::max({720.0f / src.h, 1280 * .80f / src.w, W * .60f / src.w});
+            const SDL_FRect dst{centre - src.w * scale / 2, (720 - src.h * scale) / 2,
+                                src.w * scale, src.h * scale};
+            behind_seam(tex, src, dst, picker_light(on, picture), 1);
+        }
+        if (!art[i].empty()) {
+            const double top = picker_seam_x(raw, kPickerRailH) + ox, foot = picker_seam_x(raw, kDesignH) + ox;
+            const double widest = kPickerChosen + ox + (kDesignH / 2 - kPickerRailH) * kPickerSlant;
+            const auto painting = [&](const std::shared_ptr<const ArtPixels>& p, double alpha) {
+                SDL_Texture* t = alpha > 0 ? art_texture(p) : nullptr;
+                if (!t) return;
+                const SDL_FRect dst = frect(art_rect(p->w, p->h, i == 0 ? 0 : std::min(top, foot), i == 0 ? std::max(top, foot) : W,
+                                                     kPickerRailH, kDesignH, widest, art[i].focus_x, art[i].focus_y, art[i].zoom));
+                behind_seam(t, {0, 0, float(p->w), float(p->h)}, dst, picker_light(on, false, true), alpha);
+            };
+            if (fine_in[i] < 1) painting(art[i].plain, art_in[i]);
+            painting(art[i].fine, art_in[i] * fine_in[i]);
         }
         if (picture && i == sel) {
             const std::string tag = "Where you left off";
@@ -1381,7 +1434,21 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
         const float centre = i == 0 ? seam_mid / 2 : (seam_mid + W) / 2;
         const float side_w = i == 0 ? seam_mid : W - seam_mid;
         const float tw = std::min(side_w - 88, float(300 + 90 * on));  // clear of the slant at the title's foot
-        title_fit(g, {centre - tw / 2, 486, tw, 72}, true);
+        if (art_in[i] < 1) title_fit(g, {centre - tw / 2, 486, tw, 72}, true, a255(1 - art_in[i]));
+        if (!art[i].empty()) {
+            const bool lower = !note_.empty() || (i == 0 && (view.update_available || view.update_ready));
+            const auto logo = [&](const std::shared_ptr<const ArtPixels>& p, double alpha) {
+                SDL_Texture* t = alpha > 0 ? art_texture(p) : nullptr;
+                if (!t) return;
+                const SDL_FRect dst = frect(art_logo(p->w, p->h, centre, side_w, on, art[i].logo_top, lower));
+                const Uint8 light = Uint8(a255(.8 + .2 * on));
+                SDL_SetTextureColorMod(t, light, light, light);
+                SDL_SetTextureAlphaMod(t, Uint8(a255(alpha)));
+                SDL_RenderTexture(renderer_, t, nullptr, &dst);
+            };
+            if (fine_in[i] < 1) logo(art[i].plain_logo, art_in[i] * (1 - fine_in[i]));
+            logo(art[i].fine_logo, art_in[i] * fine_in[i]);
+        }
         const auto [status, colour] = picker_status(g);
         const float pw = text_width(status, kBody) + 34;
         round_rect({centre - pw / 2, 570, pw, 28}, 14, kInkS, a255(.55 + .45 * on));
@@ -1962,10 +2029,10 @@ void Window::draw_splash(const View& view) {
 }
 
 bool Window::capture(View& view, int page, const std::string& path, double splash_t, bool fade_only, int category, int window_w, int controls_mode,
-                     int edit_option) {
+                     int edit_option, int window_h) {
     if (!renderer_) return false;
     suite_canvas_ = suite(view);
-    SDL_SetWindowSize(window_, window_w, 720);
+    SDL_SetWindowSize(window_, window_w, window_h);
     fit_window();
     page_ = page;
     picker_from_ = picker_to_ = std::clamp(view.selected_game, 0, 1);  // a settled seam in a still
@@ -1982,7 +2049,9 @@ bool Window::capture(View& view, int page, const std::string& path, double splas
     if (edit_option >= 0 && size_t(edit_option) < view.options.size())
         edit_option_ = edit_option, edit_.set(view.options[size_t(edit_option)].value);
     auto stops = layout(view);
+    art_still_ = true;
     draw(view, stops, false);
+    art_still_ = false;
     edit_option_ = -1;
     SDL_Surface* shot = SDL_RenderReadPixels(renderer_, nullptr);
     splash_active_ = false;
@@ -2894,7 +2963,7 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
     entry("zeldaret/ph and zeldaret/st", "The decompilation projects, for names and other facts.");
     entry("melonDS", "For the parts of the DS that are not recompiled.");
     heading("Open source parts");
-    wrapped("TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter and RocknRoll One fonts, "
+    wrapped("TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, waifu2x, the Inter and RocknRoll One fonts, "
             "and Kenney's Input Prompts. Android and Windows compiler builds also use work from Termux "
             "and llvm-mingw, with libxml2, zlib, Zstandard, libffi and GNU libiconv.",
             kNote, kMuted, 18.0f);
@@ -3708,7 +3777,7 @@ Action Window::run(View& view) {
         SDL_Event e;
         const bool seam_moving = page_ == 0 && side_by_side_home(view) && !view.splash_fade &&
                                  SDL_GetTicks() - picker_start_ < 300;
-        if (!SDL_WaitEventTimeout(&e, seam_moving ? 16 : 50)) continue;
+        if (!SDL_WaitEventTimeout(&e, seam_moving || art_fading_ ? 16 : 50)) continue;
         do {
             if (edit_option_ >= 0) {
                 Action a = Action::None;

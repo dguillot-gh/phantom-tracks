@@ -64,6 +64,19 @@ enum class Category {
     Count = 9,
 };
 
+// A game's own painting and logo from the player's ROM (pc_launcher_art.hpp): plainly enlarged at once, then the better
+// ones. Empty: none (yet).
+struct ArtPixels {
+    int w = 0, h = 0;
+    std::vector<uint32_t> argb;
+};
+struct RomArtShown {
+    std::shared_ptr<const ArtPixels> plain, plain_logo, fine, fine_logo;
+    float focus_x = .5f, focus_y = .5f, zoom = 1;
+    bool logo_top = false;
+    bool empty() const { return !plain && !fine; }
+};
+
 struct GameEntry {
     std::string id;
     std::string short_name;
@@ -191,6 +204,7 @@ struct View {
     // 0 = no music hint, 1 = on, 2 = off, 3 = making; read live when set.
     std::function<int()> music_hint;
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
+    std::function<RomArtShown(int)> rom_art;  // Side by side: a game's pictures as they are now, asked every frame
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
     BossRushLauncherModel* boss_rush = nullptr;
 };
@@ -227,7 +241,7 @@ public:
     void reopen_pads();
     // Headless screenshots (dummy video + software renderer): one composed
     // frame of a synthetic view to a PNG, splash time injected, no GUI.
-    bool capture(View& view, int page, const std::string& path, double splash_t = -1, bool fade_only = false, int category = -1, int window_w = 1280, int controls_mode = -1, int edit_option = -1);
+    bool capture(View& view, int page, const std::string& path, double splash_t = -1, bool fade_only = false, int category = -1, int window_w = 1280, int controls_mode = -1, int edit_option = -1, int window_h = 720);
 
 private:
     struct Fonts;
@@ -291,7 +305,7 @@ private:
     // The scene whole (contain, never cover), or the game's continue picture
     // whole when it is opted in and current; true when a picture was drawn.
     bool scene_card(const GameEntry& g, int game, const SDL_FRect& r, bool picture);
-    void title_fit(const GameEntry& g, const SDL_FRect& box, bool centre);
+    void title_fit(const GameEntry& g, const SDL_FRect& box, bool centre, int alpha = 255);
     std::vector<Stop> layout_suite(const View& view) const;
     std::vector<int> launcher_rows(const View& view) const;
     Action suite_key(View& view, int code);  // launcher_ux pages: one input vocabulary
@@ -382,6 +396,12 @@ private:
     uint64_t splash_last_ = 0;
     struct PictureTex { launcher_ux::PictureStamp stamp; SDL_Texture* tex = nullptr; int w = 0, h = 0; };
     std::vector<PictureTex> pictures_;  // both games' continue pictures
+    struct ArtTex { std::shared_ptr<const ArtPixels> of; SDL_Texture* tex = nullptr; };
+    std::vector<ArtTex> art_;  // both games' pictures from the ROM
+    SDL_Texture* art_texture(const std::shared_ptr<const ArtPixels>& p);
+    uint64_t art_since_[2] = {}, art_fine_since_[2] = {};  // (0: not there) when each came: they fade in
+    bool art_still_ = false;  // a screenshot: no fading
+    bool art_fading_ = false;
     float smooth_build_pct_ = 0.0f;
     bool suite_canvas_ = false;  // 1280x720 design units, scaled whole
     int game_row_ = 0, opt_row_ = 0;

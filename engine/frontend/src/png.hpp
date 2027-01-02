@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -13,5 +14,9 @@ bool write_png(const std::string& path, const uint32_t* pixels, int width, int h
 // Reads a PNG that write_png wrote (RGB, uncompressed deflate, no filters) into 0xFFRRGGBB rows. False for any other
 // PNG, or no file.
 bool read_png(const std::string& path, std::vector<uint32_t>& pixels, int& width, int& height);
+
+// The same, in memory; `alpha`: RGBA instead of RGB (decode_png reads both).
+std::vector<uint8_t> encode_png(const uint32_t* pixels, int width, int height, bool alpha = false);
+bool decode_png(std::span<const uint8_t> png, std::vector<uint32_t>& pixels, int& width, int& height);
 
 }  // namespace ntr

@@ -54,7 +54,7 @@ They played test builds and told us what was wrong:
 
 ## Open source parts
 
-TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, Morgan McGuire and Mara Gagiu's MMPX, the Inter and RocknRoll One fonts, and Kenney's Input Prompts.
+TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, Morgan McGuire and Mara Gagiu's MMPX, nagadomi's waifu2x, the Inter and RocknRoll One fonts, and Kenney's Input Prompts.
 Android and Windows compiler builds also use work from Termux and llvm-mingw, with libxml2, zlib, Zstandard, libffi
 and GNU libiconv.
 

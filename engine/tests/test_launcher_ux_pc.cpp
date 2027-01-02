@@ -223,6 +223,26 @@ int main() {
     assert(near(picker_on(0, 0), 1) && near(picker_on(0, 1), 0) && near(picker_on(1, 1), 1));
     assert(near(picker_light(1, false), 1.00) && near(picker_light(0, false), .42));
     assert(near(picker_light(1, true), .52) && near(picker_light(0, true), .30));
+    // The game's own painting: fills its side whatever its shape and however far the seam is, never zoomed by it, its
+    // ragged edge outside; the logo inside its side, above the status line or under the rail.
+    assert(near(picker_light(1, false, true), 1.00) && near(picker_light(0, false, true), .66));
+    for (const double W : {1280.0, 1680.0, 1920.0})
+        for (const double focus : {0.0, .33, .5, 1.0})
+            for (int step = 0; step <= 10; step++)
+                for (int side = 0; side < 2; side++) {
+                    const double raw = step / 10.0, ox = picker_offset(W);
+                    const double top = picker_seam_x(raw, kPickerRailH) + ox, foot = picker_seam_x(raw, kDesignH) + ox;
+                    const double x0 = side ? std::min(top, foot) : 0, x1 = side ? W : std::max(top, foot);
+                    const double widest = kPickerChosen + ox + (kDesignH / 2 - kPickerRailH) * kPickerSlant;
+                    const RectD r = art_rect(1024, 768, x0, x1, kPickerRailH, kDesignH, widest + 12, focus, focus, 1);
+                    const double ex = kArtEdge * r.w - 1e-6, ey = kArtEdge * r.h - 1e-6;
+                    assert(r.x + ex <= x0 && r.x + r.w - ex >= x1 && r.y + ey <= kPickerRailH && r.y + r.h - ey >= kDesignH);
+                    assert(near(r.w / r.h, 1024.0 / 768) && near(r.w, art_rect(1024, 768, x0, x1, kPickerRailH, kDesignH, widest + 12, .5, .5, 1).w));
+                    const double mid = picker_seam_mid(raw) + ox, side_w = side ? W - mid : mid;
+                    const RectD l = art_logo(476, 242, side ? (mid + W) / 2 : mid / 2, side_w, picker_on(raw, side), false, false);
+                    assert(l.x >= (side ? mid : 0) + 40 && l.x + l.w <= (side ? W : mid) - 40 && near(l.y + l.h, 566));
+                }
+    assert(art_logo(476, 242, 400, 770, 1, true, false).y > kPickerRailH && art_logo(476, 242, 400, 770, 1, true, true).y > 116);
     // One action set: no disabled resume on Home, no resume without a ROM.
     assert(home_actions(true, true).resume && !home_actions(true, false).resume);
     assert(!home_actions(false, true).resume && home_actions(false, false).play);

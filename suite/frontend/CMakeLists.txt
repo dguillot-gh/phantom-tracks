@@ -106,6 +106,9 @@ add_custom_command(
   DEPENDS ${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
   VERBATIM)
 
+include(${NTR_ENGINE_DIR}/cmake/LauncherArt.cmake)
+ntr_launcher_art(SUITE_LAUNCHER_ART_SRC)
+
 add_executable(PhantomTracks
   ${NTR_ENGINE_DIR}/launcher/pc_suite_main.cpp
   ${NTR_ENGINE_SRC}/pc_launcher.cpp
@@ -143,6 +146,8 @@ add_executable(PhantomTracks
   ${SUITE_MARK_SRC}
   ${SUITE_CONTROLLER_ART_SRC}
   ${NTR_ENGINE_SRC}/pc_launcher_music.cpp
+  ${NTR_ENGINE_SRC}/pc_launcher_art.cpp
+  ${SUITE_LAUNCHER_ART_SRC}
   ${NTR_ENGINE_SRC}/title_music.cpp
   ${TCC_DIR}/libtcc.c
 )

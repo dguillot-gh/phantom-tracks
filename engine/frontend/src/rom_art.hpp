@@ -49,6 +49,9 @@ RomPicture published_menu_picture(int slot);
 
 namespace rom_art {
 
+// Where a file of the ROM's file system is, {start, end}; {0, 0} if there is none. `rom` may be only a header that points
+// to the two tables right after it (launcher_art.cpp reads no more than that of a ROM on disk).
+std::pair<uint32_t, uint32_t> nds_range(std::span<const uint8_t> rom, const std::string& path);
 // A file of the ROM's file system by its path ("Screen/Layout/FactoryS.bin"); empty if there is none.
 std::span<const uint8_t> nds_file(std::span<const uint8_t> rom, const std::string& path);
 // LZ10 / LZ11 data unpacked (anything else: as it is).

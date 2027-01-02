@@ -377,8 +377,32 @@ inline double picker_on(double raw, int index) { return clamp01(1 - std::abs(smo
 inline int picker_hit(double raw, double x, double y) { return x < picker_seam_x(raw, y) ? 0 : 1; }
 // Scene chosen 1.00, other 0.42; a continue picture sits darker under the
 // titles, 0.52 chosen and 0.30 other.
-inline double picker_light(double on, bool continue_picture) {
+// The game's own painting (launcher_art.hpp) stays clear enough to be enjoyed beside the chosen one: 0.66.
+inline double picker_light(double on, bool continue_picture, bool rom_art = false) {
+    if (rom_art) return .66 + .34 * clamp01(on);
     return continue_picture ? .30 + .22 * clamp01(on) : .42 + .58 * clamp01(on);
+}
+// Where a painting goes behind one side (x0..x1 by y0..y1, its widest at the slant): large enough for the widest that
+// side gets (`widest`), so that the seam uncovers it and never zooms it; its focus in the middle as far as the side stays
+// filled; its ragged edge (kArtEdge) left out.
+inline constexpr double kArtEdge = .0118;
+inline RectD art_rect(double iw, double ih, double x0, double x1, double y0, double y1, double widest, double focus_x,
+                      double focus_y, double zoom) {
+    if (iw <= 0 || ih <= 0) return {x0, y0, x1 - x0, y1 - y0};
+    const double in = 1 - 2 * kArtEdge;
+    const double s = std::max(std::max(widest, x1 - x0) / (iw * in), (y1 - y0) / (ih * in)) * zoom;
+    const double w = iw * s, h = ih * s;
+    const double x = std::max(std::min((x0 + x1) / 2 - focus_x * w, x0 - kArtEdge * w), x1 - (1 - kArtEdge) * w);
+    return {x, y0 - kArtEdge * h - (h * in - (y1 - y0)) * focus_y, w, h};
+}
+// The logo over a painting: at the foot, above the status line, or at the top under the rail (`lower`: a message or the
+// update button is there), inside its side.
+inline RectD art_logo(double iw, double ih, double centre, double side_w, double on, bool top, bool lower) {
+    if (iw <= 0 || ih <= 0) return {centre, 566, 0, 0};
+    double h = lerp(112, 138, clamp01(on)), w = h * iw / ih;
+    const double room = std::max(0.0, side_w - 88);
+    if (w > room) h *= room / w, w = room;
+    return {centre - w / 2, top ? (lower ? 126 : 76) : 566 - h, w, h};
 }
 // The chosen game's home actions, one set in either layout: Play (or Choose
 // ROM), Resume only when there is a real resume point, Details. Never a

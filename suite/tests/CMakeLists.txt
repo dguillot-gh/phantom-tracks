@@ -292,3 +292,11 @@ target_compile_definitions(test_boss_rush_launcher PRIVATE NTR_EMBEDDED_PH_BOSSE
 target_include_directories(test_boss_rush_launcher PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
 add_test(NAME boss_rush_launcher COMMAND test_boss_rush_launcher)
 set_tests_properties(boss_rush_launcher PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
+# The launcher's pictures from the player's ROM (frontend/src/launcher_art.hpp): reading, kept files, turns, enlarging.
+include(${NTR_ENGINE_DIR}/cmake/LauncherArt.cmake)
+ntr_launcher_art(LAUNCHER_ART_SRC)
+add_executable(test_launcher_art ${NTR_ENGINE_DIR}/tests/test_launcher_art.cpp ${LAUNCHER_ART_SRC})
+target_include_directories(test_launcher_art PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+target_link_libraries(test_launcher_art PRIVATE Threads::Threads)
+add_test(NAME launcher_art COMMAND test_launcher_art)

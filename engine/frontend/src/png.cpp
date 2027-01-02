@@ -41,10 +41,10 @@ void chunk(std::vector<uint8_t>& out, const char* type, const std::vector<uint8_
 
 }  // namespace
 
-bool write_png(const std::string& path, const uint32_t* pixels, int width, int height) {
-    // Raw scanlines: filter byte 0, then RGB.
+std::vector<uint8_t> encode_png(const uint32_t* pixels, int width, int height, bool alpha) {
+    // Raw scanlines: filter byte 0, then RGB or RGBA.
     std::vector<uint8_t> raw;
-    raw.reserve(size_t(height) * (1 + size_t(width) * 3));
+    raw.reserve(size_t(height) * (1 + size_t(width) * (alpha ? 4 : 3)));
     for (int y = 0; y < height; y++) {
         raw.push_back(0);
         for (int x = 0; x < width; x++) {
@@ -52,6 +52,7 @@ bool write_png(const std::string& path, const uint32_t* pixels, int width, int h
             raw.push_back(uint8_t(p >> 16));
             raw.push_back(uint8_t(p >> 8));
             raw.push_back(uint8_t(p));
+            if (alpha) raw.push_back(uint8_t(p >> 24));
         }
     }
     // zlib stream of stored (uncompressed) deflate blocks, at most 65535 bytes each.
@@ -79,11 +80,15 @@ bool write_png(const std::string& path, const uint32_t* pixels, int width, int h
     std::vector<uint8_t> ihdr;
     put32(ihdr, uint32_t(width));
     put32(ihdr, uint32_t(height));
-    ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0});  // 8 bits, RGB, deflate, no filter method, no interlace
+    ihdr.insert(ihdr.end(), {8, uint8_t(alpha ? 6 : 2), 0, 0, 0});  // 8 bits, RGB or RGBA, deflate, no filter method, no interlace
     chunk(out, "IHDR", ihdr);
     chunk(out, "IDAT", z);
     chunk(out, "IEND", {});
+    return out;
+}
 
+bool write_png(const std::string& path, const uint32_t* pixels, int width, int height) {
+    const std::vector<uint8_t> out = encode_png(pixels, width, height);
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return false;
     const bool ok = std::fwrite(out.data(), 1, out.size(), f) == out.size();
@@ -97,6 +102,11 @@ bool read_png(const std::string& path, std::vector<uint32_t>& pixels, int& width
     uint8_t buf[65536];
     for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) in.insert(in.end(), buf, buf + n);
     std::fclose(f);
+    return decode_png(in, pixels, width, height);
+}
+
+bool decode_png(std::span<const uint8_t> in, std::vector<uint32_t>& pixels, int& width, int& height) {
+    size_t bytes = 3;  // a pixel
     auto get32 = [&](size_t at) {
         return uint32_t(in[at]) << 24 | uint32_t(in[at + 1]) << 16 | uint32_t(in[at + 2]) << 8 | in[at + 3];
     };
@@ -109,9 +119,11 @@ bool read_png(const std::string& path, std::vector<uint32_t>& pixels, int& width
         const char* type = reinterpret_cast<const char*>(&in[at + 4]);
         const uint8_t* body = &in[at + 8];
         if (std::memcmp(type, "IHDR", 4) == 0) {
+            if (len < 13) return false;
             width = int(get32(at + 8));
             height = int(get32(at + 12));
-            if (body[8] != 8 || body[9] != 2 || body[12] != 0) return false;  // 8-bit RGB, not interlaced
+            if (body[8] != 8 || (body[9] != 2 && body[9] != 6) || body[12] != 0) return false;  // 8-bit RGB(A), not interlaced
+            bytes = body[9] == 6 ? 4 : 3;
         } else if (std::memcmp(type, "IDAT", 4) == 0) {
             z.insert(z.end(), body, body + len);
         }
@@ -129,15 +141,15 @@ bool read_png(const std::string& path, std::vector<uint32_t>& pixels, int& width
         at += 5 + n;
         if (head & 1) break;
     }
-    const size_t stride = 1 + size_t(width) * 3;
+    const size_t stride = 1 + size_t(width) * bytes;
     if (raw.size() < stride * size_t(height)) return false;
     pixels.resize(size_t(width) * size_t(height));
     for (int y = 0; y < height; y++) {
         const uint8_t* row = &raw[size_t(y) * stride];
         if (row[0] != 0) return false;  // a filtered row: not one of ours
         for (int x = 0; x < width; x++) {
-            const uint8_t* p = row + 1 + x * 3;
-            pixels[size_t(y) * width + x] = 0xFF000000u | uint32_t(p[0]) << 16 | uint32_t(p[1]) << 8 | p[2];
+            const uint8_t* p = row + 1 + size_t(x) * bytes;
+            pixels[size_t(y) * width + x] = (bytes == 4 ? uint32_t(p[3]) << 24 : 0xFF000000u) | uint32_t(p[0]) << 16 | uint32_t(p[1]) << 8 | p[2];
         }
     }
     return true;

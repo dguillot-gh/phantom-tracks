@@ -14,6 +14,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -48,6 +49,7 @@
 #include "launcher_background.hpp"
 #include "launcher_ux_logic.hpp"
 #include "launcher_tracks.hpp"
+#include "pc_launcher_art.hpp"
 #include "pc_launcher_music.hpp"
 #include "title_music.hpp"
 #include "rom_note.hpp"
@@ -1347,7 +1349,10 @@ std::array<int, 3> centre_of(const fs::path& png) {
 
 // Headless screenshots of synthetic states: no data root, updater, music or
 // ROM is touched. Run with dummy video and the software renderer.
-int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
+// With --data-dir as well, Side by side with the art of the ROMs there
+// (only read; the art is made in `dir`) in every painting, window shape and
+// state, and how long each took, in the terminal.
+int run_screenshots(ntr::launcher::Window& win, const fs::path& dir, const fs::path& roms) {
     std::error_code ec;
     fs::create_directories(dir, ec);
     auto make = [&](int sel, bool ph_ready = true) {
@@ -1554,6 +1559,79 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
                      gone[2], good ? "PASS" : "FAIL");
         proof = proof && good;
     }
+    if (!roms.empty()) {
+        using Clock = std::chrono::steady_clock;
+        const auto since = [](Clock::time_point t) { return std::chrono::duration<double>(Clock::now() - t).count(); };
+        std::array<ntr::launcher::RomArt::Want, 2> want;
+        const auto games = ntr::game::registry();
+        for (size_t i = 0; i < games.size() && i < 2; i++)
+            want[i] = {games[i].id, kept_rom(roms / "games" / games[i].id, games[i]), dir / "art" / games[i].id, 0, true};
+        struct Shape { const char* name; int w, h; };
+        static constexpr Shape kShapes[] = {{"1920x1080", 1920, 1080}, {"1280x800", 1280, 800}, {"1024x768", 1024, 768},
+                                            {"2560x1080", 2560, 1080}, {"854x480", 854, 480}};
+        const auto art_shot = [&](const ntr::launcher::RomArt& art, int sel, const std::string& name, const Shape& s,
+                                  const std::function<void(ntr::launcher::View&)>& change = {}) {
+            auto v = make(sel);
+            v.launcher_layout = 1;
+            v.rom_art = [&art](int game) { return art.shown(game); };
+            if (change) change(v);
+            n++;
+            ok += win.capture(v, 0, u8(dir / (name + "-" + s.name + ".png")), -1, false, -1, s.w, -1, -1, s.h) ? 1 : 0;
+        };
+        // (the worker as the launcher has it: until `ready` says so, at most two minutes)
+        const auto wait = [](const std::function<bool()>& ready) {
+            for (int i = 0; i < 12000 && !ready(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            return ready();
+        };
+        const auto fine = [&](const ntr::launcher::RomArt& art) {
+            return wait([&] { return (want[0].rom.empty() || art.shown(0).fine) && (want[1].rom.empty() || art.shown(1).fine); });
+        };
+        for (int turn = 0; turn < int(ntr::launcher_art::paintings("ph").size()); turn++) {
+            want[0].turn = turn;
+            ntr::launcher::RomArt art;
+            auto t = Clock::now();
+            art.ensure(want, 0);
+            if (turn == 0) {  // given up in the middle, then from the start again
+                const bool came = wait([&] { return !art.shown(0).empty() || want[0].rom.empty(); });
+                std::fprintf(stderr, "art: plain picture after %.2f s%s\n", since(t), came ? "" : " (none)");
+                art_shot(art, 0, "art-before", kShapes[0]);
+                std::this_thread::sleep_for(std::chrono::milliseconds(300));
+                t = Clock::now();
+                art.stop();
+                std::fprintf(stderr, "art: stopped in %.3f s\n", since(t));
+                t = Clock::now();
+                art.ensure(want, 0);
+            }
+            proof = fine(art) && proof;
+            std::fprintf(stderr, "art: painting %d of Phantom Hourglass (and Spirit Tracks) ready after %.2f s\n", turn + 1, since(t));
+            for (const Shape& s : kShapes) {
+                art_shot(art, 0, "art-ph" + std::to_string(turn + 1), s);
+                if (turn == 0) art_shot(art, 1, "art-st", s);
+            }
+            if (turn) continue;
+            art_shot(art, 0, "art-update", kShapes[0], [](auto& v) { v.update_available = true; v.update_banner = "Update available"; });
+            art_shot(art, 0, "art-continue-picture", kShapes[0], [&](auto& v) {
+                v.games[0].continue_picture = true, v.games[0].resume_picture = u8(dir / "home-ph.png");
+            });
+            art_shot(art, 0, "art-own-background", kShapes[0], [&](auto& v) { v.games[0].background = u8(dir / "home-st.png"); });
+            for (size_t only = 0; only < 2; only++) {
+                auto one = want;
+                one[1 - only].rom.clear();
+                ntr::launcher::RomArt alone;
+                alone.ensure(one, 0);
+                wait([&] { return alone.shown(int(only)).fine != nullptr; });
+                art_shot(alone, int(only), std::string("art-only-") + one[only].game, kShapes[0]);
+            }
+        }
+        {
+            want[0].turn = 0;
+            ntr::launcher::RomArt art;
+            const auto t = Clock::now();
+            art.ensure(want, 0);
+            proof = fine(art) && proof;
+            std::fprintf(stderr, "art: kept pictures read after %.3f s\n", since(t));
+        }
+    }
     std::fprintf(stderr, "screenshots %d/%d\n", ok, n);
     return ok == n && proof ? 0 : 1;
 }
@@ -1724,7 +1802,7 @@ int main(int argc, char* argv[]) {
         SDL_Quit();
         return 1;
     }
-    if (!cli_shots.empty()) { const int rc = run_screenshots(win, fs::u8path(cli_shots)); SDL_Quit(); return rc; }
+    if (!cli_shots.empty()) { const int rc = run_screenshots(win, fs::u8path(cli_shots), cli_data_dir); SDL_Quit(); return rc; }
 
     if (!portable_error.empty())
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Portable copy", portable_error.c_str(), nullptr);
@@ -1821,6 +1899,22 @@ int main(int argc, char* argv[]) {
     start_update_check(false);
     std::string toast_msg;
     ntr::launcher::Music music;
+    // Side by side's pictures from the ROMs: another painting each time the launcher opens, in turn.
+    ntr::launcher::RomArt rom_art;
+    std::array<int, 2> art_turn{};
+    {
+        auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
+        bool turned = false;
+        for (size_t i = 0; i < games.size() && i < 2; i++) {
+            const std::string key = std::string("art_turn_") + games[i].id;
+            const std::string last = cfg_get(sh, key);
+            art_turn[i] = ntr::launcher_art::next_turn(games[i].id, last.empty() ? -1 : std::atoi(last.c_str()));
+            if (ntr::launcher_art::paintings(games[i].id).size() < 2 || kept_rom(data_root / "games" / games[i].id, games[i]).empty()) continue;
+            sh[key] = std::to_string(art_turn[i]);
+            turned = true;
+        }
+        if (turned) ntr::suite_cfg::save_ini(shared_ini_path, sh);
+    }
     bool replay_intro = false;
     bool splash_shown = false;
 
@@ -2094,6 +2188,20 @@ int main(int argc, char* argv[]) {
                 replay_intro = false;
             }
         }
+        const auto make_art = [&] {
+            std::array<ntr::launcher::RomArt::Want, 2> want;
+            for (size_t i = 0; i < games.size() && i < 2; i++) {
+                want[i].game = games[i].id;
+                want[i].dir = data_root / "games" / games[i].id;
+                want[i].rom = kept_rom(want[i].dir, games[i]);
+                want[i].turn = art_turn[i];
+                want[i].on = games.size() == 2 && ntr::launcher_ux::clamp_layout(view.launcher_layout) == 1 &&
+                             view.games[i].background.empty();
+            }
+            rom_art.ensure(want, selected);
+        };
+        make_art();
+        view.rom_art = [&rom_art](int game) { return rom_art.shown(game); };
         const ntr::launcher::Action act = win.run(view);
         if (act == ntr::launcher::Action::Quit) break;
         if (act == ntr::launcher::Action::SelectGame) {
@@ -2500,10 +2608,12 @@ int main(int argc, char* argv[]) {
             mbd.buttons = buttons;
             int btn = 0;
             if (SDL_ShowMessageBox(&mbd, &btn) && btn == 1) {
+                rom_art.stop();  // (it may be reading the ROM)
                 fs::remove_all(active_dir / "rom", ec);
                 fs::remove_all(active_dir / "game", ec);
                 fs::remove_all(active_dir / "opt", ec);
                 fs::remove_all(active_dir / "migrate", ec);
+                ntr::launcher_art::remove(active_dir);
                 toast_msg = std::string(active_desc.title) + " uninstalled";
             }
             continue;
@@ -2518,6 +2628,7 @@ int main(int argc, char* argv[]) {
             }
             fs::path dst_rom;
             std::string copy_err;
+            rom_art.stop();  // (it may be reading the ROM this one replaces)
             const ntr::GameDescriptor* matched_game =
                 keep_rom_copy(fs::u8path(picked), data_root, dst_rom, copy_err,
                               act == ntr::launcher::Action::ChangeRom ? active_desc.id : nullptr);
@@ -2535,6 +2646,7 @@ int main(int argc, char* argv[]) {
                 }
             }
             const fs::path target_dir = data_root / "games" / matched_game->id;
+            make_art();  // (ready by the time the game is built)
             if (build_game_with_progress(win, view, *matched_game, target_dir, dst_rom,
                                          target_dir / "game" / module_filename(*matched_game), exe_id)) {
                 toast_msg = std::string(matched_game->title) + " is ready to play";
@@ -2581,6 +2693,7 @@ int main(int argc, char* argv[]) {
             build_launch_args(args, br_cfg, br_desc, unpaced_run, false, "");
             args.insert(args.end(), req.cli_args.begin(), req.cli_args.end());
             music.stop();
+            rom_art.stop();
             win.hide();
             const std::string launch_options = cfg_get(shared_cfg, ntr::launch_options::key(br_desc.id));
             spawn_game(exe, args, launch_options);
@@ -2653,6 +2766,7 @@ int main(int argc, char* argv[]) {
             // ensure() restarts the music. A game that exits at once cuts
             // the jingle there, which is right: the launcher is back.
             if (!jingle_playing) music.stop();
+            rom_art.stop();  // (the game has the PC to itself; what is missing is made when it returns)
             win.hide();
             const uint64_t launched = SDL_GetTicks();
             const std::string launch_options = cfg_get(shared_cfg, ntr::launch_options::key(active_desc.id));
@@ -2667,6 +2781,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    rom_art.stop();
     SDL_Quit();
     return 0;
 }
