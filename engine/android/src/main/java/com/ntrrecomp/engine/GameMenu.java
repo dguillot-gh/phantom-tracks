@@ -1180,6 +1180,11 @@ final class GameMenu {
                 prefs.edit().putBoolean("train_controls", on).apply();
                 sendTrainOptions(prefs);
             });
+            final int trainSpeed = Math.max(0, Math.min(2, prefs.getInt("train_speed", 0)));
+            choiceRow(list, "train.speed", null, new String[] {"Normal", "1.5x", "2x"}, trainSpeed, null, i -> {
+                prefs.edit().putInt("train_speed", i).apply();
+                NativeInput.nativeSetTrainSpeed(i);
+            });
             toggleRow(list, "train.detent", null, prefs.getBoolean("reverse_detent", true), on -> {
                 prefs.edit().putBoolean("reverse_detent", on).apply();
                 sendTrainOptions(prefs);
@@ -1348,7 +1353,8 @@ final class GameMenu {
         else if (!clothesOk) clothes.disable("This ROM is missing the multiplayer costume textures, so Link "
                 + "keeps his original clothes.");
         else if (allowPurple) clothes.help("Wear Link's multiplayer costume colour during normal play. Changes at "
-                + "once without a restart. The engineer's uniform and Link driving the train keep their colours.");
+                + "once without a restart, also on the train, on the maps and in the Collection. The engineer's uniform "
+                + "keeps its colours.");
 
         final int fixes = Math.max(0, Math.min(3, prefs.getInt("fixes", 0)));
         choiceRow(list, "graphics.fixes", null, new String[] {"Off", "Seams", "Warp", "Both"},

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <iterator>
 
 #include "rom_art.hpp"
 
@@ -91,14 +92,38 @@ bool find_dict_entry(std::span<const uint8_t> tex0, size_t dict_off, std::string
 }
 
 bool decode_from_nsbtx(std::span<const uint8_t> file, std::string_view tex_name, std::string_view pal_name,
-                       std::vector<uint32_t>& out, std::string* error) {
+                       std::vector<uint32_t>& out, std::string* error,
+                       uint32_t width = LinkCostumeBank::kWidth, uint32_t height = LinkCostumeBank::kHeight) {
     NsbtxTex5 tex;
     if (!read_nsbtx_tex5(file, tex_name, pal_name, tex, error)) return false;
-    if (tex.width != LinkCostumeBank::kWidth || tex.height != LinkCostumeBank::kHeight) {
-        set_err(error, "NSBTX texture " + std::string(tex_name) + " is not 64x64");
+    if (tex.width != width || tex.height != height) {
+        set_err(error, "NSBTX texture " + std::string(tex_name) + " has another size");
         return false;
     }
     return decode_tex5_rgb6a5(tex.texels, tex.blocks, tex.palette, tex.width, tex.height, out, error);
+}
+
+// The pictures of Link's head, 16x16, and one of his clothes (HdArtPiece::id, as in tools/hd_art/pieces_*.txt). His head with
+// the engineer's cap, Zelda's, and the multiplayer game's own are other pictures.
+constexpr uint32_t kClothesPicture = 0xf7d9a6f3u;  // the clothes in ST's Collection, 64x64
+constexpr uint32_t kLinkPictures[] = {
+    // Spirit Tracks: on a map, on another floor or off its edge, two pins; the small map's
+    0x4cd3f8ebu, 0xf6058fecu, 0xaab1d435u, 0xd348202eu, 0x60fdf4e8u,
+    kClothesPicture,
+    // Phantom Hourglass: on a map, a pin, on another floor or off its edge; aboard another ship; a switch
+    0xfccacef8u, 0xb2f7d2e5u, 0xdb030c0bu, 0xa9e47388u, 0xd1498c21u,
+};
+
+inline float brightness(float r, float g, float b) { return (2.0f * r + 5.0f * g + b) / 8.0f; }
+
+inline bool is_green(float r, float g, float b) { return g > r * 1.15f && g > b * 1.15f && g > 0.05f; }
+
+// A green pixel of a texture (RGB6A5), in the colour.
+uint32_t recolour_rgb6a5(const LinkColours& to, uint32_t px) {
+    float r = float(px & 63u) / 63.0f, g = float(px >> 8 & 63u) / 63.0f, b = float(px >> 16 & 63u) / 63.0f;
+    to.apply(r, g, b, 1.15f, 1.3f);
+    const auto six = [](float v) { return uint32_t(v * 63.0f + 0.5f); };
+    return (px & 0xFF000000u) | six(r) | six(g) << 8 | six(b) << 16;
 }
 
 }  // namespace
@@ -333,7 +358,50 @@ uint64_t hash_rgb6a5(const uint32_t* pixels, size_t count) {
     return h;
 }
 
+bool LinkColours::learn(const uint32_t* green, const uint32_t* other, size_t count) {
+    std::array<std::array<float, 4>, kSteps> sum{};
+    ready_ = false;
+    for (size_t i = 0; i < count; i++) {
+        const float r = float(green[i] & 63u) / 63.0f, g = float(green[i] >> 8 & 63u) / 63.0f,
+                    b = float(green[i] >> 16 & 63u) / 63.0f;
+        if (green[i] == other[i] || !(green[i] >> 24) || !is_green(r, g, b)) continue;
+        auto& s = sum[size_t(brightness(r, g, b) * float(kSteps - 1) + 0.5f)];
+        for (int k = 0; k < 3; k++) s[size_t(k)] += float(other[i] >> (8 * k) & 63u) / 63.0f;
+        s[3] += 1.0f;
+    }
+    int first = -1, last = -1;
+    for (int i = 0; i < kSteps; i++) {
+        if (sum[size_t(i)][3] == 0.0f) continue;
+        for (size_t k = 0; k < 3; k++) step_[size_t(i)][k] = sum[size_t(i)][k] / sum[size_t(i)][3];
+        if (first < 0) first = usual_ = i;
+        if (sum[size_t(i)][3] > sum[size_t(usual_)][3]) usual_ = i;
+        for (int j = last + 1; last >= 0 && j < i; j++)  // (between two known ones: on the way from one to the other)
+            for (size_t k = 0; k < 3; k++) {
+                const float t = float(j - last) / float(i - last);
+                step_[size_t(j)][k] = step_[size_t(last)][k] * (1.0f - t) + step_[size_t(i)][k] * t;
+            }
+        last = i;
+    }
+    if (first < 0) return false;
+    for (int j = 0; j < first; j++)  // (darker than any: down to black)
+        for (size_t k = 0; k < 3; k++) step_[size_t(j)][k] = step_[size_t(first)][k] * float(j) / float(first);
+    for (int j = last + 1; j < kSteps; j++) step_[size_t(j)] = step_[size_t(last)];
+    return ready_ = true;
+}
+
+void LinkColours::apply(float& r, float& g, float& b, float from, float full, bool calm) const {
+    if (!ready_ || !is_green(r, g, b) || g <= r * from) return;
+    const float much = std::clamp((g / std::max(r, 0.001f) - from) / (full - from), 0.0f, 1.0f);
+    // (the step learn() put this brightness in, so a green of `main` gets just the costume's colour)
+    const int step = int(std::clamp(brightness(r, g, b), 0.0f, 1.0f) * float(kSteps - 1) + 0.5f);
+    const auto& to = step_[size_t(calm ? std::min(step, usual_) : step)];
+    float* const c[3] = {&r, &g, &b};
+    for (size_t k = 0; k < 3; k++) *c[k] += (to[k] - *c[k]) * much;
+}
+
 void LinkCostumeBank::clear() {
+    for (auto& c : colours_) c = {};
+    more_.clear();
     normal_.clear();
     normal_hash_ = 0;
     for (auto& c : costumes_) c.clear();
@@ -365,7 +433,17 @@ bool LinkCostumeBank::load_from_rom(std::span<const uint8_t> rom, bool spirit_tr
         if (!decode_from_nsbtx(battle_file, "main_purple", "main_purple_pl", purple, error)) return false;
     }
 
-    return load_decoded(normal, red, blue, purple);
+    if (!load_decoded(normal, red, blue, purple)) return false;
+    if (spirit_tracks) {  // (without one of them it stays green, no more)
+        const auto add = [&](const char* path, const char* tex, const char* pal, uint32_t w, uint32_t h) {
+            std::vector<uint32_t> px;
+            const std::span<const uint8_t> file = rom_art::nds_file(rom, path);
+            if (!file.empty() && decode_from_nsbtx(file, tex, pal, px, nullptr, w, h)) add_texture(px, w, h);
+        };
+        add("Train/driver/green.nsbtx", "main", "main_pl", 32, 16);
+        add("Player/get/cloA.nsbtx", "gd_cloA", "gd_cloA_pl", 64, 64);
+    }
+    return true;
 }
 
 bool LinkCostumeBank::load_decoded(std::span<const uint32_t> normal, std::span<const uint32_t> red,
@@ -383,17 +461,78 @@ bool LinkCostumeBank::load_decoded(std::span<const uint32_t> normal, std::span<c
         allow_purple_ = true;
     }
     ready_ = true;
+    for (size_t i = 0; i < costumes_.size(); i++)
+        if (!costumes_[i].empty()) colours_[i].learn(normal_.data(), costumes_[i].data(), kPixels);
     return true;
+}
+
+bool LinkCostumeBank::add_texture(std::span<const uint32_t> green, uint32_t width, uint32_t height) {
+    if (!ready_ || green.empty() || green.size() != size_t(width) * height) return false;
+    Texture t;
+    t.width = width;
+    t.height = height;
+    for (auto& look : t.look) look.assign(green.begin(), green.end());
+    for (size_t i = 0; i < colours_.size(); i++)
+        if (colours_[i].ready())
+            for (uint32_t& px : t.look[i + 1]) px = recolour_rgb6a5(colours_[i], px);
+    more_.push_back(std::move(t));
+    return true;
+}
+
+bool is_link_sprite(uint32_t id) {
+    return std::find(std::begin(kLinkPictures), std::end(kLinkPictures), id) != std::end(kLinkPictures);
+}
+
+bool LinkCostumeBank::recolour_sprite(uint32_t* pixels, int w, int h, int choice) const {
+    if (choice <= 0 || choice > 3 || w <= 0 || h <= 0 || !colours_[size_t(choice - 1)].ready()) return false;
+    uint32_t id = 2166136261u;
+    for (int i = 0; i < w * h; i++) id = (id ^ (pixels[i] >> 17)) * 16777619u;
+    id = ((id ^ uint32_t(w)) * 16777619u ^ uint32_t(h)) * 16777619u;
+    if (!is_link_sprite(id)) return false;
+    const bool clothes = id == kClothesPicture;  // (no hair in it: its yellowish greens are the clothes' too)
+    for (int i = 0; i < w * h; i++) {
+        if (!(pixels[i] >> 16)) continue;
+        float r = float(pixels[i] & 31u) / 31.0f, g = float(pixels[i] >> 5 & 31u) / 31.0f,
+              b = float(pixels[i] >> 10 & 31u) / 31.0f;
+        const float was[3] = {r, g, b};
+        colours_[size_t(choice - 1)].apply(r, g, b, clothes ? 1.15f : 1.4f, clothes ? 1.2f : 1.5f, !clothes);
+        if (r == was[0] && g == was[1] && b == was[2]) continue;
+        const auto five = [](float v) { return uint32_t(v * 31.0f + 0.5f); };
+        pixels[i] = (pixels[i] & 0xFFFF0000u) | five(r) | five(g) << 5 | five(b) << 10;
+    }
+    return true;
+}
+
+uint32_t LinkCostumeBank::recolour_texel(uint32_t rgba, int choice) const {
+    const uint32_t alpha = rgba >> 24;
+    if (choice <= 0 || choice > 3 || !alpha) return rgba;
+    const float a = float(alpha);
+    float r = float(rgba & 255u) / a, g = float(rgba >> 8 & 255u) / a, b = float(rgba >> 16 & 255u) / a;
+    const float was[3] = {r, g, b};
+    colours_[size_t(choice - 1)].apply(r, g, b, 1.3f, 1.5f, true);
+    if (r == was[0] && g == was[1] && b == was[2]) return rgba;
+    const auto byte = [a](float v) { return uint32_t(std::clamp(v, 0.0f, 1.0f) * a + 0.5f); };
+    return alpha << 24 | byte(b) << 16 | byte(g) << 8 | byte(r);
 }
 
 size_t LinkCostumeBank::memory_bytes() const {
     size_t total = normal_.size() * sizeof(uint32_t);
     for (const auto& c : costumes_) total += c.size() * sizeof(uint32_t);
+    for (const auto& t : more_)
+        for (const auto& look : t.look) total += look.size() * sizeof(uint32_t);
     return total;
 }
 
 bool LinkCostumeBank::maybe_swap(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice) const {
     if (choice <= 0) return false;
+    if (ready_ && buf && fmt == kFormat5 && choice <= (allow_purple_ ? 3 : 2)) {
+        for (const Texture& t : more_) {
+            const size_t bytes = t.look[0].size() * sizeof(uint32_t);
+            if (width != t.width || height != t.height || std::memcmp(buf, t.look[0].data(), bytes) != 0) continue;
+            std::memcpy(buf, t.look[size_t(choice)].data(), bytes);
+            return true;
+        }
+    }
     if (!ready_ || !buf || fmt != kFormat5 || width != kWidth || height != kHeight) return false;
     const int max_choice = allow_purple_ ? 3 : 2;
     if (choice > max_choice) return false;
@@ -412,6 +551,15 @@ LinkCostumeBank& global_link_costumes() {
 
 void link_costume_swap_callback(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice) {
     global_link_costumes().maybe_swap(buf, width, height, fmt, choice);
+}
+
+const LinkSprites* link_costume_sprites() {
+    static const LinkSprites sprites = {
+        [](uint32_t* px, int w, int h, int choice) { return global_link_costumes().recolour_sprite(px, w, h, choice); },
+        [](uint32_t id) { return is_link_sprite(id); },
+        [](uint32_t rgba, int choice) { return global_link_costumes().recolour_texel(rgba, choice); },
+    };
+    return &sprites;
 }
 
 }  // namespace ntr

@@ -701,6 +701,24 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glBindVertexArray(SpriteVtxArray);
   "    glBindVertexArray(SpriteVtxArray);\n    glDrawArrays(GL_TRIANGLES, 0, vtxnum);\n    if (!window) ffcc_hd::vertices = vtxnum; // ffcc patch: HD pictures\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glColorMaski(1, GL_TRUE, GL_TRUE, GL_FALSE, GL_TRUE);\n\n    RenderSprites(false, ystart, yend);\n\n    glDisable(GL_SCISSOR_TEST);\n"
   "    glColorMaski(1, GL_TRUE, GL_TRUE, GL_FALSE, GL_TRUE);\n\n    ffcc_hd::vertices = 0; // ffcc patch: HD pictures\n    RenderSprites(false, ystart, yend);\n    ffcc_hd::soft_edges(SpriteShader, GPU2D.Num);\n\n    glDisable(GL_SCISSOR_TEST);\n")
+# Link's clothes on the sprites that show him (ffcc_link_sprites.inc), put in front of the HD pictures, which use it.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_link_sprites.inc)
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_link_sprites.inc ffcc_link_sprites_body)
+string(REPLACE "\r\n" "\n" ffcc_link_sprites_body "${ffcc_link_sprites_body}")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include \"ntr/hd_art.hpp\"\n" "#include \"ntr/hd_art.hpp\"\n#include \"ntr/link_sprites.hpp\"\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "int FfccHdSprites = 0; // ntr::VideoSettings::hd_sprites\n"
+  "${ffcc_link_sprites_body}\nint FfccHdSprites = 0; // ntr::VideoSettings::hd_sprites\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    if (FfccHdSprites) // ffcc patch: HD pictures\n" [=[
+    if (ffcc_link::choice()) // ffcc patch: Link's clothes
+    {
+        u8* vram; u32 mask;
+        GPU2D.GetOBJVRAM(vram, mask);
+        ffcc_link::sprites(SpriteConfig.uOAM, NumSprites, vram, mask, TempPalBuffer, SpriteTex);
+    }
+    if (FfccHdSprites) // ffcc patch: HD pictures
+]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    if (ffcc_hd::next_frame(GPU2D.Num)) SpriteDirty = true; // ffcc patch: HD pictures\n"
+  "    if (ffcc_link::switched(GPU2D.Num)) SpriteDirty = true; // ffcc patch: Link's clothes\n    if (ffcc_hd::next_frame(GPU2D.Num)) SpriteDirty = true; // ffcc patch: HD pictures\n")
 ffcc_write_patched(gpu2d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp)
 
 # NDSCart.cpp: fast cartridge transfers. The game reads the card with the CPU waiting on every word, at the card's
@@ -1258,7 +1276,7 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "        auto& texArrays = TexArrays[widt
         auto& freeTextures = FreeTextures[widthLog2][heightLog2];
 " "        // ffcc patch: Link's clothes (before texture filter so xBR/HQx upscale costumes too)
         const int ffccCostume = TexLoader.FfccCostume();
-        if (ffccCostume != 0 && fmt == 5 && width == 64 && height == 64 && FfccLinkCostumeSwap)
+        if (ffccCostume != 0 && fmt == 5 && FfccLinkCostumeSwap)
             FfccLinkCostumeSwap(DecodingBuffer, width, height, fmt, ffccCostume);
         // ffcc patch: texture filters
         u32* ffccData = DecodingBuffer;

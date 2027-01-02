@@ -215,6 +215,8 @@ public final class NativeInput {
 
     /** Phantom Hourglass enhancements (Phase 0 settings): Sailing speed (0 Normal, 1 1.5x, 2 2x). */
     public static native void nativeSetSailSpeed(int speed);
+    /** Spirit Tracks' Train speed (0 Normal, 1 1.5x, 2 2x). */
+    public static native void nativeSetTrainSpeed(int speed);
     public static native void nativeSetSeaCamInvert(boolean on);
     public static native void nativeSetFishingAssist(boolean on);
     public static native void nativeSetAutoHourglass(boolean on);

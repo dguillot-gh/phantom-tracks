@@ -1,5 +1,5 @@
 // The controller's selector for a conversation's choices ("Yes" / "No", "I'm good." / "Yeah."): Up / Down (the D-pad
-// or the stick) highlights an answer, A chooses it. The game only ever sees a stylus tap on the chosen answer's box,
+// or the stick) highlights an answer, A chooses it, B chooses the last one ("No"). The game only ever sees a stylus tap on the chosen answer's box,
 // so it works on any ROM, clean or patched, with or without Button actions. The same in every game; plain logic, no
 // SDL (engine/tests/test_choice_select.cpp).
 //
@@ -157,16 +157,17 @@ inline bool answers_a_message(const std::vector<ChoiceBox>& boxes, const std::ve
     return false;
 }
 
-// The highlight on answer `b` (DS pixels) as drawn on the touch screen shown at `screen` (`extra`: its wide pixels
-// each side; `moves`: the HUD clusters the widescreen moved, the answer going with its cluster): a light fill and a
-// frame, dark edged as the pointer's ring. Up to kHighlightRects rectangles to fill in order; returns how many.
-struct HighlightRect {
-    Rect r;
-    uint32_t argb = 0;
-};
-constexpr int kHighlightRects = 9;
-inline int choice_highlight(const ChoiceBox& b, const Rect& screen, int extra, HighlightRect out[kHighlightRects],
-                            const HudMove* moves = nullptr, int count = 0) {
+// The speech bubble round an answer's text, its little arrow on the left included, which the ring goes round: the same
+// size in both games (Phantom Hourglass's "Sure", Spirit Tracks's "Yeah!", measured), whatever the word.
+inline ChoiceBox answer_bubble(const ChoiceBox& b) {
+    return {b.x0 - 11.0f, b.cy() - 11.0f, b.x1 + 7.0f, b.cy() + 12.5f};
+}
+
+// Where answer `b` (DS pixels) is drawn on the touch screen shown at `screen` (`extra`: its wide pixels each side;
+// `moves`: the HUD clusters the widescreen moved, the answer going with its cluster): window pixels, for the ring round
+// it (focus_ring.hpp).
+inline Rect choice_place(const ChoiceBox& b, const Rect& screen, int extra, const HudMove* moves = nullptr,
+                         int count = 0) {
     float dx = 0;
     for (int i = 0; i < count; i++) {
         const HudMove& m = moves[i];
@@ -176,22 +177,30 @@ inline int choice_highlight(const ChoiceBox& b, const Rect& screen, int extra, H
         }
     }
     const float sx = screen.w / (256.0f + 2.0f * float(extra)), sy = screen.h / 192.0f;
-    const float u = std::max(1.0f, sy);  // one DS pixel
-    const float x0 = screen.x + (b.x0 + dx + float(extra)) * sx, x1 = screen.x + (b.x1 + dx + float(extra)) * sx;
-    const float y0 = screen.y + b.y0 * sy, y1 = screen.y + b.y1 * sy;
-    int n = 0;
-    out[n++] = {{x0, y0, x1 - x0, y1 - y0}, 0x38FFFFFFu};
-    const auto frame = [&](float grow, float t, uint32_t argb) {
-        const float l = x0 - grow, r = x1 + grow, top = y0 - grow, bot = y1 + grow;
-        out[n++] = {{l, top, r - l, t}, argb};
-        out[n++] = {{l, bot - t, r - l, t}, argb};
-        out[n++] = {{l, top, t, bot - top}, argb};
-        out[n++] = {{r - t, top, t, bot - top}, argb};
-    };
-    frame(3.0f * u, 3.0f * u, 0xC0000000u);
-    frame(2.0f * u, 1.0f * u, 0xFFFFFFFFu);
-    return n;
+    return {screen.x + (b.x0 + dx + float(extra)) * sx, screen.y + b.y0 * sy, b.w() * sx, b.h() * sy};
 }
+
+// When new answers (or wares) may be chosen with A or B: never by a button still held, or pressed again and again, from
+// the text before them. They take a button once they have been up kArmFrames and the buttons were left alone for
+// kQuietFrames; a player who stops to read and then presses chooses at once. (LinkFarore's ST-PC-Recomp and
+// PH-PC-Recomp, runtime/src/assist_st.c and assist.c `CHOICE_READY`, GPL-2.0-or-later.)
+class PressGuard {
+public:
+    static constexpr int kArmFrames = 20;
+    static constexpr int kQuietFrames = 15;
+    void new_choice() { open_ = false, since_ = 0; }
+    // Every frame, answers up or not. `keys`: held or pressed now. True: a press counts this frame.
+    bool frame(uint32_t keys) {
+        if (since_ < kArmFrames) since_++;
+        if (since_ >= kArmFrames && quiet_ >= kQuietFrames) open_ = true;
+        quiet_ = (keys & (KeyA | KeyB)) ? 0 : std::min(quiet_ + 1, kQuietFrames);
+        return open_;
+    }
+
+private:
+    bool open_ = false;
+    int since_ = 0, quiet_ = 0;
+};
 
 // The message whose page A turns in a cutscene (ChoiceSelect::step's `message`): the touch screen's biggest text box,
 // or, with the message on the other screen, the touch screen's middle (a tap anywhere turns the page).
@@ -222,9 +231,10 @@ class ChoiceSelect {
 public:
     static constexpr uint32_t kMove = KeyUp | KeyDown | KeyLeft | KeyRight;
     static constexpr uint32_t kKeys = kMove | KeyA;  // the selector's keys: neither the pointer nor the game sees them
-    static constexpr int kArmFrames = 20;   // A does nothing this long after the answers come (a mashed A skipping text)
+    static constexpr int kArmFrames = PressGuard::kArmFrames;  // A and B do nothing this long after the answers come
     static constexpr int kTapFrames = 3;    // A's tap: the stylus down this many frames, then up
-    static constexpr int kLostFrames = 6;   // the answers gone this long (a frame without them is not the end)
+    static constexpr int kLostFrames = 6;   // the answers gone this long (a frame without them is not the end) ...
+    static constexpr int kPickedLost = 2;   // ... once one is chosen: they go with its bubble
     static constexpr float kStickOn = 0.55f, kStickOff = 0.3f;  // the stick as Up / Down: pushed past, back under
 
     struct Out {
@@ -237,32 +247,38 @@ public:
     // One frame. `answers`: find_choices' result now (empty: none, or the selector not wanted); the player's DS
     // buttons; the stick (-1..1, y down). `message`: a message to turn the page of with A when there are no answers
     // (in a cutscene, where there is no pointer: A taps it, and the game does not also see that A), or none.
-    // `last_first`: new answers start on the last one ("No": a question that may erase a file).
+    // `last_first`: new answers start on the last one ("No": a question that may erase a file). `b_last`: B chooses the
+    // last answer, as LinkFarore has it (not while the pointer is up: its B puts it away).
     Out step(const std::vector<ChoiceBox>& answers, uint32_t held, uint32_t pressed, float stick_x = 0,
-             float stick_y = 0, const ChoiceBox* message = nullptr, bool last_first = false) {
+             float stick_y = 0, const ChoiceBox* message = nullptr, bool last_first = false, bool b_last = true) {
         Out o;
+        const uint32_t keys = kKeys | (b_last ? uint32_t(KeyB) : 0u);
         if (!answers.empty()) {
             if (answers.size() != answers_.size()) {  // (new answers: the first one, A not yet)
-                index_ = last_first ? int(answers.size()) - 1 : 0, arm_ = kArmFrames;
-                swallow_ |= held & kKeys;  // (a key already held is not a press here)
+                index_ = last_first ? int(answers.size()) - 1 : 0, picked_ = false;
+                guard_.new_choice();
+                swallow_ |= held & keys;  // (a key already held is not a press here)
             }
             answers_ = answers, lost_ = 0;
-        } else if (!answers_.empty() && tap_ == 0 && ++lost_ > kLostFrames) {
+        } else if (!answers_.empty() && (picked_ || tap_ == 0) && ++lost_ > (picked_ ? kPickedLost : kLostFrames)) {
             answers_.clear();
         }
+        const bool ready = guard_.frame(held | pressed);
         // A key the selector took stays away from the game until it is let go.
         swallow_ &= held;
         if (tap_ > 0) {  // (the tap goes on, wherever the answers went)
             tap_--;
             o.touch = tap_ > 0, o.x = tap_x_, o.y = tap_y_;
-            if (tap_ == 0) answers_.clear(), stick_dir_ = 0;
+            // (still up after it - the bubbles on their way out, or a tap the game did not take: the highlight stays on
+            // the chosen one, and a press counts again in a while)
+            if (tap_ == 0) guard_.new_choice(), stick_dir_ = 0;
             o.active = !answers_.empty() || tap_ > 0;
-            o.keys = swallow_ | (held & kKeys) | (pressed & kKeys);
+            o.keys = swallow_ | ((held | pressed) & (answers_.empty() ? kKeys : keys));
             swallow_ = o.keys & held;
             return o;
         }
         if (answers_.empty()) {
-            index_ = 0, stick_dir_ = 0;
+            index_ = 0, stick_dir_ = 0, picked_ = false;
             swallow_ &= ~kMove;  // (a direction held through the talk walks Link again at once; A waits to be let go)
             if (message) {  // (A alone: the D-pad and the stick stay the game's)
                 if (pressed & KeyA) start_tap(*message, o);
@@ -274,7 +290,6 @@ public:
             return o;
         }
         o.active = true;
-        if (arm_ > 0) arm_--;
         const int n = int(answers_.size());
         const bool row = n >= 2 && std::fabs(answers_[0].y0 - answers_[1].y0) < 2.0f;
         // Up / Left: the one before; Down / Right: the one after (no wrapping).
@@ -285,8 +300,12 @@ public:
         if (stick_dir_ == 0 && std::fabs(s) > kStickOn) stick_dir_ = s > 0 ? 1 : -1, step_by += stick_dir_;
         else if (std::fabs(s) < kStickOff) stick_dir_ = 0;
         index_ = std::clamp(index_ + step_by, 0, n - 1);
-        if ((pressed & KeyA) && arm_ == 0) start_tap(answers_[size_t(index_)], o);
-        o.keys = swallow_ | (held & kKeys) | (pressed & kKeys);
+        if (ready && (pressed & keys & (KeyA | KeyB))) {
+            if (!(pressed & KeyA)) index_ = n - 1;
+            start_tap(answers_[size_t(index_)], o);
+            picked_ = true;
+        }
+        o.keys = swallow_ | ((held | pressed) & keys);
         swallow_ = o.keys & held;
         return o;
     }
@@ -297,6 +316,12 @@ public:
     bool highlighted(ChoiceBox& out) const {
         if (answers_.empty()) return false;
         out = answers_[size_t(std::clamp(index_, 0, int(answers_.size()) - 1))];
+        return true;
+    }
+    // ... and its whole bubble, for the ring.
+    bool highlighted_bubble(ChoiceBox& out) const {
+        if (!highlighted(out)) return false;
+        out = answer_bubble(out);
         return true;
     }
     int index() const { return index_; }
@@ -312,7 +337,8 @@ private:
     }
     std::vector<ChoiceBox> answers_;
     int index_ = 0;
-    int arm_ = 0;
+    PressGuard guard_;
+    bool picked_ = false;  // one was chosen (they may still be up)
     int lost_ = 0;
     int tap_ = 0;  // A's tap: frames left down after this one (0 after them: the stylus up)
     int tap_x_ = 0, tap_y_ = 0;

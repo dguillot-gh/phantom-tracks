@@ -448,6 +448,7 @@ struct Settings {
     bool quick_cycle = true;  // D-pad Left/Right tapped quick-cycle unlocked items on foot (quick_wheel.hpp)
     int wheel_cycle = 0;      // Mouse wheel picks items on foot: 0 Off, 1 On, 2 Reversed (quick_wheel.hpp)
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
+    int train_speed = 0;   // Train speed: 0 Normal, 1 1.5x, 2 2x (st_train.hpp, speeds)
     int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
@@ -598,6 +599,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "auto_blow") s.auto_blow = v == "1";
         else if (k == "flute_buttons") s.flute_buttons = st::flute_buttons::parse_setting(v);
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "train_speed") s.train_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
         else if (k == "queued_switches") s.train = (s.train & ~4) | (v == "1" ? 4 : 0);
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -734,6 +736,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "auto_blow=" << (s.auto_blow ? 1 : 0) << "\n";
     f << "flute_buttons=" << st::flute_buttons::format_setting(s.flute_buttons) << "\n";
     f << "zelda_move=" << s.zelda_move << "\n";
+    f << "train_speed=" << s.train_speed << "\n";
     f << "reverse_detent=" << ((s.train >> 1) & 1) << "\n";
     f << "queued_switches=" << ((s.train >> 2) & 1) << "\n";
     f << "pad_mode=" << s.pad_mode << "\n";
@@ -1041,6 +1044,7 @@ struct Shared {
     std::atomic<int> trigger_l{0}, trigger_r{0};  // 0..1000, the farthest pulled
     std::atomic<int> mouse_dx{0}, mouse_dy{0};    // relative mouse motion not yet taken by the game thread, 1/256 px
     std::atomic<bool> mouse_right{false};         // the right mouse button held (the mouse turns the train's view then)
+    std::atomic<int> train_speed{0};              // Settings::train_speed (-1: a patched ROM, its own)
     std::atomic<int> train{7};                    // the Train controls settings (Settings::train)
     // Phantom Zelda (st_zelda.hpp): the release has her controls, the setting, the Zelda key held (the keyboard's or
     // the phone's), a controller's D-pad Up held (the key while she is there), and the keyboard key (for the hint).
@@ -1143,7 +1147,7 @@ struct Shared {
         ntr::AutoView v;
         v.mode = ntr::AutoView::Mode(auto_mode.load());
         v.main = auto_main.load();
-        if (v.mode == ntr::AutoView::BigSmall && auto_swapped.load()) v.main = 1 - v.main;
+        if (v.mode == ntr::AutoView::BigSmall && auto_swapped.load() && !aim_active.load()) v.main = 1 - v.main;  // (an item aimed: the game stays big)
         return v;
     }
     std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ntr::to_ds)
@@ -1530,14 +1534,15 @@ public:
         last_touch_mode_ = touch_mode, last_link_free_ = link_free;
         // (B or the map key went down: the log's line, below)
         const bool screen_b = (pressed & ntr::KeyB) != 0, screen_map = (pressed & ntr::KeyDown) && (held & ntr::KeySelect);
-        // Item aiming "One button" (one_button.hpp): R (the player's own button for it) is the item's alone: it readies it, aims
-        // it and, let go, uses it. L is as ever.
+        // Item aiming "One button" (one_button.hpp): L or R (the player's own buttons for them) is the item's alone: it
+        // readies it, aims it and, let go, uses it.
         {
             ntr::OneButton::In oi;
             oi.on = pad_play && s_.pad_mode.load() != 2 && s_.aim_mode.load() == int(ntr::AimMode::OneButton);
             if (oi.on) {
                 oi.free = link_free, oi.stop = last_cutscene_;
-                oi.held = held & ntr::KeyR, oi.pressed = pressed & ntr::KeyR;
+                one_keys_.take(held, pressed, one_.busy(), oi.held, oi.pressed);
+                oi.touch = touching;
                 oi.b_held = held & ntr::KeyB, oi.b_pressed = pressed & ntr::KeyB;
                 oi.use = (!s_.rt_mapped.load() && vraw_.rt >= 0.5f) || (held & ntr::KeyA) || (live && s_.aim_mouse_valid.load() && s_.aim_mouse_l.load());
                 oi.toggle = s_.item_hold.load() == 1;
@@ -1551,7 +1556,8 @@ public:
             }
             const bool was = one_.active();
             const ntr::OneButton::Out oo = one_.step(oi);
-            if (oo.mine) held &= ~ntr::KeyR, pressed &= ~ntr::KeyR;
+            if (oi.on) one_keys_.hide(oo.mine, one_.busy(), held, pressed);
+            else one_keys_.reset();
             if (oo.ready) held |= ntr::KeyR, pressed |= was ? 0u : uint32_t(ntr::KeyR);
             if (oo.eat_b) held &= ~ntr::KeyB, pressed &= ~ntr::KeyB;
             // (nothing of the arrows walks him while he aims; A is a use button then)
@@ -1559,7 +1565,7 @@ public:
         }
         // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again)
         hold_.step(pad_play && s_.item_hold.load() == 1, link_free,
-                   one_.active() ? uint32_t(ntr::KeyL) : ntr::KeyL | ntr::KeyR, held, pressed);
+                   one_.active() ? 0u : ntr::KeyL | ntr::KeyR, held, pressed);
         // The controller's pointer (pointer.hpp): a stylus, on any ROM and with or without Button actions. Up by
         // itself where Link cannot move (the game's screens, a conversation, the train), not in a cutscene (nothing
         // to touch); the right stick brings it up anywhere, a cutscene too (not on the train: there it is the
@@ -1635,8 +1641,10 @@ public:
                 }
             }
             const bool threw = targets_.throwing();
+            if (one_.drop()) aim_.reset(), targets_.reset();
             targets_.set_one_button(one_.active());
             if (one_.active()) one_.shape(ar), actx.stand = one_.stands();
+            actx.blowing = blow || blow_sample, actx.camera_turned = st::camera_turned();
             if (ntr::aims_at_targets(s_.aim_mode.load())) aim_targeted_ = aim_at_target(actx, ar, touching);
             else targets_.reset(), aim_targeted_ = false;
             // (Item ready: Toggle - a boomerang thrown at its targets is out of his hands: the next press readies it again)
@@ -1685,6 +1693,9 @@ public:
         aim_hud_ = aim.hud, aim_active_ = aiming;
         ntr::set_no_letterbox(one_cam_up_ || single_far_);  // (the one camera fills the window: no cutscene bars, its two screens have one each)
         s_.aim_active = aiming;
+        // (An item taken out closes Single's big map: it would hide what is aimed at. The map's key opens it again.)
+        if (item && !item_out_was_) s_.single_peek = false;
+        item_out_was_ = item;
         if (item && !pointer_.shown())
             if (int lx = 0, ly = 0; st::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
         // The screen (st_actions.hpp, screen_of): on the train B touches nothing (the corner is "Route" there); on
@@ -1934,7 +1945,8 @@ public:
             // (erasing a file, or copying over one, starts on "No")
             const bool last_first = !answers.empty() && st::dialogue::may_lose_a_file() &&
                                     st::game_mode_file_select([this](uint32_t a) { return rt_->peek32(a); });
-            choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr, last_first);
+            choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr, last_first,
+                                        !pointer_.shown());
             held &= ~choice_.keys, pressed &= ~choice_.keys;
             // The shop's selector (shop_select.hpp, st_shop.hpp).
             shop_ = shop_sel_.step(choice_.active ? std::vector<ntr::ShopWare>{} : wares, held, pressed, stick_x, stick_y);
@@ -2310,6 +2322,7 @@ public:
         }
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
+        st::set_train_speed(s_.train_speed.load());
         s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
         if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
         if (choice_.touch && !touching) touching = true, tx = choice_.x, ty = choice_.y;  // (DS pixels already)
@@ -3410,18 +3423,14 @@ private:
         draw_zelda(bottom, extra, keys.zelda, moves, count);  // (its boxes are not bent: only moved, draw_label)
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
         ntr::ChoiceBox b;
-        const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
+        const bool lit = (choice_.active && choice_sel_.highlighted_bubble(b)) || (menu_.active && menu_sel_.highlighted(b));
         if (lit) {
-            ntr::HighlightRect rects[ntr::kHighlightRects];
-            const int n = ntr::choice_highlight(b, bottom, extra, rects, moves, count);
-            draw_choice(rects, n);
+            draw_choice(ntr::choice_place(b, bottom, extra, moves, count), bottom);
             return true;
         }
         if (ntr::ChoiceBox w; shop_.active && shop_sel_.highlighted(w)) {
-            ntr::HighlightRect rects[ntr::kHighlightRects];
             const bool flat = shop_sel_.highlighted_flat();
-            const int n = ntr::choice_highlight(w, bottom, extra, rects, flat ? moves : nullptr, flat ? count : 0);
-            draw_choice(rects, n);
+            draw_choice(ntr::choice_place(w, bottom, extra, flat ? moves : nullptr, flat ? count : 0), bottom);
             return true;
         }
         if (aim_active_ && aim_targeted_) ntr::draw_target_hud(*gl_, bottom, extra, targets_.hud());
@@ -3902,6 +3911,7 @@ private:
         }
         const bool split_displays = two_displays && !dual_boss_now;
         s_.dual_boss_active.store(dual_boss_now);
+        ring_light_ = ntr::screen_fade(frame, 1);
         if (two_displays) {
             const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
@@ -4212,14 +4222,14 @@ private:
                            : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())},
                     cannon_shown_ ? ntr::Rect{v.bottom.x + (cannon_x_ + float(train_extra)) * sx - 9 * sy, v.bottom.y + (cannon_y_ - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{},
                     s_.pointer_shown.load() && !cannon_shown_ ? ntr::Rect{v.bottom.x + (pointer_.x() + float(train_extra)) * sx - 9 * sy, v.bottom.y + (pointer_.y() - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{}};
-                ntr::draw_vehicle_hints(*gl_, st::train::hint_spots(hint_keys.vehicle, train_.options().left_handed, train_switch_shown_), v.bottom, train_extra,
+                ntr::draw_vehicle_hints(*gl_, st::train::hint_spots(hint_keys.vehicle, train_.options().left_handed, train_switch_shown_, train_hud_.gear != st::train::kStop), v.bottom, train_extra,
                                         hud_moves, hud_move_count, keep, 3);
             }
             const ntr::AimHint aim_hint = !aim_active_ ? ntr::AimHint::None
                                           : one_.aiming() ? !aim_targeted_ ? ntr::AimHint::OneFree : targets_.chaining() ? ntr::AimHint::OneChain : ntr::AimHint::OneMark
                                           : !one_.active() && aim_targeted_ && targets_.chaining() ? ntr::AimHint::Chain : ntr::AimHint::None;
             if (view.vehicle_hints && aim_hint != ntr::AimHint::None)  // (what the buttons do: a boomerang's targets, the one button)
-                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, hint_keys.aim, s_.item_hold.load() == 1),
+                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, one_.active() && one_keys_.left() ? hint_keys.aim.with_left() : hint_keys.aim, s_.item_hold.load() == 1),
                                    single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
                                           : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())});
             if (!flute_single)
@@ -4598,6 +4608,7 @@ private:
             ms.pad_play = view.pad_play;
             ms.lock_on = view.lock_on;
             ms.train = view.train;
+            ms.train_speed = view.train_speed;
             ms.pad_mode = view.pad_mode;
             ms.pointer_speed = view.pointer_speed;
             ms.virtual_stylus = view.virtual_stylus;
@@ -5106,7 +5117,8 @@ private:
     bool last_shop_page_ = false, last_shop_on_ = false;
     // The item-aware aiming (item_aim.hpp): on while an item is held ready, its marks drawn instead of the pointer.
     ntr::ItemAim aim_;
-    ntr::OneButton one_;  // Item aiming "One button": R is the item's alone
+    ntr::OneButton one_;  // Item aiming "One button"
+    ntr::ItemButtons one_keys_{ntr::KeyL, ntr::KeyR};  // ... either of them
     bool aim_touched_ = false;  // (its pen was down last frame; how far this touch went to clear a moved HUD piece)
     int aim_shift_x_ = 0, aim_shift_y_ = 0;
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
@@ -5294,6 +5306,7 @@ private:
     bool last_blow_ = false;         // (the debug log's blow on / off)
     bool last_shout_ = false;
     bool last_cutscene_ = false;  // (the debug log's cutscene on / off: in_cutscene)
+    bool item_out_was_ = false;   // an item was out the frame before (Single's big map closes as it comes out)
     bool train_screen_ = false;  // on the train, the map or the Collection fills the touch screen
     int last_touch_mode_ = 0;  // (the debug log's touch screen: the game's own number for what it shows)
     bool last_link_free_ = false;
@@ -5342,12 +5355,14 @@ private:
     ntr::UnderItem under_item_;      // ... and the minimap
     bool single_hints_ = false;      // the field's key hints are shown (with the HUD, no message)
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)
-    // A selector's highlight: the gold ring in Single (focus_ring.hpp; `rects[0]` is the thing itself), else its frame.
-    void draw_choice(const ntr::HighlightRect* rects, int n) {
-        if (ring_h_ > 0 && n > 0) return ntr::focus_ring(*gl_, rects[0].r, ring_h_, double(SDL_GetTicks()) / 1000.0);
-        for (int i = 0; i < n; i++) gl_->fill(rects[i].r, rects[i].argb);
+    // A selector's highlight, the same for all of them and in every layout (focus_ring.hpp). `place`: the thing chosen,
+    // `screen`: the touch screen, as shown.
+    void draw_choice(const ntr::Rect& place, const ntr::Rect& screen) {
+        ntr::focus_ring(place, ring_h_ > 0 ? ring_h_ : screen.h, double(SDL_GetTicks()) / 1000.0, ring_light_,
+                        [this](const ntr::Rect& r, float radius, uint32_t argb, float border) { gl_->round_rect(r, radius, argb, border); });
     }
     float ring_h_ = 0;  // (the window's height in Single, else 0)
+    float ring_light_ = 1;  // (the touch screen's own fade: 1 lit, 0 dark)
     ntr::SingleOneCamera one_cam_;   // two-screen 3D as one picture (single_draw.hpp, ntr/seam_camera.h)
     bool union_off_ = false;         // its halves were not one camera: the two halves for now (ntr::UnionLatch)
     ntr::UnionLatch union_latch_;
@@ -6107,7 +6122,7 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
              {true, true, true, true, true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
             {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}},
-            {"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
+            ntr::launcher::with_badge({"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}}, "BETA"),
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
             {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
             // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
@@ -6619,6 +6634,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "st: Link's clothes unavailable (%s)\n", lc_err.c_str());
         ntr::pad::link_clothes_ok.store(shared.link_clothes_ok);
         ntr::set_link_costume_swap(shared.link_clothes_ok ? &ntr::link_costume_swap_callback : nullptr);
+        ntr::set_link_sprites(shared.link_clothes_ok ? ntr::link_costume_sprites() : nullptr);
     }
     if (!is_europe) shared.adventure_art.build(rom);  // (the USA release's file names)
 #ifndef __ANDROID__
@@ -6997,6 +7013,7 @@ int main(int argc, char** argv) {
         ms.pad_play = settings.pad_play;
         ms.lock_on = settings.lock_on;
         ms.train = settings.train;
+        ms.train_speed = settings.train_speed;
         ms.auto_duet = settings.auto_duet;
         ms.auto_blow = settings.auto_blow;
         ms.flute_buttons = settings.flute_buttons;
@@ -7091,6 +7108,7 @@ int main(int argc, char** argv) {
         settings.pad_play = ms.pad_play;
         settings.lock_on = ms.lock_on;
         settings.train = ms.train;
+        settings.train_speed = std::clamp(ms.train_speed, 0, 2);
         flute_song_pick = ms.flute_song;
 #ifndef __ANDROID__  // (the phone's SONGS drawer has its own Auto Duet switch)
         if (settings.auto_duet != ms.auto_duet) ntr::pad::flute_auto_duet.store(ms.auto_duet);
@@ -7886,7 +7904,7 @@ int main(int argc, char** argv) {
                     } else if (!menu.open && e.button.button == SDL_BUTTON_LEFT && !map_capture && !map_fingers.active()) {  // on the minimap?
                         map_capture = map_mouse.down(e.button.x * density, e.button.y * density, map_hit,
                                                      settings.map_place, float(win_pw), float(win_ph), map_aspect);
-                        if (!map_capture && settings.layout == Layout::Auto &&
+                        if (!map_capture && settings.layout == Layout::Auto && !shared.aim_active.load() &&
                             shared.auto_mode.load() == int(ntr::AutoView::BigSmall)) {
                             const int we = settings.wide ? shared.wide_extra.load() : 0;
                             const ntr::Views av = ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(),
@@ -8321,6 +8339,7 @@ int main(int argc, char** argv) {
         shared.stick_on = settings.stick && !menu_open;
         shared.pad_play = settings.pad_play && !rom_patched && !menu_open;
         shared.train = settings.train;
+        shared.train_speed = rom_patched ? -1 : settings.train_speed;
         shared.action_prompt = settings.action_prompt;
         shared.adventure_menu = settings.adventure_menu;
         shared.europe = is_europe;
@@ -8412,6 +8431,17 @@ int main(int argc, char** argv) {
                     hk.vehicle.act = of(ntr::kVbWhistle), hk.vehicle.left = of(ntr::kVbSwitchLeft), hk.vehicle.right = of(ntr::kVbSwitchRight);
                     // (a rabbit's net: the cannon's button, or the keyboard's A)
                     hk.vehicle.net = pad_names ? of(ntr::kVbFire) : key_text_name(settings.buttons.key[size_t(ntr::kDsA)], icons_on);
+                    // (the boost is the DS's L or R held, the first of them that is no train action)
+                    if (settings.pad_play && !rom_patched)
+                        for (const int ds : {int(ntr::kDsL), int(ntr::kDsR)}) {
+                            const int b = settings.buttons.pad[size_t(ds)], k = settings.buttons.key[size_t(ds)];
+                            if (pad_names ? b == ntr::kPadNone || ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b)
+                                          : !k || ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k))
+                                continue;
+                            hk.vehicle.boost = pad_names ? pad_text_name(pad, b, icons_on) : key_text_name(k, icons_on);
+                            hk.vehicle.boost_word = ntr::tr("Boost", "Turbo");
+                            break;
+                        }
                     hk.vehicle.menu = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ntr::kDsStart)], icons_on)
                                                 : key_text_name(settings.buttons.key[size_t(ntr::kDsStart)], icons_on);
                 }
@@ -8425,7 +8455,7 @@ int main(int argc, char** argv) {
                                            : std::string(ntr::kDsButtonNames[ds]);
                     };
                     ntr::AimHintNames an;
-                    an.a = of(ntr::kDsA), an.b = of(ntr::kDsB), an.r = of(ntr::kDsR), an.rt_free = rt_free;
+                    an.a = of(ntr::kDsA), an.b = of(ntr::kDsB), an.r = of(ntr::kDsR), an.l = of(ntr::kDsL), an.rt_free = rt_free;
                     if (pad_names) an.rt = pad_text_name(pad, ntr::kPadRightTrigger, icons_on);
                     if (pad_names && icons_on) an.stick = ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick);
                     if (key_names) {
@@ -8639,6 +8669,8 @@ int main(int argc, char** argv) {
             settings.action_prompt = want != 0, changed = true;
         if (const int want = ntr::pad::prompt_style.exchange(-1); want >= 0 && want != settings.prompt_style)
             settings.prompt_style = want, changed = true;
+        if (const int want = ntr::pad::train_speed.exchange(-1); want >= 0 && want <= 2 && want != settings.train_speed)
+            settings.train_speed = want, changed = true;
         if (const int want = ntr::pad::train_opts.exchange(-1); want >= 0) settings.train = want & 7, changed = true;
         if (const int want = ntr::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
         if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want < ntr::kAimModeCount) settings.aim_mode = want, changed = true;
@@ -8936,6 +8968,8 @@ int main(int argc, char** argv) {
             map_hit = r;
             map_hit.y += float(ntr::pad::map_dy.load());  // (drawn higher: a text box under it)
             if (!map_on || ntr::pad::map_hidden.load()) map_hit = ntr::Rect{};  // (a cutscene: not drawn, not there)
+            // (an item aimed: a press there is the aim's, as in Single - the screens changed places under it)
+            if (shared.aim_active.load() && !map_edit) map_hit = ntr::Rect{};
             const bool over = !menu.open && SDL_GetMouseFocus() == window && map_hit.contains(px, py);
             ntr::pad::map_hot = map_edit ? 2 : (map_capture || map_fingers.active() || over) ? 1 : 0;
         }
@@ -9073,10 +9107,11 @@ int main(int argc, char** argv) {
             const bool joined = single_now && wide_layer == 2 && views.top_shown &&
                                 ntr::SingleScene(shared.single_scene.load()) == ntr::SingleScene::Stitched;
             float ax = 0, ay = 0;
-            // An item or the cannon aimed: beside the picture is its nearest edge, but for the other screen and what is
-            // drawn over the bars (a hint, the small screen, a HUD piece), which keep their own clicks.
+            // An item or the cannon aimed: beside the picture is its nearest edge, but for what is drawn over the bars (a
+            // hint, a HUD piece), which keeps its own clicks. So does the other screen for the cannon; an item is aimed
+            // over it too: the map there takes no clicks meanwhile, and the aim stopped dead on it.
             bool bars = (shared.aim_active.load() || shared.cannon_active.load()) && !hint_press &&
-                        !(views.top_shown && views.top.contains(hover_x, hover_y));
+                        (shared.aim_active.load() || !(views.top_shown && views.top.contains(hover_x, hover_y)));
             if (bars && single_now) {
                 int x = 0, y = 0;
                 std::lock_guard<std::mutex> lock(shared.hint_mutex);
@@ -9098,7 +9133,7 @@ int main(int argc, char** argv) {
             static float last_mx = mx, last_my = my;
             const uint32_t kb = menu_open ? 0u : keyboard_buttons(settings.buttons);
             const auto way = [kb](uint32_t less, uint32_t more) { return ((kb & more) ? 1 : 0) - ((kb & less) ? 1 : 0); };
-            const bool mouse_used = mouse_here && (mouse_buttons != 0 || std::hypot(mx - last_mx, my - last_my) > 0.5f);
+            const bool mouse_used = mouse_here && ntr::KeyAim::mouse_aims(mouse_buttons, std::hypot(mx - last_mx, my - last_my));
             last_mx = mx, last_my = my;
             shared.aim_key_a = (kb & ntr::KeyA) != 0;
             key_aim.step(shared.aim_active.load() || shared.rabbit_field.load(), way(ntr::KeyLeft, ntr::KeyRight), way(ntr::KeyUp, ntr::KeyDown), mouse_used,

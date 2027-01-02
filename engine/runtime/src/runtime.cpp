@@ -23,6 +23,7 @@
 #include "SPU.h"
 #include "gx_hook.hpp"
 #include "ntr/hd_art.hpp"
+#include "ntr/link_sprites.hpp"
 #include "ntr/clock_date.hpp"
 #include "ntr/hash.hpp"
 #include "ntr/log_redaction.hpp"
@@ -1628,6 +1629,8 @@ unsigned RuntimeImpl::render_shown() {
 void set_link_costume_swap(void (*fn)(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice)) {
     melonDS::FfccLinkCostumeSwap = fn;
 }
+
+void set_link_sprites(const LinkSprites* sprites) { melonDS::FfccLinkSprites = sprites; }
 
 const char* renderer_name(Renderer r) {
     switch (r) {

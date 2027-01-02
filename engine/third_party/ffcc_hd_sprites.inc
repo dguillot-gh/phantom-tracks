@@ -167,7 +167,8 @@ static void draw(const std::vector<Job>& jobs, const std::vector<u32>& cells, co
 // Our drawings' sheet, with its smaller sizes: a window can be as small as the DS's own.
 static void load_art()
 {
-    if (art_of == FfccHdArt) return;
+    static int clothes = 0; // (Link's on the sheet)
+    if (art_of == FfccHdArt) { ffcc_link::sheet(art, art_of, clothes); return; }
     if (art) glDeleteTextures(1, &art);
     art = 0;
     art_of = FfccHdArt;
@@ -181,6 +182,8 @@ static void load_art()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    clothes = 0;
+    ffcc_link::sheet(art, art_of, clothes);
 }
 
 // The piece drawn for these pixels: the same numbers, in about the same colours (some pictures differ by those alone).
@@ -204,6 +207,7 @@ static int art_piece(const u32* p, int w, int h)
         if (a.id != f || a.w != w || a.h != h) continue;
         int d = 0;
         for (int k = 0; k < 3; k++) d += std::abs(mean[k] / s32(n) - a.mean[k]);
+        if (ffcc_link::coloured(f)) d = 0;
         if (d < off) off = d, best = i;
     }
     return best;
@@ -304,6 +308,7 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
                 any |= c;
             }
         ok[i] = any != 0;
+        ffcc_link::recolour(out, w, h);
         text[i] = ok[i] && o.Type == 0 && is_text(out, w * h, &pal[o.PalOffset & 255], inks[i]);
         if (ok[i]) key[i] = XXH3_64bits_withSeed(out, size_t(w * h) * 4, u64(w) << 8 | u64(h));
     }

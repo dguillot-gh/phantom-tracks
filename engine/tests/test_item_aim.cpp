@@ -348,6 +348,34 @@ void test_radial_whirlwind_turns_first() {
     }
 }
 
+// The player's own blow, still going on as the button is let go: where the game turned the camera, the gust's comes some time
+// after it and not joined to it, also if Link faces the aim at once; the longest wait is as ever. Elsewhere as without it.
+void test_radial_whirlwind_after_own_blow() {
+    for (const int way : {0, 1, 2, 3})
+        for (const int own : {0, 5, 100}) {
+            const bool faces = way & 1, turned = way & 2;
+            Rig r;
+            r.ctx = radial_ctx();
+            r.ctx.needs_mic = true, r.ctx.camera_turned = turned;
+            r.ctx.facing_x = faces ? 1.0f : 0.0f, r.ctx.facing_y = faces ? 0.0f : -1.0f;
+            AimRaw raw;
+            raw.rx = 1, raw.rt = 1.0f;
+            r.ctx.blowing = own > 0;
+            r.run(raw, 30);
+            raw.rt = 0.0f;
+            int first = -1, blows = 0;
+            for (int i = 0; i < 120; i++) {
+                if (i == 3) r.ctx.facing_x = 1, r.ctx.facing_y = 0;
+                r.ctx.blowing = i < own;
+                const AimOut o = r.run(raw, 1).back();
+                if (o.blow && first < 0) first = i;
+                blows += o.blow;
+            }
+            const int want = !turned || own == 0 ? (faces ? 0 : 3) : std::min(own - 1 + r.tune.blow_gap, r.tune.turn_frames);
+            CHECK(first == want && blows == r.tune.blow_frames);
+        }
+}
+
 // The blow's pen used to stay down for thirty frames past the release, parked on the aim point: the guest's
 // own aim camera is pen-driven, so the view sat on that point all the while, and the tornado could not be
 // steered after the blow. The default blow is now the port's short tap (stroke.hpp's kTap: long enough for
@@ -1060,6 +1088,15 @@ void test_keys_or_mouse() {
     CHECK(k.x() == 0);  // (a new hold, the mouse used a moment ago: still its)
     k.step(true, 1, 0, false, 50 + ntr::KeyAim::kMouseRestMs);
     CHECK(k.x() == 1);  // (at rest long enough)
+
+    // The item button on a mouse's middle or side button (SDL's masks 2, 8, 16), held all the while: the keys still aim.
+    for (const uint32_t b : {2u, 8u, 16u}) {
+        ntr::KeyAim m;
+        for (uint64_t t = 0; t < 100; t += 16) m.step(true, t >= 48 ? -1 : 0, 0, ntr::KeyAim::mouse_aims(b, 0.0f), t);
+        CHECK(m.x() == -1);
+    }
+    CHECK(ntr::KeyAim::mouse_aims(1, 0) && ntr::KeyAim::mouse_aims(4, 0) && ntr::KeyAim::mouse_aims(8 | 1, 0));
+    CHECK(ntr::KeyAim::mouse_aims(0, 2.0f) && ntr::KeyAim::mouse_aims(16, 2.0f) && !ntr::KeyAim::mouse_aims(0, 0));
 }
 
 // Locked on to something: every item starts aimed there, and is the player's as soon as they aim.
@@ -1224,6 +1261,7 @@ int main() {
     test_radial_distance_follows_push();
     test_radial_whirlwind_blows();
     test_radial_whirlwind_turns_first();
+    test_radial_whirlwind_after_own_blow();
     test_radial_whirlwind_lifts_after_the_blow();
     test_radial_whirlwind_steers_during_the_blow();
     test_radial_bombs_throw_and_drop();

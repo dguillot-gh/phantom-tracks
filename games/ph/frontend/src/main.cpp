@@ -1168,7 +1168,7 @@ struct Shared {
         ntr::AutoView v;
         v.mode = ntr::AutoView::Mode(auto_mode.load());
         v.main = auto_main.load();
-        if (v.mode == ntr::AutoView::BigSmall && auto_swapped.load()) v.main = 1 - v.main;
+        if (v.mode == ntr::AutoView::BigSmall && auto_swapped.load() && !aim_active.load()) v.main = 1 - v.main;  // (an item aimed: the game stays big)
         return v;
     }
     std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ntr::to_ds)
@@ -1757,14 +1757,15 @@ public:
             std::fprintf(stderr, "pad: touch screen %u -> %u (Link free %d, frame %llu)\n", last_touch_mode_, touch_mode,
                          int(link_free), (unsigned long long)f);
         last_touch_mode_ = touch_mode, last_link_free_ = link_free;
-        // Item aiming "One button" (one_button.hpp): R (the player's own button for it) is the item's alone: it readies it, aims
-        // it and, let go, uses it. L is as ever.
+        // Item aiming "One button" (one_button.hpp): L or R (the player's own buttons for them) is the item's alone: it
+        // readies it, aims it and, let go, uses it.
         {
             ntr::OneButton::In oi;
             oi.on = pad_play && s_.pad_mode.load() != 2 && s_.aim_mode.load() == int(ntr::AimMode::OneButton);
             if (oi.on) {
                 oi.free = link_free, oi.stop = boat_on || last_cutscene_ || (rt_->peek32(0x027E0C68 + 0x04) & 0xFF) != 0;
-                oi.held = held & ntr::KeyR, oi.pressed = pressed & ntr::KeyR;
+                one_keys_.take(held, pressed, one_.busy(), oi.held, oi.pressed);
+                oi.touch = touching;
                 oi.b_held = held & ntr::KeyB, oi.b_pressed = pressed & ntr::KeyB;
                 oi.use = (!s_.rt_mapped.load() && vraw_.rt >= 0.5f) || (held & ntr::KeyA) || (live && s_.aim_mouse_valid.load() && s_.aim_mouse_l.load());
                 oi.toggle = s_.item_hold.load() == 1;
@@ -1773,7 +1774,7 @@ public:
                 const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
                 const bool lent = ph::aim::range_bow(ph::warp::current_course(), ph::warp::current_map(), peek);
                 const int eq = lent ? int(ph::aim::kBow) : ph::aim::equipped(peek);
-                // (a Bombchu's route is drawn on the map, which R keeps open: R is as ever for it; driven, it is sent off as R is let go)
+                // (a Bombchu's route is drawn on the map, which L or R keeps open: they are as ever for it; driven, it is sent off as the button is let go)
                 oi.path = ph::aim::profile_of(eq) == ntr::AimProfile::Path;
                 const bool drawn = eq == ph::aim::kBombchuBag && s_.bombchu_mode.load() != 1;
                 if (!goron_out_.active && !ph::chudrive::running() && !drawn)
@@ -1782,7 +1783,8 @@ public:
             }
             const bool was = one_.active();
             const ntr::OneButton::Out oo = one_.step(oi);
-            if (oo.mine) held &= ~ntr::KeyR, pressed &= ~ntr::KeyR;
+            if (oi.on) one_keys_.hide(oo.mine, one_.busy(), held, pressed);
+            else one_keys_.reset();
             if (oo.ready) held |= ntr::KeyR, pressed |= was ? 0u : uint32_t(ntr::KeyR);
             if (oo.eat_b) held &= ~ntr::KeyB, pressed &= ~ntr::KeyB;
             // (nothing of the arrows walks him while he aims; A is a use button then)
@@ -1790,7 +1792,7 @@ public:
         }
         // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again)
         hold_.step(pad_play && s_.item_hold.load() == 1, link_free,
-                   one_.active() ? uint32_t(ntr::KeyL) : ntr::KeyL | ntr::KeyR, held, pressed);
+                   one_.active() ? 0u : ntr::KeyL | ntr::KeyR, held, pressed);
         const bool cutscene = in_cutscene();
         if (cutscene != last_cutscene_ && ph::padhooks::debug())
             std::fprintf(stderr, "pad: cutscene %s (frame %llu)\n", cutscene ? "on" : "off", (unsigned long long)f);
@@ -1810,7 +1812,7 @@ public:
             const bool rt_now = !s_.rt_mapped.load() && vraw_.rt >= 0.5f;
             const bool rt_use = (rt_now && !chu_rt_) || (pressed & ntr::KeyA);
             chu_rt_ = rt_now;
-            const bool one_now = one_.use() || (s_.aim_mode.load() == int(ntr::AimMode::OneButton) && drives && (held & ntr::KeyR));  // (One button: let go sends it off, pressed explodes it)
+            const bool one_now = one_.use() || (s_.aim_mode.load() == int(ntr::AimMode::OneButton) && drives && (held & (ntr::KeyL | ntr::KeyR)));  // (One button: let go sends it off, pressed explodes it)
             const bool use = one_.active() ? one_now && !chu_one_ : rt_use || (one_now && !chu_one_);
             chu_one_ = one_now;
             const auto axis = [&](uint32_t neg, uint32_t pos) { return (held & pos ? 1.0f : 0.0f) - (held & neg ? 1.0f : 0.0f); };
@@ -1863,6 +1865,7 @@ public:
                 }
             }
             const bool threw = targets_.throwing();
+            if (one_.drop()) aim_.reset(), targets_.reset();
             targets_.set_one_button(one_.active());
             if (one_.active()) one_.shape(ar), actx.stand = one_.stands();
             if (ntr::aims_at_targets(s_.aim_mode.load())) aim_targeted_ = aim_at_target(actx, ar, touching);
@@ -1909,6 +1912,9 @@ public:
         if (!aiming) aim_targeted_ = false;
         aim_hud_ = aim.hud, aim_active_ = aiming;
         s_.aim_active = aiming;
+        // (An item taken out closes Single's big map: it would hide what is aimed at. The map's key opens it again.)
+        if (item && !item_out_was_) s_.single_peek = false;
+        item_out_was_ = item;
         // (Also on the frame the item comes out, shown or not - a pointer already up for another
         // errand (the map, a menu) otherwise keeps the place it rested at, and a draw from there runs off
         // across the screen. On Link is where an item's pointer starts.)
@@ -2111,7 +2117,8 @@ public:
             // layout's shop page names its keys, so they work on it with no controller too, whatever the settings)
             if (((buttons_on && s_.choice_select.load()) || shop_page_) && answers.empty()) wares = shop_wares(f);
             if (!wares.empty()) turn_page = false;
-            choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr);
+            choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr, false,
+                                        !pointer_.shown());
             held &= ~choice_.keys, pressed &= ~choice_.keys;
             // The shop's selector (shop_select.hpp): in a shop, the D-pad or the stick moves a highlight between the
             // wares and A picks the highlighted one up (a tap on it); the shop's question after it is the choice
@@ -4099,6 +4106,7 @@ private:
         }
         const bool split_displays = two_displays && !dual_boss_now;
         s_.dual_boss_active.store(dual_boss_now);
+        ring_light_ = ntr::screen_fade(frame, 1);
         if (two_displays) {
             const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
@@ -4125,6 +4133,10 @@ private:
                               hud_here ? frame_hud_count : 0);
             draw_pause_buttons(sl, d.second, layer_wide(sl) ? extra : 0);
             if (sl == 1 && timer_hud) draw_temple_timer(d.second);
+            if (sl == 1) {
+                const ntr::GlPresenter::BentOver bent(*gl_, d.second);
+                draw_chosen(d.second, d.second, layer_wide(1) ? extra : 0, touch_moves, touch_move_count);
+            }
             ntr::second::end();
             }
         } else if (view.layout == Layout::Single || boss_cam || fishing_wide_) {
@@ -4562,24 +4574,13 @@ private:
                                           : one_.aiming() ? !aim_targeted_ ? ntr::AimHint::OneFree : targets_.chaining() ? ntr::AimHint::OneChain : ntr::AimHint::OneMark
                                           : !one_.active() && aim_targeted_ && targets_.chaining() ? ntr::AimHint::Chain : ntr::AimHint::None;
             if (view.vehicle_hints && aim_hint != ntr::AimHint::None)  // (what the buttons do: a boomerang's targets, the one button)
-                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, hint_keys.aim, s_.item_hold.load() == 1),
+                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, one_.active() && one_keys_.left() ? hint_keys.aim.with_left() : hint_keys.aim, s_.item_hold.load() == 1),
                                    single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
                                           : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())});
             draw_vehicle_zones();
             {
                 const ntr::GlPresenter::BentOver bent(*gl_, v.bottom);
-                ntr::ChoiceBox b;
-                const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
-                if (lit) {  // the choice selector's highlight, or the menu selector's
-                    ntr::HighlightRect rects[ntr::kHighlightRects];
-                    const int n = ntr::choice_highlight(b, flat, bot_extra, rects, hud_moves, hud_move_count);
-                    draw_choice(rects, n);
-                } else if (ntr::ChoiceBox w; shop_.active && shop_sel_.highlighted(w)) {  // the shop selector's highlight
-                    ntr::HighlightRect rects[ntr::kHighlightRects];
-                    const bool button = shop_sel_.highlighted_flat();  // (a 2D button: goes with the wide HUD's moves)
-                    const int n = ntr::choice_highlight(w, v.bottom, bot_extra, rects,
-                                                        button ? hud_moves : nullptr, button ? hud_move_count : 0);
-                    draw_choice(rects, n);
+                if (draw_chosen(flat, v.bottom, bot_extra, hud_moves, hud_move_count)) {  // a selector's highlight
                 } else if (aim_active_) {  // the item-aware aiming's marks, else cannon crosshair, else pointer (aim_hud.hpp)
                     if (aim_targeted_) ntr::draw_target_hud(*gl_, v.bottom, bot_extra, targets_.hud());
                     ntr::draw_aim_hud(*gl_, v.bottom, bot_extra, aim_hud_);
@@ -5351,12 +5352,27 @@ private:
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)
     ntr::FishView fish_view_;        // fishing in Single: the catch (single_screen.hpp)
     bool range_cam_ = false;         // the Shooting Range drawn as one picture
-    // A selector's highlight: the gold ring in Single (focus_ring.hpp; `rects[0]` is the thing itself), else its frame.
-    void draw_choice(const ntr::HighlightRect* rects, int n) {
-        if (ring_h_ > 0 && n > 0) return ntr::focus_ring(*gl_, rects[0].r, ring_h_, double(SDL_GetTicks()) / 1000.0);
-        for (int i = 0; i < n; i++) gl_->fill(rects[i].r, rects[i].argb);
+    // A selector's highlight, the same for all of them and in every layout (focus_ring.hpp). `place`: the thing chosen,
+    // `screen`: the touch screen, as shown.
+    void draw_choice(const ntr::Rect& place, const ntr::Rect& screen) {
+        ntr::focus_ring(place, ring_h_ > 0 ? ring_h_ : screen.h, double(SDL_GetTicks()) / 1000.0, ring_light_,
+                        [this](const ntr::Rect& r, float radius, uint32_t argb, float border) { gl_->round_rect(r, radius, argb, border); });
+    }
+    // The highlight of the selector that is up: a question's answer or a menu bar's button (on `flat`, the 2D picture), or
+    // a shop's ware (on `bottom`, the touch screen's picture). False: none is up.
+    bool draw_chosen(const ntr::Rect& flat, const ntr::Rect& bottom, int extra, const ntr::HudMove* moves, int count) {
+        ntr::ChoiceBox b;
+        if ((choice_.active && choice_sel_.highlighted_bubble(b)) || (menu_.active && menu_sel_.highlighted(b))) {
+            draw_choice(ntr::choice_place(b, flat, extra, moves, count), flat);
+            return true;
+        }
+        if (!shop_.active || !shop_sel_.highlighted(b)) return false;
+        const bool button = shop_sel_.highlighted_flat();  // (a 2D button: goes with the wide HUD's moves)
+        draw_choice(ntr::choice_place(b, bottom, extra, button ? moves : nullptr, button ? count : 0), bottom);
+        return true;
     }
     float ring_h_ = 0;  // (the window's height in Single, else 0)
+    float ring_light_ = 1;  // (the touch screen's own fade: 1 lit, 0 dark)
     ntr::SingleOneCamera one_cam_;   // two-screen 3D as one picture (single_draw.hpp, ntr/seam_camera.h)
     int gauge_in_ = 0;                // fishing's gauge this far in, clear of the phone's buttons (DS pixels)
     bool fishing_wide_ = false;       // (boss_cam_extra_ is fishing's: the two screens joined)
@@ -5596,7 +5612,8 @@ private:
     bool chu_asks_ = false;
     // The item-aware aiming (item_aim.hpp): on while an item is held ready, its marks drawn instead of the pointer.
     ntr::ItemAim aim_;
-    ntr::OneButton one_;  // Item aiming "One button": R is the item's alone
+    ntr::OneButton one_;  // Item aiming "One button"
+    ntr::ItemButtons one_keys_{ntr::KeyL, ntr::KeyR};  // ... either of them
     bool aim_touched_ = false;  // (its pen was down last frame; how far this touch went to clear a moved HUD piece)
     int aim_shift_x_ = 0, aim_shift_y_ = 0;
     bool chu_one_ = false;  // (the one button's use of it, last frame)
@@ -5730,6 +5747,7 @@ private:
     int map_touch_frames_ = 0;    // frames a touch has been held while Link can walk
     int map_walk_frames_ = 0;     // frames left in which a missing HUD is no cutscene
     bool last_cutscene_ = false;  // (the debug log's cutscene on / off: in_cutscene)
+    bool item_out_was_ = false;   // an item was out the frame before (Single's big map closes as it comes out)
     bool last_dialogue_ = false;  // (the debug log's conversation on / off)
     ph::assist::TalkPage talk_page_;  // the shipyard's or the Treasure Teller's page in a talk (ph_assist.hpp)
     bool talk_screen_ = false;        // ...or a shop: the touch screen they share
@@ -6567,7 +6585,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
              {true, true, true, true, true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
             {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}},
-            {"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
+            ntr::launcher::with_badge({"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}}, "BETA"),
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
             {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
             // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
@@ -7067,6 +7085,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "ph: Link's clothes unavailable (%s)\n", lc_err.c_str());
         ntr::pad::link_clothes_ok.store(shared.link_clothes_ok);
         ntr::set_link_costume_swap(shared.link_clothes_ok ? &ntr::link_costume_swap_callback : nullptr);
+        ntr::set_link_sprites(shared.link_clothes_ok ? ntr::link_costume_sprites() : nullptr);
     }
     shared.adventure_art.build(rom);  // (the same files in both releases)
 #ifndef __ANDROID__
@@ -8382,7 +8401,7 @@ int main(int argc, char** argv) {
                     } else if (!menu.open && e.button.button == SDL_BUTTON_LEFT && !map_capture && !map_fingers.active()) {  // on the minimap?
                         map_capture = map_mouse.down(e.button.x * density, e.button.y * density, map_hit,
                                                      settings.map_place, float(win_pw), float(win_ph), map_aspect);
-                        if (!map_capture && settings.layout == Layout::Auto &&
+                        if (!map_capture && settings.layout == Layout::Auto && !shared.aim_active.load() &&
                             shared.auto_mode.load() == int(ntr::AutoView::BigSmall)) {
                             const int we = settings.wide && !shared.story_view.load() ? shared.wide_extra.load() : 0;
                             const ntr::Views av = ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(),
@@ -8891,7 +8910,7 @@ int main(int argc, char** argv) {
                                            : std::string(ntr::kDsButtonNames[ds]);
                     };
                     ntr::AimHintNames an;
-                    an.a = of(ntr::kDsA), an.b = of(ntr::kDsB), an.r = of(ntr::kDsR), an.rt_free = rt_free;
+                    an.a = of(ntr::kDsA), an.b = of(ntr::kDsB), an.r = of(ntr::kDsR), an.l = of(ntr::kDsL), an.rt_free = rt_free;
                     if (pad_names) an.rt = pad_text_name(pad, ntr::kPadRightTrigger, icons_on);
                     if (pad_names && icons_on) an.stick = ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick);
                     if (key_names) {
@@ -9404,6 +9423,8 @@ int main(int argc, char** argv) {
             map_hit = r;
             map_hit.y += float(ntr::pad::map_dy.load());  // (drawn higher: a text box under it)
             if (!map_on || ntr::pad::map_hidden.load()) map_hit = ntr::Rect{};  // (a cutscene: not drawn, not there)
+            // (an item aimed: a press there is the aim's, as in Single - the screens changed places under it)
+            if (shared.aim_active.load() && !map_edit) map_hit = ntr::Rect{};
             const bool over = !menu.open && SDL_GetMouseFocus() == window && map_hit.contains(px, py);
             ntr::pad::map_hot = map_edit ? 2 : (map_capture || map_fingers.active() || over) ? 1 : 0;
         }
@@ -9536,10 +9557,11 @@ int main(int argc, char** argv) {
             const bool joined = single_now && wide_layer == 2 && views.top_shown &&
                                 (joined_scene == ntr::SingleScene::Stitched || joined_scene == ntr::SingleScene::OneCamera);
             float ax = 0, ay = 0;
-            // An item or the cannon aimed: beside the picture is its nearest edge, but for the other screen and what is
-            // drawn over the bars (a hint, the small screen, a HUD piece), which keep their own clicks.
+            // An item or the cannon aimed: beside the picture is its nearest edge, but for what is drawn over the bars (a
+            // hint, a HUD piece), which keeps its own clicks. So does the other screen for the cannon; an item is aimed
+            // over it too: the map there takes no clicks meanwhile, and the aim stopped dead on it.
             bool bars = (shared.aim_active.load() || shared.cannon_active.load()) && !hint_press &&
-                        !(views.top_shown && views.top.contains(hover_x, hover_y));
+                        (shared.aim_active.load() || !(views.top_shown && views.top.contains(hover_x, hover_y)));
             if (bars && single_now) {
                 int x = 0, y = 0;
                 std::lock_guard<std::mutex> lock(shared.hint_mutex);
@@ -9561,7 +9583,7 @@ int main(int argc, char** argv) {
             static float last_mx = mx, last_my = my;
             const uint32_t kb = menu_open ? 0u : keyboard_buttons(settings.buttons);
             const auto way = [kb](uint32_t less, uint32_t more) { return ((kb & more) ? 1 : 0) - ((kb & less) ? 1 : 0); };
-            const bool mouse_used = mouse_here && (mouse_buttons != 0 || std::hypot(mx - last_mx, my - last_my) > 0.5f);
+            const bool mouse_used = mouse_here && ntr::KeyAim::mouse_aims(mouse_buttons, std::hypot(mx - last_mx, my - last_my));
             last_mx = mx, last_my = my;
             key_aim.step(shared.aim_active.load(), way(ntr::KeyLeft, ntr::KeyRight), way(ntr::KeyUp, ntr::KeyDown), mouse_used,
                          SDL_GetTicks());

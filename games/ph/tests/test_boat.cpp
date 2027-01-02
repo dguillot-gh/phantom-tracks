@@ -382,7 +382,11 @@ static void test_crane() {
     CHECK(!read_crane(Crane::kScreen, false, peek).active);  // (nobody there)
     mem[0x027E0F90u] = who, mem[who + 0x32C] = uint32_t(-20), mem[who + 0x330] = 0, mem[who + 0x334] = 3;
     Crane::In in = read_crane(Crane::kScreen, false, peek);
-    CHECK(in.active && in.lever == -20 && in.gear == 0);
+    CHECK(in.active && in.lever == -20 && in.gear == 0 && !in.rising);
+    mem[who + 0x350] = 0x101;
+    CHECK(read_crane(Crane::kScreen, false, peek).rising);  // (a treasure on it)
+    mem[who + 0x350] = 0x100;
+    CHECK(!read_crane(Crane::kScreen, false, peek).rising);  // (the byte beside it is another's)
     CHECK(!read_crane(1, false, peek).active && !read_crane(Crane::kScreen, true, peek).active);
     mem[who + 0x334] = 6;
     CHECK(!read_crane(Crane::kScreen, false, peek).active);
@@ -406,6 +410,13 @@ static void test_crane() {
     in.speed = 1.0f;
     follow(1);
     CHECK(t.y == Crane::kLever + Crane::kFast);
+    in.rising = true;  // (the treasure caught, Faster still held: the lever goes over to its fast side there, up)
+    follow(Crane::kLost + 4);
+    CHECK(t.on && t.y == Crane::kLever + Crane::kSlow);
+    in.speed = -1.0f;
+    follow(1);
+    CHECK(t.on && t.y == Crane::kLever + Crane::kFast);  // (Slower)
+    in.rising = false;
     in.speed = 0;
     follow(Crane::kRests + 2);
     CHECK(!t.on && !c.down() && in.lever == Crane::kEnd);  // (let go: it stays)

@@ -146,6 +146,9 @@ final class MenuRows {
                         + "rail switch, pull the whistle, fire the cannon and open the rail map; the triggers change gear "
                         + "too, the left stick moves the crosshair, the right stick looks around.",
                 false, ST, "");
+        add("train.speed", GAME, MAIN, "", "Train speed", CHOICE,
+                "How fast the train goes: 1.5 or 2 times its own speed. 1st gear keeps to the speed limit signs. Holding L or R "
+                        + "still boosts it, with Button actions on.", false, ST, "");
         add("train.detent", GAME, MAIN, "", "Stop before reverse", TOGGLE,
                 "Pulling the lever back stops the train at Stop first; one more press a moment later goes into "
                         + "reverse, so braking never slips into it.", false, ST, "");
@@ -208,7 +211,7 @@ final class MenuRows {
                         + "redraw the pixel art 2 to 4 times larger, and are more work.");
         add("graphics.link_clothes", GRAPHICS, "", "Link's clothes", CHOICE,
                 "Wear Link's multiplayer costume colour during normal play (GPU renderers). Changes at once without "
-                        + "a restart. Flat 2D menus stay green.");
+                        + "a restart, also on the maps.");
         add("graphics.fixes", GRAPHICS, "3D", "3D fixes", CHOICE,
                 "Seams: fewer gaps between the 3D's polygons (GPU renderers). Warp: steadier textures on surfaces the "
                         + "camera looks along.");
@@ -308,7 +311,7 @@ final class MenuRows {
                 "Item-aware: an item held ready (L or R) is aimed its own way: the right stick aims, RT or A uses it, "
                         + "LT is its quick action, B cancels. Classic pointer: the pointer, as on the game's screens. "
                         + "Targets: highlights valid targets in reach; flick to switch, hold to free aim. "
-                        + "One button: R alone. A tap uses the item at the target in front; held, a stick picks the target, "
+                        + "One button: L or R alone. A tap uses the item at the target in front; held, a stick picks the target, "
                         + "letting go uses it, B goes back.");
         add("controls.aim_speed", CONTROLS, "", "Aim speed", CHOICE,
                 "How fast the stick draws a path or moves the reticle while aiming an item.");
@@ -317,7 +320,7 @@ final class MenuRows {
                         + "Also under Accessibility.");
         add("controls.bombchu_mode", CONTROLS, MAIN, "", "Bombchu", CHOICE,
                 "Draw a route: its map comes up, as in the original. Drive it: with L or R held, RT or A sends it off, the "
-                        + "left stick steers it, and RT or A explodes it. With One button, R does both.", false, PH, "");
+                        + "left stick steers it, and RT or A explodes it. With One button, L or R does both.", false, PH, "");
         add("controls.cannon_assist", CONTROLS, "", "Cannon aim assist", TOGGLE,
                 "On the train or at sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the "
                         + "shot goes to it. (At sea: USA release.)");
@@ -417,9 +420,9 @@ final class MenuRows {
                 "Each pipe has its own button, shown on the pipes.", false, ST, "");
         add("controls.item_hold", ACCESSIBILITY, "", "Item ready (L / R)", CHOICE,
                 "Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.");
-        add("display.hd_text", ACCESSIBILITY, "TEXT AND HINTS", "HD text and menus", TOGGLE,
+        add("display.hd_text", ACCESSIBILITY, MAIN, "TEXT AND HINTS", "HD text and menus", TOGGLE,
                 "The game's dialogue as sharp, smooth text. With the OpenGL renderer, also hearts, icons, the menu bar "
-                        + "and title cards.");
+                        + "and title cards.", false, BOTH_GAMES, "BETA");
         add("display.subtitles", ACCESSIBILITY, "", "Subtitles (top screen text)", TOGGLE,
                 "While the top screen is hidden, its dialogue is shown on the touch screen as subtitles.");
         add("display.minimap_hints", ACCESSIBILITY, "", "Minimap hints", TOGGLE,
