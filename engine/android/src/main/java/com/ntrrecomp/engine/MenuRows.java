@@ -252,7 +252,7 @@ final class MenuRows {
         add("graphics.upscaler_sharpness", GRAPHICS, MAIN, "", "Sharpness", CHOICE,
                 "How strong upscaler sharpening is (0% is minimum; default 50%).", false, BOTH_GAMES, "");
         add("graphics.link_outfit", GRAPHICS, MAIN, "OUTFIT", "Link's outfit", CHOICE,
-                "Choose what Link wears without changing your save. On the train, it shows in the next area.",
+                "Choose what Link wears without changing your save. On the train and in dungeons, it shows in the next area.",
                 false, ST, "");
 
         // ---- AUDIO

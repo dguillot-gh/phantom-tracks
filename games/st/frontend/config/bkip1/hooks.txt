@@ -98,7 +98,7 @@ ov093 02169360 instead st_zelda_pathmark          # func_ov093_021691e0
 # Link's outfit (frontend/src/st_outfit.hpp): Inventory::HasRecruitUniform() `after` hook.
 # Overrides only verified visual/model/driver callers; inventory, dialogue and event callers keep the true answer.
 ov000 020a86d4 after st_outfit_has_uniform       # Inventory::HasRecruitUniform
-# Both of Link's outfits are loaded in every area, so that he can change at once (frontend/src/st_outfit_hook.cpp).
+# Both of Link's outfits are loaded outside the dungeons, so that he can change at once (frontend/src/st_outfit_hook.cpp).
 ov000 0208e8c8 after st_outfit_load_slot          # func_ov000_0208e874
 # Faster text (engine/frontend/src/text_speed.hpp; LinkFarore's PH-PC-Recomp and ST-PC-Recomp): the step that types a message.
 ov000 020686d8 after   st_text_step         =e92d4038   # push {r3-r5, lr}

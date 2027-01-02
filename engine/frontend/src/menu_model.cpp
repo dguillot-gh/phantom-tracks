@@ -831,8 +831,8 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
                     tr("Green clothes", "Ropa verde"),
                     tr("Engineer's uniform", "Uniforme de maquinista")},
                    s.link_outfit_ok ? std::clamp(s.link_outfit, 0, 2) : 0,
-                   tr("Choose what Link wears without changing your save. On the train, it shows in the next area.",
-                      "Elige qué lleva Link sin cambiar tu partida. En el tren se ve en la siguiente zona."));
+                   tr("Choose what Link wears without changing your save. On the train and in dungeons, it shows in the next area.",
+                      "Elige qué lleva Link sin cambiar tu partida. En el tren y en las mazmorras se ve en la siguiente zona."));
         r.section = tr("OUTFIT", "TRAJE");
         if (!s.link_outfit_ok) {
             r.enabled = {true, false, false};
