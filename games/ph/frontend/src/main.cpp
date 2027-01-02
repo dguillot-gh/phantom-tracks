@@ -1975,7 +1975,7 @@ public:
             std::vector<ntr::ObjRect> objs;
             uint32_t skip_seq = 0;
             if (cutscene)
-                objs = ntr::skip_objs(dual_3d_, [&](int layer, std::vector<ntr::ObjRect>& o) { ph::touch_objs(layer, o, skip_seq); });
+                objs = ntr::skip_objs([&](int layer, std::vector<ntr::ObjRect>& o) { ph::touch_objs(layer, o, skip_seq); });
             skip = scene_skip_.step(cutscene, objs, held, pressed);
             held &= ~skip.keys, pressed &= ~skip.keys;
         }

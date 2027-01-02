@@ -43,14 +43,14 @@ inline bool find_skip(const std::vector<ObjRect>& objs, int& x, int& y, float ou
 }
 
 // The sprites to look for it among. `touch_objs(layer, out)`: a screen's sprites (1: the touch screen's). With 3D on both
-// screens (`dual_3d`) the DS's picture with the sprites changes screens every frame, and they are read a frame late: the
-// touch screen's are then in the top screen's list.
+// screens the DS's picture with the sprites changes screens every frame, and they are read a frame late: the touch
+// screen's are then in the top screen's list (with the software renderer only every other frame: kSeenFrames).
 template <class TouchObjs>
-inline std::vector<ObjRect> skip_objs(bool dual_3d, TouchObjs&& touch_objs) {
+inline std::vector<ObjRect> skip_objs(TouchObjs&& touch_objs) {
     std::vector<ObjRect> objs;
     touch_objs(1, objs);
     int x = 0, y = 0;
-    if (!dual_3d || find_skip(objs, x, y, 15.0f)) return objs;
+    if (find_skip(objs, x, y, 15.0f)) return objs;
     std::vector<ObjRect> other;
     touch_objs(0, other);
     return find_skip(other, x, y, 15.0f) ? other : objs;
@@ -68,6 +68,8 @@ public:
     // It counts as up this long after it was last seen: the word counts as a HUD to the games' own check for a scene, which
     // finds none again only half a second later (hud_missing, 30 frames), and the minimap would blink in between.
     static constexpr int kUpFrames = 40;
+    // ...and a Start taps it this long after it was last seen in its place (skip_objs).
+    static constexpr int kSeenFrames = 3;
     // "Skip" is on the touch screen: what is drawn over that screen's corner (the minimap) leaves it alone.
     bool up() const { return up_ > 0; }
     // One frame. `scene`: a scene plays; `objs`: the touch screen's sprites; the player's DS buttons.
@@ -76,9 +78,11 @@ public:
         int sx = 0, sy = 0;
         if (scene && (find_skip(objs, sx, sy, 15.0f) || (pressed & KeyStart))) up_ = kUpFrames;  // (Start: from before it shows)
         else if (up_ > 0) up_--;
+        if (scene && find_skip(objs, sx, sy)) seen_ = kSeenFrames, seen_x_ = sx, seen_y_ = sy;
+        else if (seen_ > 0) seen_ = scene ? seen_ - 1 : 0;
         if (tap_ == 0 && !mine_ && scene && (pressed & KeyStart)) {
             if (quiet_ < kSettleFrames) mine_ = true;  // (too soon: nobody's, "Skip" stays up)
-            else if (find_skip(objs, x_, y_)) tap_ = kTapFrames, mine_ = true;
+            else if (seen_ > 0) tap_ = kTapFrames, mine_ = true, x_ = seen_x_, y_ = seen_y_;
             else first_ = true, quiet_ = 0;  // (the game's: it brings "Skip" up)
         }
         if (!(held & KeyStart)) first_ = false;
@@ -93,6 +97,7 @@ public:
 
 private:
     int tap_ = 0, x_ = 0, y_ = 0;
+    int seen_ = 0, seen_x_ = 0, seen_y_ = 0;  // frames it still counts as in its place, and where
     int up_ = 0;                 // frames "Skip" still counts as up
     int quiet_ = kSettleFrames;  // frames since the first Start was let go
     bool mine_ = false;          // this Start is not the game's

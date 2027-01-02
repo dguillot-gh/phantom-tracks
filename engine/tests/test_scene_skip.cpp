@@ -122,18 +122,29 @@ void start() {
     CHECK(frames == SceneSkip::kTapFrames);
 }
 
-// Which screen's sprites: the touch screen's, and the top one's only with 3D on both and the word there.
+// Which screen's sprites: the touch screen's, or the top one's where the word is there (3D on both).
 void lists() {
     std::vector<ObjRect> lists[2];
     const auto get = [&](int layer, std::vector<ObjRect>& out) { out = lists[layer]; };
-    const auto found = [&](bool dual) { int x, y; return find_skip(skip_objs(dual, get), x, y); };
-    CHECK(!found(false) && !found(true));
+    const auto found = [&] { int x, y; return find_skip(skip_objs(get), x, y); };
+    CHECK(!found());
     lists[0] = spirit_low();
-    CHECK(!found(false) && found(true));
+    CHECK(found());
     lists[1] = {spirit()[0]};
-    CHECK(found(true) && skip_objs(false, get).size() == 1);
-    lists[0].clear(), lists[1] = spirit();
-    CHECK(found(false) && found(true));
+    CHECK(found());
+    lists[0] = {phantom()[0]};
+    CHECK(!found() && skip_objs(get)[0].a0 == spirit()[0].a0);  // (nowhere: the touch screen's)
+    lists[1] = spirit();
+    CHECK(found());
+    // Seen only every other frame: a Start on either frame taps it, one after it has gone does not.
+    for (int late : {0, 1, 3}) {
+        SceneSkip s;
+        s.step(true, {}, KeyStart, KeyStart);
+        for (int i = 0; i < 41; i++) s.step(true, i % 2 ? std::vector<ObjRect>{} : spirit_low(), 0, 0);
+        for (int i = 0; i < late; i++) s.step(true, {}, 0, 0);
+        const auto o = s.step(true, {}, KeyStart, KeyStart);
+        CHECK(o.touch == (late < 2) && (!o.touch || o.y >= 172));
+    }
 }
 
 // A scene over both screens: the same two presses, and the tap is at the bottom.
