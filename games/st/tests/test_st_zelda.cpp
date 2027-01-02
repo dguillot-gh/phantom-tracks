@@ -250,14 +250,19 @@ int main() {
         CHECK(!z::icon_sprite(s));
         s.a2 = 0xC133, s.x0 = 100, s.x1 = 132;
         CHECK(!z::icon_sprite(s));
-        // The swirl at her feet and its shadow are on the floor; the hearts and her icons are not.
+        // The swirl at her feet, its shadow and her path's marks are on the floor; the hearts, her icons and a panel that
+        // waits beside the screen are not.
         ntr::ObjRect w = obj(134, 100, 16, 16, 0, 1, 6);
         w.priority = 2, w.a2 = 0x6999;
-        CHECK(z::swirl_sprite(w));
-        w.a2 = 0xA999;
-        CHECK(z::swirl_sprite(w));
-        w.a2 = 0x6100;
-        CHECK(!z::swirl_sprite(w) && !z::swirl_sprite(s));
+        CHECK(z::floor_sprite(w));
+        for (const uint16_t a2 : {0xA999, 0x7950, 0x7954, 0xC9A1, 0xC9A2}) {
+            w.a2 = a2;
+            CHECK(z::floor_sprite(w));
+        }
+        w.a2 = 0x0837;
+        CHECK(!z::floor_sprite(w) && !z::floor_sprite(s));
+        w.a2 = 0x6100, w.priority = 0;
+        CHECK(!z::floor_sprite(w));
     }
 
     // Free move: a press hands the stick to her (the view turned to her); pushed, a short path starts her walk and

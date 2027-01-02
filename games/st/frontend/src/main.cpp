@@ -3596,7 +3596,7 @@ private:
                 std::vector<ntr::ObjRect> touch_sprites;
                 uint32_t touch_seq = 0;
                 if (boss_cam) st::touch_objs(1, touch_sprites, touch_seq);
-                one_cam_.judge(frame, count_game_frame, &touch_sprites, st::zelda::swirl_sprite);
+                one_cam_.judge(frame, count_game_frame, &touch_sprites, st::zelda::floor_sprite);
                 sf.one_camera = boss_cam;
                 sf.peek = s_.single_peek.load();
                 if (ntr::single_scene_of(sf) != ntr::SingleScene::Field) s_.single_peek = false;  // (the field's)
