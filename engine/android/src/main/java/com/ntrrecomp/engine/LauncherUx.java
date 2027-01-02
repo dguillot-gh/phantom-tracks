@@ -18,7 +18,7 @@ final class LauncherUx {
             LAUNCH_HEART = 3, LAUNCH_GEM = 4, LAUNCH_OFF = 5;
     static final String KEY_VOLUME = "volume";                     // 0..10, default 8
     static final int DEFAULT_VOLUME = 8;
-    static final String KEY_LAYOUT = "launcher_layout"; // 0 original, 1 side by side
+    static final String KEY_LAYOUT = "launcher_layout"; // 0 original, 1 side by side (the default)
     static final long PICTURE_MAX_SKEW_MS = 10L * 60L * 1000L;
 
     // Round-2 intro, generic (Android) ending: identical beats to the PC/picker composition to
@@ -210,6 +210,7 @@ final class LauncherUx {
     static int launchRowChoice(int sounds, int choice) {
         return clampSounds(sounds) == 0 ? LAUNCH_OFF : clampLaunchSound(choice);
     }
+    static final int DEFAULT_LAYOUT = 1;
     static int clampLayout(int v) { return v == 1 ? 1 : 0; }
     static boolean focusLayout(int layout, boolean suite, int games) { return clampLayout(layout) == 1 && suite && games == 2; }
 

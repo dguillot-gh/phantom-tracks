@@ -185,7 +185,7 @@ struct View {
     bool splash_pending = false;
     bool splash_fade = false;       // reduced motion
     bool continue_picture = false;  // opt-in, default off (standalone)
-    int launcher_layout = 0;  // launcher_layout: 0 Original (default), 1 Side by side, suite two games only
+    int launcher_layout = 0;  // launcher_layout: 0 Original, 1 Side by side (the setting's default), suite two games only
     const unsigned char* mark_png = nullptr;  // shape-drawn hourglass mark
     size_t mark_png_size = 0;
     // 0 = no music hint, 1 = on, 2 = off, 3 = making; read live when set.

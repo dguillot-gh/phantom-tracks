@@ -140,6 +140,7 @@ public class LauncherUxTest {
     }
 
     @Test public void layoutGate() {
+        assertTrue(LauncherUx.focusLayout(LauncherUx.DEFAULT_LAYOUT, true, 2));
         assertTrue(LauncherUx.focusLayout(1, true, 2));
         assertFalse(LauncherUx.focusLayout(0, true, 2));
         assertFalse(LauncherUx.focusLayout(1, false, 1));

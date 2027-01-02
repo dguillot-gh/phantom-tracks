@@ -206,6 +206,7 @@ int main() {
     assert(launch_head_start_ms(0) == 0 && launch_head_start_ms(-1) == 0);
     // Home layout: Android's naming and default, suite two games only.
     assert(clamp_layout(0) == 0 && clamp_layout(1) == 1 && clamp_layout(2) == 0 && clamp_layout(-1) == 0);
+    assert(side_by_side(kDefaultLayout, true, 2) && !side_by_side(kDefaultLayout, true, 1));
     assert(!side_by_side(0, true, 2) && side_by_side(1, true, 2));
     assert(!side_by_side(1, true, 1) && !side_by_side(1, false, 2) && !side_by_side(1, true, 3));
     // The seam: 770/510 at mid height, slant 0.16 right per unit up.

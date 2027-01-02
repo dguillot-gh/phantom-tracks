@@ -347,9 +347,10 @@ inline long long launch_head_start_ms(long long jingle_ms) {
 
 // ---- Home layout: Original / Side by side -----------------------------------
 // The same row, key and default as Android: "Home layout", launcher_layout,
-// 0 Original (the PC library, the default), 1 Side by side. Side by side is
+// 0 Original (the PC library), 1 Side by side (the default). Side by side is
 // the two-game suite only; a one-game or standalone launcher stays Original
 // whatever a stale key says.
+inline constexpr int kDefaultLayout = 1;
 inline int clamp_layout(int v) { return v == 1 ? 1 : 0; }
 inline bool side_by_side(int layout, bool suite, int games) {
     return clamp_layout(layout) == 1 && suite && games == 2;
