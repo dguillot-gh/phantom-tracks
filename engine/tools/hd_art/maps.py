@@ -435,9 +435,11 @@ def ph():
     d["erase"] = group(rubber(("#68b0ff", "#1868a8", "#b0d8ff", "#fff", "#b8c0c8"), "#3c1c08", "#8c5008"), 5.2, 14) + label("Erase", 4.6, 27.8, 9.6, 9.6, "#fff", "#3c1c08")
     d["memo_off"] = pen(("#988050", "#b4a060", "#d0c484", "#d4cc80", "#ece498"), "#484c20", "#988050") + label("Memo", 6.4, 28.6, 9.6, 9.6, "#d8d090", "#484c20")
     d["erase_off"] = group(rubber(("#a0a060", "#988050", "#bcbc78", "#e4dc98", "#b4a868"), "#484c20", "#988050"), 5.2, 14) + label("Erase", 4.6, 27.8, 9.6, 9.6, "#d8d090", "#484c20")
-    # (the pen and the rubber without their word: French and Spanish have another word over the same picture)
+    # (the word and its picture apart, as the game has them: maps show the game's own picture under our word, and French and
+    # Spanish have another word)
     for n in ("memo", "erase", "memo_off", "erase_off"):
-        d[n + "_bare"] = '<g transform="translate(0 -4)">' + d[n][: d[n].rindex("<g>" if "<g>" in d[n] else "<text", 0, d[n].rindex("<text"))] + "</g>"
+        at = d[n].rindex("<g>" if "<g>" in d[n] else "<text", 0, d[n].rindex("<text"))
+        d[n + "_bare"], d[n] = f'<g transform="translate(0 -4)">{d[n][:at]}</g>', d[n][at:]
     d["eraser"] = group(rubber(("#68b0ff", "#1868a8", "#b0d8ff", "#fff", "#b8c0c8"), INK, "#606870"), .2, .6, .68)
     d["no_memo"] = circle(16, 16, 13, "#fff090") + group(pen(red, INK, "#b0900c"), 2, .8, .8) + circle(16, 16, 11.6, "none", 'stroke="#b80828" stroke-width="3.2"') + line("M8,8L24,24", "#b80828", 3.2)
     blue = "#1870b4"

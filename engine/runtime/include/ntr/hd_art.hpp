@@ -10,6 +10,7 @@ struct HdArtPiece {
     int16_t w, h;        // the sprite, in DS pixels
     int x, y;            // its first texel on the sheet
     uint8_t mean[3];     // the DS colours' mean, of 8 bits: tells apart pictures that differ by palette alone
+    bool not_on_maps = false;  // on a map the game's own picture is shown, with twice the pixels
 };
 struct HdArtSheet {
     int width = 0, height = 0;

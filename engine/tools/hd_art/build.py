@@ -44,6 +44,14 @@ def fits(game):
     return {v[0]: v[1:] for v in (l.split() for l in (HERE / f"fit_{game}.txt").read_text().splitlines()) if v and v[0] != "#"}
 
 
+def own(game):
+    """own_<game>.txt: the pictures that stay the game's own. They are on the sheet, but not in the list of pieces.
+    name@map: only on a map; other screens show the drawing, and the list says so."""
+    names = {n for l in (HERE / f"own_{game}.txt").read_text().splitlines() if l[:1] != "#" for n in l.split()}
+    maps = {n[:-4] for n in names if n.endswith("@map")}
+    return {n for n in names if not n.endswith("@map")}, maps
+
+
 def cut(svg):
     """Shapes marked data-cut take away what is under them: a mask over all that was drawn before them."""
     n = 0
@@ -75,6 +83,9 @@ def build(game, browser, out, fit=True):
     missing = sorted(set(bs) - set(art))
     if missing:
         print(f"{game}: not drawn: {', '.join(missing)}")
+    stay, off_maps = own(game)
+    if unknown := sorted((stay | off_maps) - set(bs)):
+        print(f"{game}: in own_{game}.txt, but no such drawing: {', '.join(unknown)}")
     x = y = row = 0
     page, lines = [], [f"up {UP}"]
     for i, (name, (w, h, pieces)) in enumerate(sorted(bs.items(), key=lambda b: -b[1][1])):
@@ -90,9 +101,10 @@ def build(game, browser, out, fit=True):
         svg = re.sub(r"url\(#(\w+)\)", rf"url(#\1-{i})", svg)
         page.append(f'<svg style="left:{x * UP}px;top:{y * UP}px" width="{(w + 2 * PAD) * UP}" height="{(h + 2 * PAD) * UP}" '
                     f'viewBox="{-PAD} {-PAD} {w + 2 * PAD} {h + 2 * PAD}">{svg}</svg>')
-        lines.append(f"# {name}")
-        for px, py, pw, ph, pid, *mean in pieces:
-            lines.append(f"{pid} {pw} {ph} {(x + PAD + int(px)) * UP} {(y + PAD + int(py)) * UP} {' '.join(mean)}")
+        if name not in stay:
+            lines.append(f"# {name}")
+            for px, py, pw, ph, pid, *mean in pieces:
+                lines.append(f"{pid} {pw} {ph} {(x + PAD + int(px)) * UP} {(y + PAD + int(py)) * UP} {' '.join(mean)}{' offmap' if name in off_maps else ''}")
         x, row = x + w + 2 * PAD, max(row, h + 2 * PAD)
     size = (WIDTH * UP, (y + row) * UP)
     fonts = "".join(f"@font-face{{font-family:{n};src:url('{(RES / 'fonts' / f).as_uri()}')}}" for n, f in (("Rock", "RocknRollOne-Regular.ttf"),))
