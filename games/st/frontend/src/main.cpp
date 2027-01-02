@@ -4118,8 +4118,7 @@ private:
                 // its joined view, TitleJoined, which comes first.)
                 one_cam_.want(layer_want_, boss_cam);
                 std::vector<ntr::ObjRect> touch_sprites;
-                uint32_t touch_seq = 0;
-                if (boss_cam) st::touch_objs(1, touch_sprites, touch_seq);
+                if (boss_cam) st::touch_objs_3d(touch_sprites);
                 one_cam_.judge(frame, count_game_frame, &touch_sprites, st::zelda::floor_sprite);
                 sf.one_camera = boss_cam;
                 sf.peek = s_.single_peek.load();
