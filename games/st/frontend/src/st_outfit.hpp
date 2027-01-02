@@ -98,13 +98,21 @@ bool change_wanted();
 // cutscene. (st_outfit_hook.cpp)
 void update(NtrCpu* c);
 
+// The scenes (the game's numbers) whose pictures fill the DS's texture memory: the Tower (19 to 23), the temples and the
+// bosses (to 39). The second outfit's picture took the room of what was loaded after it there: Zelda's Phantom was black
+// on the Demon Train's roof (36), and some of the others had less than 1 KB left. Only the worn one is loaded there, as
+// the game does; a new setting shows with the next area.
+inline constexpr uint32_t kFirstFullScene = 19, kLastFullScene = 39;
+inline bool full_scene(uint32_t scene) { return scene >= kFirstFullScene && scene <= kLastFullScene; }
+
 // Whether a scene loads the outfit it would leave out as well, so that he can change into it at once: the main player's
-// (player 0, flags as on foot, not a battle's bit 2) files 3 and 4, on the first pass, and with plenty of room. The scenes
-// looked at had 800 to 930 KB free then, and 108 KB or more in play.
+// (player 0, flags as on foot, not a battle's bit 2) files 3 and 4, on the first pass, not in a full scene, and with
+// plenty of room. The scenes looked at had 800 to 930 KB free then, and 108 KB or more in play.
 inline constexpr uint32_t kRoomForBoth = 600 * 1024;
-inline bool load_both(uint32_t player, uint32_t file, uint32_t first_pass, uint32_t flags, uint32_t bytes_free) {
-    return player == 0 && (file == 3 || file == 4) && first_pass != 0 && flags != 0 && !(flags & 4) &&
-           bytes_free >= kRoomForBoth;
+inline bool load_both(uint32_t scene, uint32_t player, uint32_t file, uint32_t first_pass, uint32_t flags,
+                      uint32_t bytes_free) {
+    return !full_scene(scene) && player == 0 && (file == 3 || file == 4) && first_pass != 0 && flags != 0 &&
+           !(flags & 4) && bytes_free >= kRoomForBoth;
 }
 
 // Classify a guest return address (LR, with or without Thumb bit 0) against the active release's table.

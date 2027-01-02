@@ -43,13 +43,19 @@ void test_rule_matrix() {
 // Which scenes load both outfits: the main player's two files, on foot, with room for them.
 void test_load_both() {
     using namespace st::outfit;
-    const uint32_t room = kRoomForBoth;
-    CHECK(load_both(0, 3, 1, 1, room) && load_both(0, 4, 1, 1, room));
-    CHECK(!load_both(0, 2, 1, 1, room) && !load_both(0, 5, 1, 1, room));  // his other files
-    CHECK(!load_both(1, 3, 1, 1, room));                                  // the second player
-    CHECK(!load_both(0, 3, 0, 1, room));                                  // the second pass
-    CHECK(!load_both(0, 3, 1, 0, room) && !load_both(0, 3, 1, 4, room));  // not used here, a battle
-    CHECK(!load_both(0, 3, 1, 1, room - 1));
+    const uint32_t room = kRoomForBoth, village = 47;
+    CHECK(load_both(village, 0, 3, 1, 1, room) && load_both(village, 0, 4, 1, 1, room));
+    CHECK(!load_both(village, 0, 2, 1, 1, room) && !load_both(village, 0, 5, 1, 1, room));  // his other files
+    CHECK(!load_both(village, 1, 3, 1, 1, room));                                           // the second player
+    CHECK(!load_both(village, 0, 3, 0, 1, room));                                           // the second pass
+    CHECK(!load_both(village, 0, 3, 1, 0, room) && !load_both(village, 0, 3, 1, 4, room));  // not used here, a battle
+    CHECK(!load_both(village, 0, 3, 1, 1, room - 1));
+    // The Tower, the temples and the bosses have no texture memory left for a second outfit: on the Demon Train's roof
+    // (36) Zelda's Phantom was black with it. The castle (40) comes right after them.
+    for (uint32_t scene = 19; scene <= 39; ++scene) {
+        CHECK(!load_both(scene, 0, 3, 1, 1, room) && !load_both(scene, 0, 4, 1, 1, room));
+    }
+    CHECK(load_both(18, 0, 3, 1, 1, room) && load_both(40, 0, 3, 1, 1, room) && load_both(40, 0, 4, 1, 1, room));
 }
 
 // A new setting asks for the change once; the same one again does not.

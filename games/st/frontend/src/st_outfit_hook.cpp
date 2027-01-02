@@ -3,7 +3,8 @@
 // The story has him change in place, with func_ov058_02152a24 and 02152968 (Europe's names), which are in the field's
 // overlay only. The same steps are done here, all but its first: the flip of the "wears" bit, which the save keeps.
 // Both of his files must be in memory for it. The game loads both only where the story needs them (scenes 40 and 47),
-// so st_outfit_load_slot has it load both everywhere: some 27 KB; 108 KB were left in the fullest scene looked at.
+// so st_outfit_load_slot has it load both (some 27 KB; 108 KB were left in the fullest scene looked at), but not in the
+// Tower, the temples and the boss scenes: their texture memory has no room for it (st_outfit.hpp, full_scene).
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -60,7 +61,7 @@ bool change(NtrCpu* c, const Functions& f, uint32_t link) {
     const uint32_t body = call(c, f.body, 0, kNoModel, 0);
     if (body == ntr_rd32(c, model + 0x0C)) return true;  // (he wears it)
     const uint32_t part = call(c, f.part, 0, kNoModel, 0), texture = call(c, f.texture, 0, kNoModel, 0);
-    // Not in memory (a save state from before, or no room): with the next area, which loads the chosen one.
+    // Not in memory (a full scene, a save state from before, or no room): with the next area, which loads the chosen one.
     if (!body || !part || !texture) return true;
     call(c, f.voice, link);
     call(c, f.icon, link);
@@ -108,5 +109,5 @@ extern "C" void st_outfit_load_slot(NtrCpu* c, const uint32_t* args) {
     std::memcpy(saved, c->r, sizeof saved);
     const uint32_t left = call(c, kHeapFree, ntr_rd32(c, f->heaps + 4));
     std::memcpy(c->r, saved, sizeof saved);
-    if (load_both(args[1], args[2], args[3], ntr_rd8(c, args[0]), left)) c->r[0] = 1;
+    if (load_both(ntr_rd32(c, gs), args[1], args[2], args[3], ntr_rd8(c, args[0]), left)) c->r[0] = 1;
 }
