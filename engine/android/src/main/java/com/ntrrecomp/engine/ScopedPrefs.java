@@ -360,6 +360,7 @@ final class ScopedPrefs {
                 putBoolean(ctx, registry, 0, "adventure_menu", true);
                 putBoolean(ctx, registry, 0, "rumble", false);
                 putInt(ctx, registry, 0, "zelda_move", 0);
+                putInt(ctx, registry, 0, "train_speed", 0);
             } else {
                 final List<GameConfig> games = registry.games();
                 final int idx = Math.max(0, Math.min(games.size() - 1, scope - 1));
@@ -376,7 +377,10 @@ final class ScopedPrefs {
                     e.putBoolean("goron_direct", sh.getBoolean("goron_direct", false));
                     e.putBoolean("rumble", sh.getBoolean("rumble", false));
                 }
-                if (games.get(idx).trainControls) e.putInt("zelda_move", sh.getInt("zelda_move", 0));
+                if (games.get(idx).trainControls) {
+                    e.putInt("zelda_move", sh.getInt("zelda_move", 0));
+                    e.putInt("train_speed", sh.getInt("train_speed", 0));
+                }
                 e.apply();
             }
         } else if (category == LauncherLook.CAT_LAUNCHER) { // Launcher (the intro plays every open; splash_seen is retired)

@@ -1200,10 +1200,10 @@ void Window::title_fit(const GameEntry& g, const SDL_FRect& box, bool centre) {
     SDL_RenderTexture(renderer_, tex, nullptr, &dst);
 }
 // The sidebar, shared with Settings and About: same rail, same colours.
-float Window::alpha_badge(float x, float cy) {
-    const float w = text_width("ALPHA", kSmall) + 14;
+float Window::word_badge(const std::string& word, float x, float cy) {
+    const float w = text_width(word, kSmall) + 14;
     round_border({x, cy - 10, w, 20}, 4, kMuted, 255);
-    text(x + 7, bl(cy + kSizes[kSmall] * 0.36f, kSmall), "ALPHA", kSmall, kMuted);
+    text(x + 7, bl(cy + kSizes[kSmall] * 0.36f, kSmall), word, kSmall, kMuted);
     return w;
 }
 
@@ -1684,6 +1684,7 @@ void Window::draw_launcher_options(const View& view, const std::vector<Stop>& st
         if (on) round_rect({264, y, 972, 32}, 8, kCardHover, 255);
         if (on) round_rect({264, y + 6, 3, 20}, 2, kGameLight[sel], 255);
         text(284, bl(y + 22, kF20), o.label, kF20, on ? kText : kSoft);
+        if (!o.badge.empty()) word_badge(o.badge, 284 + text_width(o.label, kF20) + 10, y + 16);
         const std::string value = o.choices.empty() ? "" : o.choices[size_t(std::clamp(o.chosen, 0, int(o.choices.size()) - 1))];
         const std::string shown = fit(value, kF20, 270);
         round_rect({880, y + 2, 340, 28}, 7, kInkS, 255);
@@ -2609,6 +2610,8 @@ void Window::draw_settings(const View& view, const std::vector<Stop>& stops, uin
             ry += kSectionH;
         }
         text(card_x + 20.0f, ry + (opt.sublabel.empty() ? 11.0f : 5.0f), opt.label, kBody, kText);
+        if (!opt.badge.empty())
+            word_badge(opt.badge, card_x + 30.0f + text_width(opt.label, kBody), ry + (opt.sublabel.empty() ? 20.0f : 13.0f));
         if (!opt.sublabel.empty()) {
             text(card_x + 20.0f, ry + 24.0f, fit(opt.sublabel, kSmall, ctrl_x - card_x - 32.0f), kSmall, kMuted);
         }

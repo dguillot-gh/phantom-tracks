@@ -34,6 +34,7 @@
 
 #include "act_commit.hpp"
 #include "st_outfit.hpp"
+#include "st_train.hpp"
 #include "corner_hop.hpp"
 #include "st_prompt.hpp"
 #include "ntr/runtime.hpp"
@@ -136,10 +137,11 @@ uint32_t camera_yaw(NtrCpu* c, uint32_t camera) {
 }
 
 bool g_carrying = false;  // Link carries something (A and B are then a_tap's)
-// A heading in the world as the screen shows it, as the patch's offsets read it (the camera's yaw added); the free
-// camera's turn, which that yaw has in it (st_freecam_angle), comes off instead.
+// A heading in the world as the screen shows it: less the camera's yaw, which has the free camera's turn in it
+// (st_freecam_angle); st_pad_move below goes the other way. (The patch's offsets add the yaw: wrong wherever the game turns
+// the camera itself, as in Stagnox's room.)
 uint32_t screen_heading(NtrCpu* c, uint32_t camera, uint32_t heading) {
-    return camera_yaw(c, camera) - 2 * st::freecam::turn_of(camera) + heading;
+    return heading - camera_yaw(c, camera);
 }
 
 // The microphone `mic` (byte +4: marked running; +0x1C: it loops) sampled again, as the game itself starts it: the function
@@ -164,6 +166,7 @@ thread_local bool inside = false;
 
 std::atomic<bool> g_active{true};  // Button actions on (st::set_pad_active)
 std::atomic<bool> g_play{true};    // the Button actions setting itself (st::set_pad_play; the pointer aside)
+std::atomic<int> g_train_speed{0};  // the Train speed setting: 0 Normal, 1 1.5x, 2 2x (-1: hands off)
 std::atomic<bool> g_patched{false};  // the game was built from a D-pad patched ROM (st::set_pad_patched)
 // Button actions take over from the patch's code at its places (a patched build, the setting on): the clean code runs.
 bool take_over() { return g_patched && g_play; }
@@ -175,6 +178,7 @@ bool g_debug = std::getenv("ST_PAD_DEBUG") != nullptr;  // (the pad's debug log)
 namespace st {
 void set_pad_active(bool on) { g_active = on; }
 void set_pad_play(bool on) { g_play = on; }
+void set_train_speed(int setting) { g_train_speed = setting; }
 void set_pad_patched(bool on) { g_patched = on; }
 void set_lock(const Locked* to) {
     g_locked = to != nullptr;
@@ -376,6 +380,7 @@ extern "C" int st_pad_a_hold(NtrCpu* c) {
 namespace {
 int g_link_x = -1, g_link_y = -1;
 int g_facing = -1;  // the way he faces there (0 down the screen, 0x4000 right); -1 not known
+bool g_turned = false;  // the game itself has the camera turned (the free camera's turn not counted)
 
 // A: whom it is for - the nearest actor whose edge is this close to Link, this near the way he faces (as Phantom
 // Hourglass: 5 units, Link walks over to them as after a stylus tap, and within 60 degrees of his facing).
@@ -471,6 +476,7 @@ bool link_facing(float& x, float& y) {
     x = float(std::sin(r)), y = float(std::cos(r));
     return true;
 }
+bool camera_turned() { return g_turned; }
 }  // namespace st
 
 // Overlay 17 0x020BE4E4 in func_ov017_020be44c (the touch movement; r0 = r8 = the camera, r4 = Link's touch control,
@@ -524,6 +530,7 @@ int a_tap(NtrCpu* c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) g_link_x = x, g_link_y = y;
     // (his heading as the screen shows it, as the patch's offsets below read it: the item-aware aiming's default aim)
     g_facing = int(screen_heading(c, camera, ntr_rd16(c, touch + 0x44)) & 0xFFFFu);
+    g_turned = std::abs(int(int16_t(ntr_rd16(c, touch + 0x44) - uint32_t(g_facing) - st::freecam::turn_of(camera)))) > 0x400;  // (about 6 degrees)
     if (!g_active) return 0;
     const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
     const auto world = [&](uint32_t at) { return float(int32_t(ntr_rd32(c, saved[5] + at))) / 4096.0f; };
@@ -707,21 +714,12 @@ extern "C" int st_pad_by(NtrCpu* c) {
 }
 
 // Overlay 26 func_ov026_02102924 (r0 = a TrainSpeedPreset index; returns the preset: zeldaret/st
-// src/026_Train/code_02102924.cpp), `instead`. d0k3's QoL patch's train overdrive, done here: the Default preset's
-// speeds (each a target speed and its acceleration) as the buttons have them when the game asks for it - 2nd gear and
-// reverse 1.5 times the game's, L or R held a boost (1st and 2nd gear 4 times the game's 2nd, reverse 4 times its
-// reverse), and L + R together while boosting 8 times, until both are let go. After a boost the train coasts back
-// to its speed (the patch brakes it hard). With Button actions off the game's own values are put back.
+// src/026_Train/code_02102924.cpp), `instead`. d0k3's QoL patch's train overdrive, done here, and the "Train speed"
+// setting: the Default preset's speeds as the buttons and the setting have them when the game asks for it
+// (st::train::speeds). After a boost the train coasts back to its speed (the patch brakes it hard). With Button actions
+// off and the setting at Normal they are the game's own.
 namespace {
 constexpr uint32_t kL = 0x200, kR = 0x100;
-struct TrainSpeeds {
-    int32_t reverse, reverse_acc, slow, slow_acc, fast, fast_acc, decel;  // (+0x00 +0x04 +0x10 +0x14 +0x18 +0x1C +0x24)
-};
-constexpr TrainSpeeds kGame = {-143, 50, 115, 50, 193, 20, 12};     // the game's Default preset
-constexpr TrainSpeeds kTuned = {-215, 72, 115, 50, 289, 30, 18};    // without a boost
-constexpr TrainSpeeds kBoost = {-572, 100, 772, 80, 772, 80, 18};   // L or R held
-constexpr TrainSpeeds kBoost8 = {-572, 100, 772, 80, 1544, 160, 18};  // L + R, then either held
-bool g_train_set = false;   // the preset holds our values
 bool g_train_8 = false;     // the 8x boost is on
 }  // namespace
 
@@ -733,15 +731,13 @@ extern "C" int st_train_speed(NtrCpu* c) {
     inside = false;
     const uint32_t p = c->r[0];
     if (index != 0 || p - 0x02000000u >= 0x400000u) return 1;  // (the Default preset only, as the patch)
-    if (!g_play) {
-        if (!g_train_set) return 1;
-        g_train_set = false, g_train_8 = false;
-    }
+    const int setting = g_train_speed;
+    if (setting < 0) return 1;  // (a patched ROM: the patch's own)
     const uint32_t h = g_play ? g_held : 0;
-    const bool boost = (h & (kL | kR)) != 0;
     if ((h & (kL | kR)) == (kL | kR)) g_train_8 = true;
-    if (!boost) g_train_8 = false;
-    const TrainSpeeds& v = !g_play ? kGame : !boost ? kTuned : g_train_8 ? kBoost8 : kBoost;
+    if (!(h & (kL | kR))) g_train_8 = false;
+    using st::train::Boost;
+    const st::train::Speeds v = st::train::speeds(g_play, !(h & (kL | kR)) ? Boost::None : g_train_8 ? Boost::Both : Boost::One, setting);
     ntr_wr32(c, p + 0x00, uint32_t(v.reverse));
     ntr_wr32(c, p + 0x04, uint32_t(v.reverse_acc));
     ntr_wr32(c, p + 0x10, uint32_t(v.slow));
@@ -749,7 +745,7 @@ extern "C" int st_train_speed(NtrCpu* c) {
     ntr_wr32(c, p + 0x18, uint32_t(v.fast));
     ntr_wr32(c, p + 0x1C, uint32_t(v.fast_acc));
     ntr_wr32(c, p + 0x24, uint32_t(v.decel));
-    if (g_play) g_train_set = true;
+    ntr_wr32(c, p + 0x2C, uint32_t(v.emergency));
     return 1;
 }
 

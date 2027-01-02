@@ -336,6 +336,16 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                               "el cañón y el mapa de vías tienen los botones y teclas de Controller Mapping del lanzador."));
         r.section = tr("TRAIN", "TREN");
         out.push_back(std::move(r));
+        // (a patched ROM: the patch has its own speeds)
+        r = choice(kRowTrainSpeed, "train.speed", tr("Train speed", "Velocidad del tren"), {tr("Normal", "Normal"), "1.5x", "2x"},
+                   s.rom_patched ? 0 : std::clamp(s.train_speed, 0, 2),
+                   tr("How fast the train goes: 1.5 or 2 times its own speed. 1st gear keeps to the speed limit signs. Holding L or R "
+                      "still boosts it, with Button actions on.",
+                      "Qué tan rápido va el tren: 1.5 o 2 veces su velocidad. La 1.ª marcha respeta las señales de límite. Mantener L o R "
+                      "sigue dando un turbo, con Acciones con botones."),
+                   {true, !s.rom_patched, !s.rom_patched});
+        if (s.rom_patched) r.reason = tr("The patched game has its own train speeds.", "El juego parcheado tiene sus propias velocidades.");
+        out.push_back(std::move(r));
         r = toggle(kRowTrainDetent, "train.detent", tr("Stop before reverse", "Parar antes de retroceder"),
                    (s.train & 2) != 0,
                    tr("Pulling the lever back stops the train at Stop first; pull again to go into reverse.",
@@ -522,6 +532,7 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          tr("The game's dialogue as sharp, smooth text. With the OpenGL renderer, also hearts, icons, the menu bar and title cards.",
                             "Los diálogos del juego como texto nítido. Con el renderizador OpenGL, también corazones, iconos, la barra del menú y los letreros."));
     text.section = tr("TEXT AND HINTS", "TEXTO Y PISTAS");
+    text.badge = "BETA";
     out.push_back(std::move(text));
     out.push_back(toggle(kRowSubtitles, "display.subtitles", tr("Subtitles (top screen text)", "Subtítulos (texto de la pantalla superior)"),
                          s.subtitles,
@@ -659,10 +670,10 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         std::vector<bool> en = {true, on, on};
         if (st) choices.push_back(tr("Purple", "Morado")), en.push_back(on);
         std::string help = st
-            ? tr("Swap Link's clothes for a multiplayer colour without changing your save. The engineer's uniform and the train driver keep their colours.",
-                 "Cambia la ropa de Link por un color del multijugador sin modificar tu partida. El uniforme de maquinista y el conductor del tren conservan sus colores.")
-            : tr("Swap Link's clothes for a multiplayer colour without changing your save.",
-                 "Cambia la ropa de Link por un color del multijugador sin modificar tu partida.");
+            ? tr("Swap Link's clothes for a multiplayer colour without changing your save: on foot, on the train, on the maps and in the Collection. The engineer's uniform keeps its colours.",
+                 "Cambia la ropa de Link por un color del multijugador sin modificar tu partida: a pie, en el tren, en los mapas y en la Colección. El uniforme de maquinista conserva sus colores.")
+            : tr("Swap Link's clothes for a multiplayer colour without changing your save: on foot, on the ship and on the maps.",
+                 "Cambia la ropa de Link por un color del multijugador sin modificar tu partida: a pie, en el barco y en los mapas.");
         r = choice(kRowLinkClothes, "graphics.link_clothes", tr("Link's clothes", "Ropa de Link"),
                    std::move(choices), on ? saved : 0, std::move(help), std::move(en));
         if (!s.link_clothes_ok)
@@ -1014,11 +1025,11 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                s.aim_mode,
                tr("Item-aware: an item held ready aims its own way (the stick draws the boomerang's path, moves the "
                   "bow's reticle). Classic: the pointer, as before. Targets: highlights valid targets in reach; flick "
-                  "the stick to switch, hold to free aim. One button: R alone. A tap uses the item at the target in front; "
+                  "the stick to switch, hold to free aim. One button: L or R alone. A tap uses the item at the target in front; "
                   "held, a stick picks the target, letting go uses it, B goes back.",
                   "Según objeto: cada objeto apunta a su manera (la palanca traza el bumerán o mueve la mira del "
                   "arco). Puntero clásico: el puntero de siempre. Objetivos: marca los objetivos válidos al alcance; "
-                  "un toque de palanca cambia, mantener apunta libremente. Un botón: solo R. Un toque usa el objeto en el "
+                  "un toque de palanca cambia, mantener apunta libremente. Un botón: solo L o R. Un toque usa el objeto en el "
                   "objetivo de delante; mantenido, la palanca elige, soltar lo usa y B vuelve atrás."));
     r.section = tr("ITEMS", "OBJETOS");
     out.push_back(std::move(r));
@@ -1037,9 +1048,9 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         out.push_back(choice(kRowBombchuMode, "controls.bombchu_mode", tr("Bombchu", "Bombchu"),
                              {tr("Draw a route", "Dibujar ruta"), tr("Drive it", "Conducirlo")}, s.bombchu_mode,
                              tr("Draw a route: its map comes up, as in the original. Drive it: with L or R held, RT or A sends "
-                                "it off, the left stick steers it, and RT or A explodes it. With One button, R does both.",
+                                "it off, the left stick steers it, and RT or A explodes it. With One button, L or R does both.",
                                 "Dibujar ruta: sale su mapa, como en el original. Conducirlo: con L o R pulsado, RT o A lo "
-                                "lanza, la palanca izquierda lo guía y RT o A lo hace explotar. Con Un botón, R hace ambas cosas.")));
+                                "lanza, la palanca izquierda lo guía y RT o A lo hace explotar. Con Un botón, L o R hace ambas cosas.")));
     out.push_back(toggle(kRowCannonAssist, "controls.cannon_assist", tr("Cannon aim assist", "Ayuda de puntería del cañón"),
                          s.cannon_assist,
                          ph ? tr("At sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the shot goes to it. USA release.",
@@ -1494,6 +1505,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         }
         case kRowShip: s.boat = (s.boat & ~1) | (c == 1 ? 1 : 0); break;
         case kRowTrain: s.train = (s.train & ~1) | (c == 1 ? 1 : 0); break;
+        case kRowTrainSpeed:
+            if (s.rom_patched || c < 0 || c > 2) return MenuResult::None;
+            s.train_speed = c;
+            break;
         case kRowTrainDetent:
             if (!(s.train & 1)) return MenuResult::None;
             s.train = (s.train & ~2) | (c == 1 ? 2 : 0);

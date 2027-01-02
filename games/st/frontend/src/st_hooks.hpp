@@ -122,6 +122,7 @@ void set_wide_extra(int extra);
 void set_pad_active(bool on);
 // The Button actions setting (the train's overdrive, st_train_speed: on also while the pointer is shown).
 void set_pad_play(bool on);
+void set_train_speed(int setting);  // the "Train speed" setting (st_train.hpp, speeds); -1: a patched ROM, its own
 // Lock-on (st_lock.hpp), every frame: the way from Link to the enemy (radians, 0 towards +z) and how far; null: none. `face`:
 // he looks at it as he stands and walks (not while an item is held ready: that turns him itself).
 struct Locked {
@@ -151,6 +152,7 @@ void drop_presses();
 bool link_on_screen(int& x, int& y);
 // The way Link faced on the touch screen then (a unit vector, y down; st_pad_a_tap); false: not known yet.
 bool link_facing(float& x, float& y);
+bool camera_turned();  // ...and whether the game itself has the camera turned there
 // Whether the player could move Link in the frame just run (st_pad_field); call once a frame, before the next runs.
 bool link_free_frame();
 // The pad's debug log (the pointer on / off, the blow): ST_PAD_DEBUG, or pad-debug.txt in the data folder.

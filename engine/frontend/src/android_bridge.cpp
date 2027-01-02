@@ -428,6 +428,10 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSailSpeed)(J
     ntr::pad::sail_speed.store(std::clamp(int(speed), 0, 2));
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTrainSpeed)(JNIEnv*, jclass, jint speed) {
+    ntr::pad::train_speed.store(std::clamp(int(speed), 0, 2));
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSeaCamInvert)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::sea_cam_invert.store(on != JNI_FALSE ? 1 : 0);
 }

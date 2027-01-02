@@ -140,6 +140,11 @@ static void test_suite_settings() {
         assert(merged_for_game(shared, ph)[k] == "0");
         assert(merged_for_game(shared, st)[k] == "0");
     }
+    // Spirit Tracks' Train speed: its own, back to Normal with the rest
+    write_scoped_key(shared, games, 2, "train_speed", "2");
+    assert(merged_for_game(shared, st)["train_speed"] == "2");
+    restore_scoped_keys(shared, games, 2, {{"train_speed", "0"}});
+    assert(merged_for_game(shared, st)["train_speed"] == "0");
     for (const auto& [k, def_v] : ph_enh_defs) {
         (void)k;
         (void)def_v;

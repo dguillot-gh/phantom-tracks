@@ -1128,6 +1128,7 @@ struct OneRig {
                 continue;
             }
             ntr::AimRaw r = raw;
+            if (one.drop()) rig.aim.reset(), rig.targets.reset(), pen = false;
             rig.targets.set_one_button(one.active());
             one.shape(r);
             ntr::AimCtx c = ctx_for(row);
@@ -1206,6 +1207,101 @@ void test_one_button_tap_hold_and_back() {
             OneRig g(r);
             g.run(true, 2), g.run(false, 200);
             assert(g.downs == 1 && g.y < 96 && std::abs(g.x - 128) <= 1 && !g.ready);
+        }
+    }
+}
+
+// A finger or the stylus used the item with the button held: letting go only puts it away. One on the picture since before
+// (Link walked with it) is no use of it.
+void test_one_button_after_a_finger() {
+    for (const ItemRow& r : kItems) {
+        if (!ntr::ItemTargetEngine::item_uses_targets(r.item)) continue;
+        for (const bool before : {false, true}) {
+            OneRig g(r);
+            g.list.push(make_cand(1, 128, 50, 0.0f, 2.0f));
+            g.in.touch = before;
+            g.run(true, 30);
+            const int downs = g.downs;  // (a drawn bow: down already)
+            g.in.touch = true, g.run(true, 20);
+            assert(before || !g.one.aiming());
+            g.in.touch = false, g.run(true, 20);
+            assert(g.ready && g.downs == downs);
+            g.run(false, 200);
+            assert(!g.ready && !g.one.active());
+            assert(before ? g.at(128, 50) : g.downs == downs);
+        }
+    }
+}
+
+// L and R are the same button: the first one pressed has the item until it is up, the other one is not seen by anyone.
+void test_one_button_left_and_right() {
+    constexpr uint32_t kL = 0x200, kR = 0x100, kA = 1;
+    struct Pad {
+        ntr::OneButton one;
+        ntr::ItemButtons keys{kL, kR};
+        ntr::OneButton::In in;
+        uint32_t last = 0, held = 0, pressed = 0;
+        bool ready = false;
+        Pad() { in.on = in.free = true, in.way = ntr::OneButton::Way::Held; }
+        void run(uint32_t now, int frames) {
+            for (int f = 0; f < frames; f++) {
+                held = now, pressed = now & ~last, last = now;
+                keys.take(held, pressed, one.busy(), in.held, in.pressed);
+                const auto out = one.step(in);
+                keys.hide(out.mine, one.busy(), held, pressed), ready = out.ready;
+                assert(!out.mine || !(held & (kL | kR)));
+            }
+        }
+    };
+    for (const auto& [a, b] : {std::pair{kL, kR}, std::pair{kR, kL}}) {
+        {  // either alone: out while held, used as it is let go
+            Pad p;
+            p.run(a, 40);
+            assert(p.ready && p.one.aiming() && p.keys.left() == (a == kL));
+            p.run(0, 1);
+            assert(p.ready && !p.one.aiming());
+            p.run(0, 200);
+            assert(!p.ready);
+        }
+        {  // the other pressed meanwhile: nothing; held on after the throw, still nothing until it is up
+            Pad p;
+            p.run(a, 30), p.run(a | b | kA, 5);
+            assert(p.one.aiming() && p.keys.left() == (a == kL) && p.held == kA);
+            p.run(b, 1);
+            assert(!p.one.aiming());
+            p.run(b, 300);
+            assert(!p.ready && p.held == 0);
+            p.run(0, 1), p.run(b, 30);
+            assert(p.one.aiming() && p.keys.left() == (b == kL));
+        }
+        {  // put away with B: the other does not bring it out again until the first is up
+            Pad p;
+            p.run(a, 30);
+            p.in.b_held = p.in.b_pressed = true, p.run(a, 1), p.in.b_held = p.in.b_pressed = false;
+            p.run(a | b, 30);
+            assert(!p.ready && p.held == 0);
+            p.run(b, 30);
+            assert(!p.ready && p.held == 0);
+            p.run(0, 1), p.run(b, 30);
+            assert(p.ready);
+        }
+        {  // Item ready: Toggle - a press of either aims, the next of either uses
+            Pad p;
+            p.in.toggle = true;
+            p.run(a, 3), p.run(0, 40);
+            assert(p.one.aiming());
+            p.run(b, 3);
+            assert(!p.one.aiming());
+            p.run(0, 200);
+            assert(!p.ready);
+        }
+        {  // no item to aim (a flute, a menu, a vehicle): both are the game's
+            Pad p;
+            p.in.way = ntr::OneButton::Way::None;
+            p.run(a, 5);
+            assert(!p.ready && p.held == a);
+            p.run(a | b, 5);
+            assert(p.held == (a | b));
         }
     }
 }
@@ -1339,6 +1435,9 @@ void test_hint_line() {
     assert(ntr::aim_hint_parts(ntr::AimHint::None, keys).empty());
     const ntr::AimHintKeys one{"Stick", "RT", "B", "RB"};  // (the one button throws; on Toggle nothing is let go)
     assert(ntr::aim_hint_parts(ntr::AimHint::OneMark, one)[2].key == "RB");
+    ntr::AimHintNames both{"A", "B", "RB", "RT", "", {}};
+    both.l = "LB";
+    assert(ntr::aim_hint_parts(ntr::AimHint::OneMark, ntr::aim_hint_keys(ntr::HintDevice::Pad, both).with_left())[2].key == "LB");
     assert(ntr::aim_hint_parts(ntr::AimHint::OneMark, one)[2].word != ntr::aim_hint_parts(ntr::AimHint::OneMark, one, true)[2].word);
     const auto apart = [](const ntr::Rect& a, const ntr::Rect& b) { return a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h; };
     for (const auto& [w, h] : {std::pair{640.f, 480.f}, {1280.f, 800.f}, {1280.f, 720.f}, {1680.f, 720.f}, {500.f, 470.f}}) {
@@ -1414,6 +1513,8 @@ void test_leading_what_walks() {
 
 int main() {
     test_one_button_tap_hold_and_back();
+    test_one_button_after_a_finger();
+    test_one_button_left_and_right();
     test_one_button_uses_again_with_rt();
     test_one_button_boomerang();
     test_one_button_boomerang_at_lock();

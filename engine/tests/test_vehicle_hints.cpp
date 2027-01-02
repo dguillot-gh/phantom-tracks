@@ -15,6 +15,8 @@ int main() {
     s.add(y, 240, 183, 205, -1), s.add(none, 28, 183, 58, 1), s.add(y, 28, 183, 58, 1);
     CHECK(s.count == 2);  // (a control nothing is bound to has no name)
 
+    CHECK(!s.at[0].word && !s.at[1].word);  // (a name alone, where the game's own control says what it does)
+
     const Rect screen{0, 0, 1024, 768};  // 4 window pixels a DS pixel
     Rect r = vehicle_hint_rect(s.at[0], 60, screen, 0, nullptr, 0);
     CHECK(r.x + r.w == 205 * 4 && r.h == kVehicleHintHeight * 4 && r.y + r.h / 2 == 183 * 4);  // ends left of Route

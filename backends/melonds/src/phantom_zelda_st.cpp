@@ -46,14 +46,17 @@ PhantomForm form_of(uint32_t id) {
 // The Phantom she is in, from her own record: it holds on a floor without that Phantom's actor too (kind() does not).
 PhantomForm her_form(const Mem& m) {
     if (herself(m)) return PhantomForm::Herself;
-    const uint32_t a = m.r32(kLand + kHer);
-    switch (ram(a) ? (m.r32(a + kHerForm) >> 4) & 0xF : 0) {
-        case 7: return PhantomForm::Normal;
-        case 8: return PhantomForm::Torch;
-        case 9: return PhantomForm::Warp;
-        case 10: return PhantomForm::Wrecker;
-        default: return PhantomForm::None;
+    // (an entry of the game's own table, 0x10 bytes each: a small thing's (size 4), two more, then the four Phantoms. The
+    // table is loaded in another place for the Demon Train's fight than in the Tower, so its address says nothing.)
+    constexpr PhantomForm kForms[] = {PhantomForm::Normal, PhantomForm::Torch, PhantomForm::Warp, PhantomForm::Wrecker};
+    constexpr uint32_t kEntry = 0x10, kSize = 0x08, kSmall = 0x00040004, kBefore = 3;
+    const uint32_t a = m.r32(kLand + kHer), e = ram(a) ? m.r32(a + kHerForm) : 0;
+    if (!ram(e)) return PhantomForm::None;
+    for (uint32_t i = 0; i < kBefore + 4; i++) {
+        if (!ram(e - i * kEntry) || m.r32(e - i * kEntry + kSize) != kSmall) continue;
+        return i >= kBefore ? kForms[i - kBefore] : PhantomForm::None;
     }
+    return PhantomForm::None;
 }
 
 // The entries of a manager's table (actors, or map objects), with their IDs: the entry's `profile` -> `id`.

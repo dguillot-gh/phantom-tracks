@@ -211,7 +211,8 @@ add_test(NAME pad_front COMMAND test_pad_front)
 # (no game needed): every register put back, where the tap lands, one update long.
 add_executable(test_pad_tap test_pad_tap.cpp ${NTR_GAME_DIR}/frontend/src/st_pad.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp
                ${NTR_GAME_DIR}/frontend/src/st_freecam.cpp ${NTR_GAME_DIR}/frontend/src/st_stick.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+               ${NTR_GAME_DIR}/frontend/src/st_train.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp ${NTR_ENGINE_DIR}/frontend/src/cannon_aim.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/vehicle_input.cpp)
 target_include_directories(test_pad_tap PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME pad_tap COMMAND test_pad_tap)
 
@@ -343,7 +344,7 @@ add_test(NAME texfilter COMMAND test_texfilter)
 add_executable(test_link_costume ${NTR_ENGINE_DIR}/tests/test_link_costume.cpp
                                  ${NTR_ENGINE_DIR}/frontend/src/link_costume.cpp
                                  ${NTR_ENGINE_DIR}/frontend/src/rom_art.cpp)
-target_include_directories(test_link_costume PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_include_directories(test_link_costume PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 target_link_libraries(test_link_costume PRIVATE ntr_texfilter)
 add_test(NAME link_costume COMMAND test_link_costume)
 
