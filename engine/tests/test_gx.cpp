@@ -1313,6 +1313,11 @@ void test_cut_close_by() {
     // The stick looks round from the train.
     CHECK(jumps({{0.028, 0}, {0.028, 0}, {0.028, 0}, {0.028, 0}, {0.059, 1.97}, {0.08, 2.94}, {0.09, 3.4},
                  {0.097, 3.68}, {0.1, 3.79}, {0.101, 3.79}, {0.093, 3.42}}, 2, false) == 0);
+    // A fish pulls in Phantom Hourglass: the camera turns on the spot, quickly from the start.
+    CHECK(jumps({{0, 0}, {0.027, 6.38}, {0.032, 8.22}, {0.04, 9.33}, {0.045, 10.91}, {0.051, 11.05}, {0.048, 11.45},
+                 {0.011, 19.95}, {0.035, 15.04}, {0.048, 10.08}, {0.053, 6.75}}, 2, false) == 0);
+    // Stagnox: to another shot, which then settles.
+    CHECK(jumps({{0.15, 0}, {0.15, 0}, {0.15, 0}, {1.193, 6.35}, {0.302, 0}, {0.181, 0}, {0.109, 0}}, 2, false) == 1);
     // The free camera is at full speed at once. By the player's hand that is a move; the game's own would be a cut.
     const Steps free = {{1.91, 5.2}, {1.91, 5.2}, {1.91, 5.2}, {0, 0}, {1.91, 5.2}};
     CHECK(jumps(free, 2, true) == 0);

@@ -2134,6 +2134,7 @@ bool camera_change(const Camera& a, const Camera& b, double& turn, double& moved
 
 bool CameraSteps::jumped(const Camera& now, uint64_t vblank, bool cut, bool by_hand) {
     constexpr double kStill = 0.5, kStillTurn = 2.0;  // a frame: a camera that stood may start this quickly
+    constexpr double kOnSpot = 0.1, kSpotTurn = 5.0;  // ...one that turns on the spot quicker (fishing, when the fish pulls: 3.2)
     constexpr double kFaster = 2.5;                   // ...and one that moves go this much faster
     constexpr uint64_t kGap = 4;                      // (further apart nothing is blended)
     const Camera before = std::exchange(last_, now);
@@ -2142,7 +2143,8 @@ bool CameraSteps::jumped(const Camera& now, uint64_t vblank, bool cut, bool by_h
     double turn = 0, moved = 0;
     if (!had || cut || gap == 0 || gap > kGap || !camera_change(before, now, turn, moved)) return false;
     moved /= double(gap), turn /= double(gap);
-    if (known && !by_hand && (moved > kStill + kFaster * moved_ || turn > kStillTurn + kFaster * turn_)) return true;
+    if (known && !by_hand && (moved > kStill + kFaster * moved_ || turn > (moved < kOnSpot ? kSpotTurn : kStillTurn) + kFaster * turn_))
+        return true;
     known_ = true, moved_ = moved, turn_ = turn;
     return false;
 }
