@@ -39,12 +39,14 @@ public class NtrLauncherActivity extends Activity {
     private static final String MODULE_HELP = "The game is compiled from your ROM on this phone once, so nothing from "
             + "the game is downloaded. It takes a few minutes, once.";
 
-    private static final String SUITE_PREFS = "suite_prefs", PREF_SELECTED_GAME = "selected_game";
+    static final String SUITE_PREFS = "suite_prefs";
+    private static final String PREF_SELECTED_GAME = "selected_game";
 
     private GameRegistry registry;
     private GameConfig cfg;
     private LauncherLook look;
     private LauncherMusic music;
+    private LauncherArt art;
     private boolean building;
     private boolean musicSuspended;  // launching or paused: a posted refresh must not restart it
     private boolean launching;       // a jingle handoff is in flight: one launch only
@@ -99,6 +101,7 @@ public class NtrLauncherActivity extends Activity {
         if (launching) return;
         launching = true;
         musicSuspended = true;
+        if (art != null) art.stop(false);
         intent.putExtra(NtrGameActivity.EXTRA_GAME_ID, cfg.gameId);
         final SharedPreferences ux = getSharedPreferences(SUITE_PREFS, MODE_PRIVATE);
         final int sounds = ux.getInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0);
@@ -183,6 +186,9 @@ public class NtrLauncherActivity extends Activity {
         // never re-entrant, and the refresh it causes is a same-key no-op for the music.
         music = new LauncherMusic(this, () -> look.root.post(this::refresh));
         look.setMusic(music);
+        art = new LauncherArt(this, registry, state == null
+                && (getIntent() == null || !getIntent().getBooleanExtra(EXTRA_RELAUNCH, false)), () -> look.artChanged());
+        look.setArt(art);
         setContentView(look.root);
         refresh();
         final Intent in = getIntent();
@@ -252,6 +258,7 @@ public class NtrLauncherActivity extends Activity {
     @Override
     protected void onPause() {
         musicSuspended = true;
+        if (art != null) art.stop(false);  // (a game has the phone to itself; what is missing is made when it returns)
         super.onPause();
         // Background or a game: silence, and onResume restarts it. The one exception is
         // a launch jingle ringing out over the game just started: this pause is that
@@ -348,6 +355,7 @@ public class NtrLauncherActivity extends Activity {
             @Override public void onRefresh() { refresh(); }
         });
         ensureMusic();  // at t=0 of the intro, and after every change; same key never restarts
+        if (art != null && !musicSuspended && !straightToGame()) art.ensure(cfg);
     }
 
     private void showLogDialog() {
@@ -625,6 +633,8 @@ public class NtrLauncherActivity extends Activity {
                 .setView(deleteSaves)
                 .setPositiveButton("Uninstall", (d, w) -> {
                     final File gf = gameFiles();
+                    if (art != null) art.stop(true);
+                    GameBuilder.deleteTree(new File(gf, LauncherArt.FOLDER));
                     GameBuilder.deleteTree(new File(gf, "rom"));
                     GameBuilder.deleteTree(new File(gf, "game"));
                     GameBuilder.deleteTree(new File(gf, "opt"));

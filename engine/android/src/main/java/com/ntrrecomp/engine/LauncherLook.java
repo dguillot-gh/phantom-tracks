@@ -54,7 +54,7 @@ import java.util.Map;
  */
 final class LauncherLook {
     static final int REQUEST_BACKGROUND = 41;
-    private static final String BG_FILE = "launcher_bg.img";
+    static final String BG_FILE = "launcher_bg.img";
 
     static final int BG = 0xFF0B0F17;
     static final int RAIL = 0xFF0E131D;
@@ -130,7 +130,7 @@ final class LauncherLook {
     private LauncherMusic music;
     // Hero art per game, each keyed by every file's path|mtime|size stamp: switching games
     // never shows the other game's picture, and a rewritten resume picture is never stale.
-    private static final class Art { String key; Bitmap bitmap; boolean cont; }
+    private static final class Art { String key; Bitmap bitmap; boolean cont, scene; }
     private final Map<String, Art> artByGame = new HashMap<>();
     private boolean artIsContinue;
     // Side-by-side picker animation survives the refresh a selection causes: the view is
@@ -150,6 +150,11 @@ final class LauncherLook {
     void setGameConfig(GameConfig cfg) { this.cfg = cfg; }
 
     void setMusic(LauncherMusic music) { this.music = music; }
+
+    private LauncherArt romArt;
+    private View picker;  // Side by side's view while it is on show
+    void setArt(LauncherArt art) { romArt = art; }
+    void artChanged() { if (picker != null) picker.invalidate(); }
 
     private File filesDir() { return GameRegistry.filesDir(a, cfg); }
 
@@ -614,7 +619,8 @@ final class LauncherLook {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setBackgroundColor(0xFF080C18);
         final FrameLayout stage = new FrameLayout(a);
-        stage.addView(new PickerView(host, landscape, reduced), new FrameLayout.LayoutParams(-1, -1));
+        picker = new PickerView(host, landscape, reduced);
+        stage.addView(picker, new FrameLayout.LayoutParams(-1, -1));
         final LinearLayout header = new LinearLayout(a);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -713,6 +719,17 @@ final class LauncherLook {
             final float seamBot = (float) (LauncherUx.pickerSeamAt(raw, landscape, 1, aspect) * w);
             final float seamMid = (seamTop + seamBot) / 2f;
             c.drawColor(0xFF080C18);
+            // The game's own painting, unless the player's background or the continue picture is there.
+            final LauncherArt.Shown[] own = new LauncherArt.Shown[2];
+            final double[] in = new double[2], fine = new double[2];
+            final long now = android.os.SystemClock.uptimeMillis();
+            for (int i = 0; i < 2 && i < registry.games().size(); i++) {
+                own[i] = arts[i].scene && romArt != null ? romArt.shown(registry.games().get(i).gameId) : null;
+                if (own[i] == null) continue;
+                in[i] = LauncherUx.artFade(own[i].since, now, reduced);
+                fine[i] = own[i].fine == null ? 0 : own[i].plain == null ? 1 : LauncherUx.artFade(own[i].fineSince, now, reduced);
+                if (in[i] < 1 || (own[i].fine != null && fine[i] < 1)) postInvalidateOnAnimation();
+            }
             for (int i = 0; i < 2 && i < registry.games().size(); i++) {
                 final GameConfig g = registry.games().get(i);
                 final Art art = arts[i];
@@ -729,7 +746,9 @@ final class LauncherLook {
                 final float centre = i == 0 ? seamMid / 2f : (seamMid + w) / 2f;
                 c.save();
                 c.clipPath(clip);
-                if (art.bitmap != null) {
+                if (in[i] >= 1) {
+                    // (covered by the painting)
+                } else if (art.bitmap != null) {
                     // Fixed scale for the whole travel, centred on the moving side: the scene
                     // is revealed by the seam, never zoomed in and out by it.
                     final Bitmap b = art.bitmap;
@@ -746,9 +765,16 @@ final class LauncherLook {
                 paint.setColor(0xFF080C18);
                 paint.setAlpha((int) Math.round(255 * (1 - LauncherUx.pickerLight(on, art.cont))));
                 c.drawRect(0, 0, w, h, paint);
+                if (own[i] != null) {
+                    final float x0 = i == 0 ? 0 : Math.min(seamTop, seamBot), x1 = i == 0 ? Math.max(seamTop, seamBot) : w;
+                    final double widest = LauncherUx.pickerSeamAt(0, landscape, 0, aspect) * w;
+                    final double light = LauncherUx.pickerLight(on, false, true);
+                    if (fine[i] < 1) drawPainting(c, own[i].plain, own[i], x0, x1, h, widest, light, in[i]);
+                    drawPainting(c, own[i].fine, own[i], x0, x1, h, widest, light, in[i] * fine[i]);
+                }
                 // A soft glow on the chosen side, without a battery-hungry
                 // breathing redraw loop on a phone.
-                if (on > .5) {
+                if (on > .5 && own[i] == null) {
                     final float r = Math.min(w, h) * .30f;
                     paint.setShader(new android.graphics.RadialGradient(centre, h * .42f, r,
                             Color.argb((int) (70 * (on * 2 - 1)), 255, 226, 150),
@@ -790,9 +816,15 @@ final class LauncherLook {
                 final float y = h - dp(landscape ? 44 : 52);
                 paint.setShadowLayer(dp(5), 0, dp(2), Color.argb(220, 2, 6, 16));
                 paint.setColor(0xFFF7F8F6);
-                paint.setAlpha((int) Math.round(255 * (.6 + .4 * on)));
-                c.drawText(g.shortTitle, centre, y, paint);
+                paint.setAlpha((int) Math.round(255 * (.6 + .4 * on) * (1 - in[i])));
+                if (in[i] < 1) c.drawText(g.shortTitle, centre, y, paint);
                 paint.clearShadowLayer();
+                if (own[i] != null) {
+                    final double tall = (landscape ? h * (.20 + .04 * on) : h * .13);
+                    final double foot = y + dp(6);
+                    if (fine[i] < 1) drawLogo(c, own[i].plainLogo, own[i], centre, sideW, tall, foot, on, in[i] * (1 - fine[i]));
+                    drawLogo(c, own[i].fineLogo, own[i], centre, sideW, tall, foot, on, in[i] * fine[i]);
+                }
                 if (on > .35 && status[i] != null) {
                     paint.setTypeface(Typeface.DEFAULT_BOLD);
                     paint.setTextSize(dp(12));
@@ -802,6 +834,29 @@ final class LauncherLook {
                 }
                 paint.setAlpha(255);
             }
+        }
+
+        private void drawPainting(Canvas c, Bitmap b, LauncherArt.Shown s, float x0, float x1, int h, double widest,
+                                  double light, double alpha) {
+            if (b == null || alpha <= 0) return;
+            drawLit(c, b, LauncherUx.artRect(b.getWidth(), b.getHeight(), x0, x1, 0, h, widest, s.focusX, s.focusY, s.zoom), light, alpha);
+        }
+
+        private void drawLogo(Canvas c, Bitmap b, LauncherArt.Shown s, float centre, float sideW, double tall, double foot,
+                              double on, double alpha) {
+            if (b == null || alpha <= 0) return;
+            drawLit(c, b, LauncherUx.artLogo(b.getWidth(), b.getHeight(), centre, sideW - dp(28), tall, s.logoTop, dp(14), foot),
+                    .8 + .2 * on, alpha);
+        }
+
+        private void drawLit(Canvas c, Bitmap b, double[] r, double light, double alpha) {
+            final int l = (int) Math.round(255 * light);
+            paint.setColor(0xFF000000);
+            paint.setAlpha((int) Math.round(255 * LauncherUx.clamp01(alpha)));
+            paint.setColorFilter(new android.graphics.LightingColorFilter(Color.rgb(l, l, l), 0));
+            c.drawBitmap(b, null, new RectF((float) r[0], (float) r[1], (float) (r[0] + r[2]), (float) (r[1] + r[3])), paint);
+            paint.setColorFilter(null);
+            paint.setAlpha(255);
         }
     }
 
@@ -1949,6 +2004,7 @@ final class LauncherLook {
             }
         }
         if (art.bitmap == null) {
+            art.scene = true;
             int id = a.getResources().getIdentifier("scene_" + g.gameId, "drawable", a.getPackageName());
             if (id == 0) id = a.getResources().getIdentifier("cover_" + g.gameId, "drawable", a.getPackageName());
             if (id == 0) id = a.getResources().getIdentifier("launcher_cover", "drawable", a.getPackageName());

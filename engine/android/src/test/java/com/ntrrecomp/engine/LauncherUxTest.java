@@ -261,6 +261,35 @@ public class LauncherUxTest {
         assertEquals(1, LauncherUx.pickerHit(.8, .6));
         near(1, LauncherUx.pickerLight(1, false)); near(.42, LauncherUx.pickerLight(0, false));
         near(.52, LauncherUx.pickerLight(1, true)); near(.30, LauncherUx.pickerLight(0, true));
+        near(1, LauncherUx.pickerLight(1, false, true)); near(.66, LauncherUx.pickerLight(0, false, true));
+    }
+
+    @Test public void romPaintings() {
+        // Every painting's place fills its side, wherever the seam is, on any phone; and the seam never zooms it.
+        final double[][] places = {{.47, .40, 1}, {.50, .40, 1}, {.33, .42, 1.12}, {.40, .04, 1}};
+        final double[][] stages = {{2400, 830}, {3040, 1120}, {1280, 860}, {1000, 900}};
+        for (double[] p : places) for (double[] s : stages) for (int side = 0; side < 2; side++) {
+            final double w = s[0], h = s[1], widest = LauncherUx.pickerSeamAt(0, true, 0, w / h) * w;
+            double before = 0;
+            for (double raw = 0; raw <= 1.001; raw += .1) {
+                final double a = LauncherUx.pickerSeamAt(raw, true, 0, w / h) * w, b = LauncherUx.pickerSeamAt(raw, true, 1, w / h) * w;
+                final double x0 = side == 0 ? 0 : Math.min(a, b), x1 = side == 0 ? Math.max(a, b) : w;
+                final double[] r = LauncherUx.artRect(1024, 768, x0, x1, 0, h, widest, p[0], p[1], p[2]);
+                final double ex = LauncherUx.ART_EDGE * r[2], ey = LauncherUx.ART_EDGE * r[3];
+                assertTrue(r[0] + ex <= x0 + .01 && r[0] + r[2] - ex >= x1 - .01);
+                assertTrue(r[1] + ey <= .01 && r[1] + r[3] - ey >= h - .01);
+                near(1024 / 768.0, r[2] / r[3]);
+                if (raw > 0) near(before, r[2]);
+                before = r[2];
+            }
+        }
+        // The logo stays in its room, at the foot or at the top.
+        double[] l = LauncherUx.artLogo(400, 200, 500, 300, 200, false, 14, 800);
+        near(300, l[2]); near(150, l[3]); near(350, l[0]); near(650, l[1]);
+        l = LauncherUx.artLogo(400, 200, 500, 900, 200, true, 14, 800);
+        near(400, l[2]); near(14, l[1]);
+        near(0, LauncherUx.artFade(1000, 1000, false)); near(1, LauncherUx.artFade(1000, 1450, false));
+        near(1, LauncherUx.artFade(0, 5, false)); near(1, LauncherUx.artFade(1000, 1000, true));
     }
 
     @Test public void gameStatus() {

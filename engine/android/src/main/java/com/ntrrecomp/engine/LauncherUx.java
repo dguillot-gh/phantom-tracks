@@ -239,8 +239,36 @@ final class LauncherUx {
     static int pickerHit(double xFrac, double seamFrac) { return xFrac < seamFrac ? 0 : 1; }
     /** picker light: scene chosen 1.00, other 0.42; a continue picture sits darker under
      *  the titles, 0.52 chosen and 0.30 other. */
-    static double pickerLight(double on, boolean continuePicture) {
+    static double pickerLight(double on, boolean continuePicture) { return pickerLight(on, continuePicture, false); }
+    /** romArt: the game's own painting (LauncherArt) stays clear enough to be enjoyed beside the chosen one, 0.66. */
+    static double pickerLight(double on, boolean continuePicture, boolean romArt) {
+        if (romArt) return .66 + .34 * clamp01(on);
         return continuePicture ? .30 + .22 * clamp01(on) : .42 + .58 * clamp01(on);
+    }
+
+    /** Left, top, width and height of a painting behind one side (x0..x1 by y0..y1), as art_rect() on the PC: large
+     *  enough for the widest that side gets, so that the seam uncovers it and never zooms it; its focus in the middle as
+     *  far as the side stays filled; its ragged edge left out. */
+    static final double ART_EDGE = .0118;
+    static double[] artRect(double iw, double ih, double x0, double x1, double y0, double y1, double widest,
+                            double focusX, double focusY, double zoom) {
+        if (iw <= 0 || ih <= 0) return new double[] {x0, y0, x1 - x0, y1 - y0};
+        final double in = 1 - 2 * ART_EDGE;
+        final double s = Math.max(Math.max(widest, x1 - x0) / (iw * in), (y1 - y0) / (ih * in)) * zoom;
+        final double w = iw * s, h = ih * s;
+        final double x = Math.max(Math.min((x0 + x1) / 2 - focusX * w, x0 - ART_EDGE * w), x1 - (1 - ART_EDGE) * w);
+        return new double[] {x, y0 - ART_EDGE * h - (h * in - (y1 - y0)) * focusY, w, h};
+    }
+    /** The logo over a painting: its foot at `foot`, or its top at `head` (top), no wider than `room`. */
+    static double[] artLogo(double iw, double ih, double centre, double room, double height, boolean top, double head, double foot) {
+        if (iw <= 0 || ih <= 0) return new double[] {centre, foot, 0, 0};
+        double h = height, w = h * iw / ih;
+        if (w > Math.max(0, room)) { h *= Math.max(0, room) / w; w = Math.max(0, room); }
+        return new double[] {centre - w / 2, top ? head : foot - h, w, h};
+    }
+    /** How far something has faded in, 0..1, `since` uptime (0: it was there from the start). */
+    static double artFade(long since, long now, boolean still) {
+        return still || since == 0 ? 1 : smooth(clamp01((now - since) / 450.0));
     }
 
     /** The chosen jingle on a user Play, Start or Resume only: the derived Launch sound
