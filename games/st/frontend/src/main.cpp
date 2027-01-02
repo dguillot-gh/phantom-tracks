@@ -1829,7 +1829,8 @@ public:
             if (zi.on) {
                 std::vector<ntr::ObjRect> objs;
                 uint32_t oseq = 0;
-                st::touch_objs(1, objs, oseq);
+                st::zelda::steer().still = st::touch_objs_3d(objs);  // (two-screen 3D: the last battle)
+                if (!st::zelda::steer().still) st::touch_objs(1, objs, oseq);
                 zi.icons = st::zelda::find_icons(objs);
                 zi.cam.ok = st::prompt::camera().get(peek, zi.cam.m);  // (the action prompt's camera: st_prompt.hpp)
             }
@@ -1855,6 +1856,8 @@ public:
                              held, pressed, pad_dpad);
             else
                 direct_reset(), zelda_out_ = zelda_.frame(mem, zi, seq_);
+            st::zelda::settle(st::zelda::steer());
+            st::freecam::set_shift(st::zelda::steer().view_x, st::zelda::steer().view_z);
             zelda_here_ = zelda_out_.active;
             zelda_stands = zelda_out_.link_stands;
             if (zelda_out_.toast) s_.say(zelda_out_.toast);
@@ -3424,7 +3427,8 @@ private:
             }
         }
         const bool hers = o.state != PhantomState::LinkActive;
-        const std::string who = hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
+        const std::string who = hers && o.form == ntr::remaster::PhantomForm::Herself ? std::string("Zelda")
+                                : hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
         // Where the DS's icons were, or beside them: at the picture's edge, as they are in widescreen. While they slide in
         // or out, beside their last place.
         if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 180, who, false, key, &who_badge_);

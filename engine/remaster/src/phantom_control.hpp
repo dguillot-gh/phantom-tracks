@@ -23,7 +23,9 @@ struct Vec3 {
     float x = 0, y = 0, z = 0;
 };
 
-enum class PhantomForm : uint8_t { None, Normal, Torch, Warp, Wrecker };
+// (Herself: Zelda on her own feet, in no Phantom. She walks, follows a path, comes and stays; there is nothing for her to
+// use, no sword and no shield.)
+enum class PhantomForm : uint8_t { None, Normal, Torch, Warp, Wrecker, Herself };
 const char* phantom_form_name(PhantomForm f);
 
 // What the game says this frame.
@@ -34,7 +36,7 @@ struct PhantomContext {
     bool cutscene = false;    // (a boss's intro and outro too)
     bool loading = false;     // a room change
     bool zelda = false;       // her actor is there
-    bool possessing = false;  // she is in a Phantom (not her ghost, not an enemy Phantom)
+    bool possessing = false;  // she is in a Phantom, or as herself (not her ghost, not an enemy Phantom)
     PhantomForm form = PhantomForm::None;
     bool link_riding = false;  // Link stands on her shield
     bool link_hurt = false;
@@ -76,6 +78,9 @@ public:
     virtual void steer(float dx, float dz, float tilt) = 0;  // walk that way
     virtual void stop() = 0;                                 // stand, nothing queued
     virtual void draw_path(const std::vector<Vec3>& points) = 0;  // shown while she waits
+    // Before each draw_path: the path's pen (`start`: it goes down), put on the floor and into the room, with the
+    // view kept on it.
+    virtual void follow_pen(Vec3& pen, bool start) { (void)pen, (void)start; }
     virtual void walk_path(const std::vector<Vec3>& points) = 0;  // go
     virtual void act_on(const PhantomTarget& t) = 0;  // walk there and use it: strike, light, grab, talk
     virtual void attack() = 0;                        // her sword, or her torch
@@ -155,6 +160,7 @@ private:
     std::vector<PhantomTarget> targets_;
     std::vector<Vec3> path_;
     Vec3 pen_;
+    bool pen_down_ = false;  // (its first frame is over)
     bool mouse_path_ = false, mouse_down_ = false;
     float down_x_ = 0, down_y_ = 0;
     Vec3 drag_end_;

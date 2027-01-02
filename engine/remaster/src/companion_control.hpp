@@ -8,7 +8,7 @@
 
 namespace ntr::remaster {
 
-enum class CompanionKind : uint8_t { None, PhGongoron, StPhantomNormal, StPhantomTorch, StPhantomWarp, StPhantomWrecker };
+enum class CompanionKind : uint8_t { None, PhGongoron, StPhantomNormal, StPhantomTorch, StPhantomWarp, StPhantomWrecker, StZelda };
 const char* companion_kind_name(CompanionKind k);
 
 // What the game says of the companion this frame. As it is made, nothing can be controlled.

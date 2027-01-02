@@ -275,13 +275,23 @@ extern "C" void st_pad_face_post(NtrCpu* c, const uint32_t*) {
     ntr_wr16(c, at, g_lock_angle);
 }
 
+namespace {
+// The camera for the action prompt and Zelda's path. While she has a path on the floor none is left in NNS_G3dGlb in the
+// castle's halls and much of the Tower: then the view is the one of `view`, the game's camera object.
+void note_camera(NtrCpu* c, uint32_t view) {
+    const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
+    st::prompt::Matrices drawn;
+    st::prompt::camera().note(peek, st::prompt::read_glb(peek, drawn) ? 0 : view);
+}
+}  // namespace
+
 // Overlay 0 0x02096AD4 (UnkStruct_027e0ce0_40_Base_14::func_ov000_02096af4: Link stops), `instead`. Called by the
 // touch movement (func_ov017_020be44c) when no stylus is down, where the patch calls its 0x02044B28 instead: the stick
 // (st_stick_move) or the D-pad moves Link and he does not stop.
 extern "C" int st_pad_move(NtrCpu* c) {
     if (c->r[14] != st::addresses().pad_move_ret) return 0;
     // (Link's control runs: the camera it sees is the game's own, for the action prompt - st_prompt.hpp. Only looks.)
-    st::prompt::camera().note([c](uint32_t a) { return ntr_rd32(c, a); });
+    note_camera(c, c->r[8]);
     st::freecam::note_play_camera(c->r[8]);  // (the camera Link's movement goes by: the free camera turns this one)
     g_touch = c->r[4];
     if (st_stick_move(c)) return g_corner.stop(), g_act.walked(g_frame), 1;
@@ -501,10 +511,12 @@ bool project_point(NtrCpu* c, uint32_t camera, const uint32_t (&saved)[16], uint
 }
 
 int a_tap(NtrCpu* c) {
-    if (!g_play) return 0;
-    const uint32_t p = kA;  // (the pressed buttons, as the patch passes them on)
     const uint32_t camera = c->r[0], touch = c->r[4];
     st::prompt::aim_camera().note([c](uint32_t a) { return ntr_rd32(c, a); }, camera);
+    st::prompt::Matrices drawn;  // (...and the other one, where Link's walk may rest: every field update, if none was left)
+    if (!st::prompt::read_glb([c](uint32_t a) { return ntr_rd32(c, a); }, drawn)) note_camera(c, camera);
+    if (!g_play) return 0;  // (the cameras: with Button actions off too)
+    const uint32_t p = kA;  // (the pressed buttons, as the patch passes them on)
     uint32_t saved[16];
     std::memcpy(saved, c->r, sizeof saved);
     // Link on the touch screen, every field update (where an item's pointer starts, st::link_on_screen): the game's
@@ -787,16 +799,62 @@ extern "C" int st_pad_keys_left(NtrCpu* c) { return keys_test(c, 0x21, false, 0x
 // path is drawn (and her facing put back after).
 namespace {
 st::zelda::StepHold g_zelda_hold;
+
+// The floor under the pen of her path (Steer::floor), asked the way the DS's line asks for it (func_ov093_0216a184, which
+// draws it: BKIE addresses). Not below -2.4: 0 there, as it does.
+void zelda_floor(NtrCpu* c, st::zelda::Steer& s) {
+    auto& f = s.floor;
+    if (!s.on || !s.drawing || !f.ask) return;
+    constexpr uint32_t kRoom = 0x027E0C90, kInRoom = 0x01FFD118, kGround = 0x027E0CD8, kQuery = 0x021787AC;
+    const uint32_t g = ntr_rd32(c, kGround), map = g ? ntr_rd32(c, g + 0xC) : 0;
+    if (!map) return;
+    uint32_t saved[16];
+    std::memcpy(saved, c->r, sizeof saved);
+    c->r[13] -= 32;  // (the spot, a VecFx32, at sp; the question at sp + 16)
+    const uint32_t at = c->r[13], ask = at + 16;
+    const auto fx = [](float v) { return uint32_t(int32_t(std::lround(v * 4096.0f))); };
+    ntr_wr32(c, at, fx(f.x)), ntr_wr32(c, at + 4, fx(f.y)), ntr_wr32(c, at + 8, fx(f.z));
+    c->r[0] = kRoom, c->r[1] = at;
+    ntr_call(c, kInRoom);
+    f.inside = c->r[0] != 0;
+    if (f.inside) {
+        ntr_wr32(c, ask, kQuery), ntr_wr32(c, ask + 4, 1);
+        c->r[0] = map, c->r[1] = at, c->r[2] = 1, c->r[3] = ask;
+        ntr_call(c, ntr_rd32(c, ntr_rd32(c, map) + 0x28));
+        const int32_t h = int32_t(c->r[0]);
+        f.at = h < -0x2666 ? 0.0f : float(h) / 4096.0f;
+    } else {
+        f.at = f.y;
+    }
+    std::memcpy(c->r, saved, sizeof saved);
+    f.ask = false, f.got = true;
+}
 }
 extern "C" void st_zelda_step_pre(NtrCpu* c) {
     uint32_t r3 = c->r[3];
     g_zelda_hold = st::zelda::step_pre(guest_mem(c), st::zelda::steer(), c->r[1], c->r[2], r3);
+    zelda_floor(c, st::zelda::steer());
     c->r[3] = r3;
 }
 extern "C" void st_zelda_step_post(NtrCpu* c, const uint32_t*) {
     st::zelda::step_post(guest_mem(c), g_zelda_hold);
     g_zelda_hold = {};
 }
+// What her path sends her into from standing (BKIE ov093 0x02170520: 6 walking, 0x20 a Warp Phantom's eye, 0x24 a Wrecker
+// rolling up), `instead`. A Wrecker rolls on through the walk's hold above, so she stays standing till the path is drawn: what
+// the game itself answers while the stylus draws (+0x100).
+extern "C" int st_zelda_path_state(NtrCpu* c) {
+    st::zelda::Steer& s = st::zelda::steer();
+    if (!s.on || !s.drawing || st::zelda::kind(guest_mem(c)) != st::zelda::fcc('P', 'M', 'T', 'D')) return 0;
+    zelda_floor(c, s);  // (no step of hers to ask in)
+    const uint32_t her = ntr_rd32(c, c->r[0] + 0x20);
+    // Standing anew empties her path, unless she does not follow him (+0xE8 0) and +0xED, a count of frames she waits for, runs:
+    // 1 is over by her next step, so this is asked every frame.
+    ntr_wr8(c, her + 0xE8, 0), ntr_wr16(c, her + 0xEA, 0), ntr_wr8(c, her + 0xED, 1);
+    c->r[0] = 2;
+    return 1;
+}
+
 // func_ov093_0216b60c (the DS's path line on the floor) and func_ov093_021691e0 (its end marker), `instead`: not
 // drawn while the stick has her (the port fills her path itself).
 extern "C" int st_zelda_pathdraw(NtrCpu*) { return st::zelda::skip_path_line(st::zelda::steer()) ? 1 : 0; }

@@ -559,6 +559,12 @@ item is held ready (D-pad Up if LT is mapped to a DS button, or the gamepad has 
   and Zelda; the one you are not steering stands still.
 - Riding her shield, a direction plus A hops off that way (in Direct, the stick is hers as soon as Link is aboard).
 
+In Hyrule Castle, where Zelda walks as herself, all three work the same way: she walks, follows a path, comes and stays. She
+has no sword, no shield and nothing to use there.
+
+A path drawn with the stick or the keys can go past the edge of the picture, as with the stylus: the view follows it, goes with
+her as she walks it, and comes back to Link when he moves. It goes up and down stairs too.
+
 Direct, while Zelda is in a Phantom:
 
 | Action | Gamepad | Keyboard and mouse |
