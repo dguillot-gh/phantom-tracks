@@ -181,11 +181,9 @@ bool PhantomControlController::mouse(IPhantomControlAdapter& a, const PhantomInp
             mouse_path_ = true, pen_ = c.her, pen_down_ = false, path_.assign(1, c.her);
         }
         if (!mouse_path_) return false;
-        if (c.form == PhantomForm::Herself) {
-            if (a.ground_at(in.mx, in.my, g)) pen_.x = g.x, pen_.z = g.z;
-            a.follow_pen(pen_, !pen_down_), pen_down_ = true;
-            if (path_.size() > 1 || dist2(pen_, c.her) > kLeaves * kLeaves) extend_path(pen_), drag_end_ = pen_;
-        } else if (a.ground_at(in.mx, in.my, g) && (path_.size() > 1 || dist2(g, c.her) > kLeaves * kLeaves)) extend_path(g), drag_end_ = g;
+        if (a.ground_at(in.mx, in.my, g)) pen_.x = g.x, pen_.z = g.z;
+        a.follow_pen(pen_, !pen_down_), pen_down_ = true;
+        if (path_.size() > 1 || dist2(pen_, c.her) > kLeaves * kLeaves) extend_path(pen_), drag_end_ = pen_;
         a.draw_path(path_);
         out.state = PhantomState::ZeldaTacticalPath;
         return true;
@@ -422,14 +420,13 @@ PhantomOutput PhantomControlController::step(IPhantomControlAdapter& a, const Ph
         out.takes_stick = true;
         const float mag = std::hypot(in.lx, in.ly);
         if (in.swap) {
-            if (mag > kDead && !path_.empty() && (c.form != PhantomForm::Herself || path_.size() < kMaxPoints)) {
+            if (mag > kDead && !path_.empty() && path_.size() < kMaxPoints) {
                 float dx = 0, dz = 1;
                 a.ground_dir(in.lx / mag, in.ly / mag, dx, dz);
                 const float t = (std::min(mag, 1.0f) - kDead) / (1.0f - kDead), s = 0.25f * kPenSpeed + 0.75f * kPenSpeed * t * t;
                 pen_.x += dx * s, pen_.z += dz * s;
-                if (c.form != PhantomForm::Herself) extend_path(pen_);
             }
-            if (c.form == PhantomForm::Herself) a.follow_pen(pen_, !pen_down_), pen_down_ = true, extend_path(pen_);
+            a.follow_pen(pen_, !pen_down_), pen_down_ = true, extend_path(pen_);
             a.draw_path(path_);
             for (const PhantomTarget& t : targets_)
                 if (dist2(t.pos, pen_) < 1.2f * 1.2f) out.has_marker = true, out.marker = t;

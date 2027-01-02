@@ -15,8 +15,9 @@
 //   Hit, Talk). Held while "Call" shows, it calls her.
 // - Riding her shield: A with the stick pushed hops off that way (the DS's double tap).
 //
-// As herself (Hyrule Castle, before she is a spirit; herself()) she only walks: her line has no things to end on. There the
-// pen goes past the picture with the view after it, and keeps to the floor on stairs, as the stylus does (reach).
+// As herself (Hyrule Castle, before she is a spirit; herself()) she only walks: her line has no things to end on.
+// Her path's pen, as herself and in a Phantom, goes past the picture with the view after it, and keeps to the floor on stairs,
+// as the stylus does (reach).
 //
 // How: her path record (P) holds her points (VecFx32, +0x880 begin, end, room 100; storage at +0x3D0), an offset for
 // each (s16 x3, +0xAE8; storage +0x890) and the point she walks to (+0xAF8). Her standing state walks any path it
@@ -109,6 +110,7 @@ bool herself(const Mem& m);
 struct Target {
     float x = 0, y = 0, z = 0;
     const char* verb = nullptr;
+    uint32_t ref = 0;  // (what the path's list of things names it by)
 };
 constexpr int kMaxTargets = 32;
 int line_targets(const Mem& m, uint32_t kind, Target* out, const char** verb);
@@ -157,7 +159,7 @@ struct Steer {
     bool drawing = false;  // a path is being drawn: she waits
     uint32_t path = 0;
     int steps = 0;
-    // The pen as herself (reach): the floor under it, asked of the game at her next step (st_pad.cpp)...
+    // The path's pen (reach): the floor under it, asked of the game at her next step (st_pad.cpp)...
     struct Floor {
         bool ask = false, got = false, inside = true;  // (inside: the spot is in the room)
         float x = 0, y = 0, z = 0, at = 0;
@@ -169,7 +171,7 @@ struct Steer {
     bool still = false;    // one view over both screens: it is not moved, and the pen stays in the picture
 };
 Steer& steer();
-// The pen of her path as herself, once a frame (`start`: it goes down): put on the floor and back into the room, by the
+// The pen of her path, once a frame (`start`: it goes down): put on the floor and back into the room, by the
 // game's answer about where it was, and the view moved after it where it nears the picture's edge.
 void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z);
 bool far_pen(const Steer& s);  // the view has been moved after the pen: on the DS it stays with her then, as she walks the path
@@ -253,10 +255,17 @@ private:
     float link_wx_ = 0, link_wz_ = 0;
     float hop_x_ = 0, hop_z_ = 0;
     struct Pen {
-        bool on = false, back = false, self = false, reached = false;
+        bool on = false, back = false, far = false, reached = false;  // (far: it goes past the picture, by reach)
         int n = 0, target = -1;
+        uint32_t ref = 0;
         float cx = 0, cy = 0, cz = 0, lx = 0, lz = 0, tx = 0, ty = 0;
     } pen_;
+    // A path past the picture that ended on a thing: no line of the stylus's can be laid to it from here, so once she
+    // stands the points drawn are given back to the game with the thing at the last of them.
+    struct Order {
+        int wait = 0, n = 0;
+        uint32_t ref = 0;
+    } order_;
     bool prev_key_ = false, prev_action_ = false, prev_slash_ = false;
 };
 

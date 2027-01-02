@@ -341,7 +341,7 @@ int main() {
         CHECK(z::in_phantom(r.mem()) && words(r, 0) == "Hit");
     }
     // As herself (Hyrule Castle): in no Phantom, and her line has nothing to end on. Her pen goes past the picture with the
-    // view after it, and up and down with the floor; a Phantom's stays in the picture, at her height, the view at rest.
+    // view after it, and up and down with the floor, as a Phantom's does.
     for (const bool self : {true, false}) {
         Ram r;
         world(r);
@@ -361,29 +361,59 @@ int main() {
         const auto run = [&](int frames, bool inside) {
             for (int i = 0; i < frames; i++) {
                 c.frame(r.mem(), in, seq), z::settle(s);
-                CHECK(s.floor.ask == self);
-                s.floor.got = self, s.floor.inside = inside, s.floor.at = s.floor.x > 4 ? 1.0f : 0.0f;  // (a step up)
+                CHECK(s.floor.ask);
+                s.floor.got = true, s.floor.inside = inside, s.floor.at = s.floor.x > 4 ? 1.0f : 0.0f;  // (a step up)
                 in.cam.m.c[9] = -s.view_x, in.cam.m.c[10] = s.view_z;  // (the camera moved)
             }
         };
         run(200, true);
         int n = z::points(r.mem(), kPath);
-        CHECK(s.drawing && x(n - 1) > (self ? 20.0f : 8.0f) && (self || x(n - 1) < 10.0f));
-        CHECK(self ? s.view_x > 14 && std::fabs(s.view_z) < 0.1f : s.view_x == 0 && s.view_z == 0);
-        CHECK(std::fabs(y(4)) < 1e-3f && std::fabs(y(n - 1) - (self ? 1.0f : 0.0f)) < 1e-3f);
+        CHECK(s.drawing && x(n - 1) > 20.0f);
+        CHECK(s.view_x > 14 && std::fabs(s.view_z) < 0.1f);
+        CHECK(std::fabs(y(4)) < 1e-3f && std::fabs(y(n - 1) - 1.0f) < 1e-3f);
         for (int i = 1; i < n; i++) CHECK(std::fabs(y(i) - y(i - 1)) < 0.6f);
-        if (self) {  // (the room's end stops the pen)
-            run(60, false);
-            const int m = z::points(r.mem(), kPath);
-            CHECK(x(m - 1) < x(n - 1) + 1.0f);
-            n = m;
-        }
+        run(60, false);  // (the room's end stops the pen)
+        const int end = z::points(r.mem(), kPath);
+        CHECK(x(end - 1) < x(n - 1) + 1.0f);
+        n = end;
         in.key = false, in.sx = 0;
         c.frame(r.mem(), in, seq), z::settle(s);
         int tx = 0, ty = 0;
-        CHECK(first_touch(seq, tx, ty) == self);  // (the view goes to her, as she walks out of the picture)
+        CHECK(first_touch(seq, tx, ty));  // (the view goes to her, as she walks out of the picture)
         for (int i = 0; i < 90; i++) c.frame(r.mem(), in, seq), z::settle(s);  // let go: she walks it, and the view goes back
         CHECK(!s.drawing && z::points(r.mem(), kPath) == n && s.view_x == 0 && s.view_z == 0);
+    }
+    // A Phantom's path ended on a switch far past the picture: once she stands, the points drawn are hers again, with the switch
+    // (its +0x38) in the path's list of things at the last of them. A new press before that: nothing is left of it.
+    for (const bool again : {false, true}) {
+        constexpr uint32_t kHerStates = 0x02140000, kThings = 0x02141000;
+        Ram r;
+        world(r);
+        r.set(kHer + 0x80, 1), r.set(0x027E0D8C, kHerStates), r.set(kHerStates + 4, kHerStates + 0x100), r.set(kHerStates + 0x120, 6);
+        r.set(z::kLand + 0xE4, kThings), r.set(kThings + 8, kThings + 0x80), r.set(kThings + 0xC, kThings + 0x80);
+        r.set(kThings + 0x2C, kThings + 0x24);
+        r.set(mapobj(r, 0, fcc('S', 'W', 'H', 'T'), 20, 0, 0, 0) + 0x38, 0x1234);
+        z::Steer& s = z::steer();
+        s = {}, s.on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, false);
+        in.key = true, in.sx = 1;
+        bool on = false;
+        for (int i = 0; i < 250 && !on; i++) {
+            on = c.frame(r.mem(), in, seq).marker, z::settle(s);
+            s.floor.got = s.floor.inside = true, s.floor.at = 0;
+            in.cam.m.c[9] = -s.view_x, in.cam.m.c[10] = s.view_z;
+        }
+        const int n = z::points(r.mem(), kPath);
+        CHECK(on && n > 25);
+        in.key = false, in.sx = 0;
+        c.frame(r.mem(), in, seq);
+        CHECK(z::points(r.mem(), kPath) == 0 && r.get(kThings + 0xC) == kThings + 0x80);
+        if (again) in.key = true, in.sx = 1, seq = {}, c.frame(r.mem(), in, seq), in.key = false, in.sx = 0;
+        r.set(kHerStates + 0x120, 2), c.frame(r.mem(), in, seq), c.frame(r.mem(), in, seq);
+        CHECK((z::points(r.mem(), kPath) == n) == !again && (r.get(kThings + 0x80) == 0x1234) == !again);
+        if (!again) CHECK(r.get(kThings + 0xC) == kThings + 0x84 && r.get(kThings + 0x2C) == kThings + 0x26 && int(r.get(kThings + 0x24) & 0xFFFF) == n - 1);
     }
     // A path ends at 99 points, and so does her pen.
     {
